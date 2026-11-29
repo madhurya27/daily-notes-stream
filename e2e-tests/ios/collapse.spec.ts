@@ -19,10 +19,10 @@ async function openNote(phone: Phone): Promise<void> {
 }
 
 // A fold arrow's icon is 16 px, and a finger can land anywhere in the 44 px
-// around it, up to the text (styles.css). 12 px left of the icon's middle, the
-// finger misses the icon. A list item's box reaches its text, with the icon at
-// its start, 8 px left of the box's middle. The bullet's middle is 5 px right
-// of it.
+// around it, up to the text, or within its line for a list item (styles.css,
+// D-248). 12 px left of the icon's middle, the finger misses the icon. A list
+// item's box reaches its text, with the icon at its start, 8 px left of the
+// box's middle. The bullet's middle is 5 px right of it.
 for (const [what, section, target, offset] of [
     ["a heading's chevron", HEADING, `${HEADING} > .collapse-indicator`, { x: -12, y: 0 }],
     ["a list item's chevron", LIST_ITEM, `${LIST_ITEM} > .collapse-indicator`, { x: -20, y: 0 }],

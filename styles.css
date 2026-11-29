@@ -395,6 +395,12 @@
         position: absolute;
         inset: var(--tap-margin) 0 var(--tap-margin) var(--tap-margin);
     }
+
+    /* A list item's box is already its whole first line. Any taller, and a tap
+       on the line below, a sub-bullet's, folds the parent. */
+    .daily-note-content li.is-collapsible > .collapse-indicator::after {
+        inset-block: 0;
+    }
 }
 
 .daily-notes-stream-sentinel {

@@ -153,6 +153,24 @@ test.describe("collapsing sections of a note", () => {
         }
     });
 
+    test("leaves a parent bullet open on a touch screen when its sub-bullet's line is tapped", async ({ obsidian }) => {
+        const { page } = obsidian;
+        const parent = note.locator("li").filter({ hasText: /^Parent/ });
+        const text = (await parent.locator(".daily-note-text-run").first().boundingBox())!;
+        const child = (await parent.getByText("Child").boundingBox())!;
+        const cdp = await page.context().newCDPSession(page);
+        try {
+            await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+
+            // Below the parent's bullet, 4 px into the sub-bullet's line.
+            await page.mouse.click(text.x - 11, child.y + 4);
+
+            await expect(parent).not.toHaveClass(/is-collapsed/);
+        } finally {
+            await cdp.detach();
+        }
+    });
+
     test("leaves a gap between an open heading and its arrow", async () => {
         const host = heading(note, "Outer");
         const arrow = (await chevron(host).locator("svg path").boundingBox())!;

@@ -4783,3 +4783,15 @@ use this variable.
 - Measuring a hidden reading view element from code — a probe and an observer to
   copy what CSS can read.
 - `markdown-preview-view` on the content element — see D-005.
+
+## D-248 — On a touch screen, a list item's fold arrow is tapped within its line (2026-11-29)
+
+**Decision:** a list item's larger tap area reaches left of its arrow but not
+above or below its first line. Headings keep the 44 px area.
+
+**Why:** the 44 px area reached about 14 px into the next line, so a tap beside
+a sub-bullet folded its parent.
+
+**Rejected:**
+
+- 44 px tall in total — still reaches into the next line at most text sizes.
