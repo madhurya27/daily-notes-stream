@@ -143,7 +143,7 @@
    note's text size, not the interface's. */
 .daily-note-header {
     margin-bottom: var(--size-4-4, 1rem);
-    font-size: var(--font-preferred-size);
+    font-size: var(--font-adaptive-normal, var(--font-preferred-size));
 }
 
 .daily-note-title {
@@ -166,14 +166,15 @@
 /* `overflow-wrap`: a long URL breaks in the middle of a word instead of making
    the stream wider, as in reading view. Obsidian sets it on
    .markdown-preview-view, which the stream does not have. The same for the
-   size: the text size, which on a phone iOS's text size setting changes. */
+   size: Minimal's (and Oxygen's) text size, which leaves out iOS's text size
+   setting, or else Obsidian's, which includes it (D-247). */
 .daily-note-content {
     line-height: var(--line-height-normal);
     -webkit-user-select: text;
     user-select: text;
     cursor: auto;
     font-family: var(--font-text);
-    font-size: var(--font-preferred-size);
+    font-size: var(--font-adaptive-normal, var(--font-preferred-size));
     overflow-wrap: break-word;
     /* Obsidian puts this above a heading after a paragraph, list, table or
        code, even one hidden in a folded section. It is the heading's own top
@@ -200,7 +201,7 @@
    note's header too, so the text starts as far below it as below the title,
    not Obsidian's 2rem (D-232). */
 .daily-notes-stream-container .metadata-container {
-    font-size: var(--font-preferred-size);
+    font-size: var(--font-adaptive-normal, var(--font-preferred-size));
     margin-block-end: var(--size-4-4, 1rem);
 }
 
@@ -844,7 +845,7 @@ body:not(.is-mobile) :is(.daily-note-content, .daily-note-mention-excerpt) :is(t
    a larger font size. This keeps the same ratio to the default font at every
    size. Bases lays out cards from this value. */
 .is-mobile .daily-note-block {
-    --bases-cards-line-height: calc(var(--font-preferred-size) * 1.5);
+    --bases-cards-line-height: calc(var(--font-adaptive-normal, var(--font-preferred-size)) * 1.5);
 }
 
 /* Obsidian fixes the copy button to a code block's top-right corner, and wraps

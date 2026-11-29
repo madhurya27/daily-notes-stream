@@ -4765,3 +4765,21 @@ from the number. Right on macOS and iOS was judged enough.
   each other.
 - Allowing for the widest font — the gap on macOS grows with the text again.
 - Measuring the number's width in code — more code for fonts other than macOS's.
+
+## D-247 — The stream's text takes Minimal's size when Minimal sets one (2026-11-29)
+
+**Decision:** the note's text, title, properties and Bases cards use
+`var(--font-adaptive-normal, var(--font-preferred-size))`.
+
+**Why:** Minimal sizes a note in editing and reading view by
+`--font-adaptive-normal`, which leaves out iOS's text size setting. The stream
+used Obsidian's size, which includes it, so on an iPhone at 108% text size a
+note was 8% bigger in the stream. Of 47 popular themes checked, only Minimal and
+Oxygen, which is built on it, size a note apart from Obsidian's setting. Both
+use this variable.
+
+**Rejected:**
+
+- Measuring a hidden reading view element from code — a probe and an observer to
+  copy what CSS can read.
+- `markdown-preview-view` on the content element — see D-005.
