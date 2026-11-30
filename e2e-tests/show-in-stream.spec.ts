@@ -91,7 +91,6 @@ test.describe("show in stream", () => {
             await expect(page.locator(STREAM)).toHaveCount(0);
             expect(await page.evaluate(() => window.app.workspace.getActiveFile()?.path)).toBe(EMPTY_NOTE);
         } finally {
-            await page.evaluate(() => document.querySelectorAll(".notice").forEach((notice) => notice.remove()));
             await restoreNote(page, EMPTY_NOTE, before);
             await setHideEmptyNotes(page, false);
         }

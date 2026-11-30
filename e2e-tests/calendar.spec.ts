@@ -226,7 +226,6 @@ test("says why, and keeps the stream, for a day whose note it hides", async ({ o
             "daily-notes-stream-view"
         );
     } finally {
-        await page.evaluate(() => document.querySelectorAll(".notice").forEach((notice) => notice.remove()));
         await restoreNote(page, path, before);
         await setHideEmptyNotes(page, false);
     }

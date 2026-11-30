@@ -9,6 +9,8 @@ declare global {
         moment: any;
         /** Obsidian's Electron bridge. The tests hide the window through it. */
         electron: any;
+        /** Obsidian's Notice class, which the page makes global. */
+        Notice: any;
         /**
          * The stream's place as history.spec reads it, defined by its
          * `measurePlaces`.

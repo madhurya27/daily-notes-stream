@@ -711,7 +711,8 @@ interface WorkerFixtures {
 
 /**
  * Undoes what an earlier test left in the shared instance, because the test
- * order is not fixed.
+ * order is not fixed. That includes its notices: on a phone they cover the
+ * first note, and a click under one retries, scrolling the stream each time.
  */
 async function resetPluginState(page: Page): Promise<void> {
     await page.evaluate(async (pluginId) => {
@@ -721,6 +722,7 @@ async function resetPluginState(page: Page): Promise<void> {
         for (const file of window.app.vault.getMarkdownFiles()) plugin.collapseStore.clearForFile(file.path);
         plugin.layoutMemory.notes.restore(null);
         plugin.layoutMemory.bases.restore(null);
+        document.querySelectorAll(".notice").forEach((notice) => notice.remove());
     }, PLUGIN_ID);
     await page.mouse.move(0, 0);
 }

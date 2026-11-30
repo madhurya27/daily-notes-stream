@@ -105,6 +105,21 @@ test.describe("after a test's own viewport session ends", () => {
     });
 });
 
+// On a phone, notices show at the top, over the first note. A click on
+// something under one retries, scrolling the stream each time, so the test
+// measures a page that moved.
+test.describe("after a test leaves a notice on screen", () => {
+    test.describe.configure({ mode: "serial" });
+
+    test("a test shows a notice", async ({ obsidian }) => {
+        await obsidian.page.evaluate(() => new window.Notice("Left by an earlier test", 60_000));
+    });
+
+    test("the next test starts with no notice", async ({ obsidian }) => {
+        await expect(obsidian.page.locator(".notice")).toHaveCount(0);
+    });
+});
+
 test("keeps drawing frames after a test changes the viewport", async ({ obsidian }) => {
     const { page } = obsidian;
     const viewport = LAYOUT_VIEWPORT[test.info().project.name === "mobile" ? "mobile" : "desktop"];
