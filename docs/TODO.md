@@ -179,7 +179,7 @@ complexity. Most important first.
       unfold wins.
 - [ ] Fold a whole note to its title, with an arrow on the note's header, kept
       the same way as a section's fold (`CollapsibleManager`).
-- [ ] Make each note an `article` landmark, labelled with its date, so a screen
+- [ ] Make each note an `article` landmark, labeled with its date, so a screen
       reader can move from note to note.
 - [ ] Keyboard navigation: `j` and `k` to move between notes, `g` and `G` to go
       to the top and bottom. No other plugin can add keys inside our view.

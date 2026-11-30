@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { cardTextHtml, cardWebpArgs, DESKTOP_CARDS, PHONE_CARDS } from "../../scripts/listing-cards.mjs";
 
 describe("cardTextHtml", () => {
-    it("colours the words between asterisks", () => {
+    it("colors the words between asterisks", () => {
         expect(cardTextHtml("Your journal, as *one long page*.")).toBe("Your journal, as <em>one long page</em>.");
     });
 

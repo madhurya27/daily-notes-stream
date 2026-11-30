@@ -1575,12 +1575,12 @@ start time. The thumbnail is the 1,280 px one, or otherwise the 480 px one every
 video has. Desktop keeps the player.
 
 **Why:** in the iOS app, the player only shows "Error 153", and a frame held
-back (D-087) is a grey box that names nothing. A tap opens YouTube, or its app.
+back (D-087) is a gray box that names nothing. A tap opens YouTube, or its app.
 The thumbnail is an image, and 0 of 20 flicks stopped over it.
 
 **Rejected:**
 
-- The grey placeholder, then the player once scrolling stops — the player does
+- The gray placeholder, then the player once scrolling stops — the player does
   not work anyway.
 - A wrapper with a label over the held frame — more DOM, and still a player that
   does not work.

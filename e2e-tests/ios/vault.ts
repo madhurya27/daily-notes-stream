@@ -52,7 +52,7 @@ export const STALLERS = [
     "![[Days.base]]",
     "",
     "```",
-    "const pace = splits.map((split) => split.seconds / split.metres).reduce((sum, each) => sum + each, 0);",
+    "const pace = splits.map((split) => split.seconds / split.meters).reduce((sum, each) => sum + each, 0);",
     "```",
     "",
     "",

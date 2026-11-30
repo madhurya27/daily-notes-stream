@@ -126,7 +126,7 @@ describe("fallBackToSmallThumbnail", () => {
         expect(img.getAttribute("src")).toBe(HQ);
     });
 
-    // When one is missing, YouTube sends a 120 px grey placeholder.
+    // When one is missing, YouTube sends a 120 px gray placeholder.
     it("falls back when YouTube sends its stand-in", () => {
         const img = image();
 

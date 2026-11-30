@@ -138,7 +138,7 @@ const KINDS = [
     ],
     [
         "a long line of code",
-        "```\nconst pace = splits.map((split) => split.seconds / split.metres).reduce((sum, each) => sum + each, 0);\n```",
+        "```\nconst pace = splits.map((split) => split.seconds / split.meters).reduce((sum, each) => sum + each, 0);\n```",
     ],
     ["a callout", "> [!note] A callout\n> With a line in it."],
     ["an embedded note", "![[Reading list]]"],

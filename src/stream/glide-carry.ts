@@ -19,13 +19,13 @@ const SPEED_WINDOW_MS = 100;
 
 /** How fast a scroll has moved lately, from the steps it was heard to take. */
 export class ScrollSpeed {
-    private readonly steps: { at: number; travelled: number }[] = [];
-    private travelled = 0;
+    private readonly steps: { at: number; traveled: number }[] = [];
+    private traveled = 0;
 
     heard(moved: number): void {
         const at = performance.now();
-        this.travelled += moved;
-        this.steps.push({ at, travelled: this.travelled });
+        this.traveled += moved;
+        this.steps.push({ at, traveled: this.traveled });
         while (this.steps[1] && this.steps[1].at <= at - SPEED_WINDOW_MS) this.steps.shift();
     }
 
@@ -34,7 +34,7 @@ export class ScrollSpeed {
         const first = this.steps[0]!;
         const last = this.steps.at(-1)!;
         const ms = last.at - first.at;
-        return ms === 0 ? 0 : (last.travelled - first.travelled) / ms;
+        return ms === 0 ? 0 : (last.traveled - first.traveled) / ms;
     }
 }
 

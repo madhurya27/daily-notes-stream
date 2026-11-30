@@ -53,11 +53,11 @@ async function capture(phone: Phone, name: string): Promise<void> {
  * Scrolls `part` of the note `block` to the pane's middle, as on desktop. Only
  * notes near the screen are rendered, so the note is brought on screen first.
  */
-async function centre(phone: Phone, block: string, part = ""): Promise<void> {
-    const centred = (sel: string) => document.querySelector(sel)!.scrollIntoView({ block: "center" });
-    await phone.run(centred, block);
+async function center(phone: Phone, block: string, part = ""): Promise<void> {
+    const centered = (sel: string) => document.querySelector(sel)!.scrollIntoView({ block: "center" });
+    await phone.run(centered, block);
     await expect.poll(() => phone.has(`${block} .daily-note-content`)).toBe(true);
-    await phone.run(centred, `${block} ${part}`.trim());
+    await phone.run(centered, `${block} ${part}`.trim());
     await phone.rest();
 }
 
@@ -147,7 +147,7 @@ test.describe("README screenshots on the phone", () => {
      * The boundary between 2026-09-23 and 2026-09-22 in the middle of the
      * screen, as on desktop.
      */
-    const showStream = (phone: Phone) => centre(phone, note("Journal/2026-09-22.md"), ".daily-note-header");
+    const showStream = (phone: Phone) => center(phone, note("Journal/2026-09-22.md"), ".daily-note-header");
 
     test("the stream", async ({ phone }) => {
         await showStream(phone);
@@ -212,7 +212,7 @@ test.describe("README screenshots on the phone", () => {
     test("linked mentions", async ({ phone }) => {
         const newest = `${STREAM} .daily-note-block:first-child`;
         await expect.poll(() => phone.has(`${newest} .daily-note-mention`)).toBe(true);
-        await centre(phone, newest, ".daily-note-mentions");
+        await center(phone, newest, ".daily-note-mentions");
         await capture(phone, "mentions");
     });
 
@@ -230,7 +230,7 @@ test.describe("README screenshots on the phone", () => {
         const sunday = note("Journal/2026-09-20.md");
         // Only notes near the screen are rendered, so bring the note on screen
         // first, then its Reading heading to the top.
-        await centre(phone, sunday);
+        await center(phone, sunday);
         await phone.run((sel: string) => {
             const headings = [...document.querySelectorAll(`${sel} h3`)];
             headings.find((h) => h.textContent === "Reading")!.setAttribute("data-still-start", "");

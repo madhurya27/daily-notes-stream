@@ -3,7 +3,7 @@ export function longNote(lines: number): string {
     const chunk = [
         "## Entry",
         "",
-        "Woke early, walked to the [[Notes|river]] and back. The light was flat and grey, the kind that makes everything look closer than it is.",
+        "Woke early, walked to the [[Notes|river]] and back. The light was flat and gray, the kind that makes everything look closer than it is.",
         "",
         "- coffee with **Sam**, talked about the move",
         "- read two chapters of _The Rings of Saturn_",

@@ -14,7 +14,7 @@ export const WORKLOAD_NOTE = Array.from({ length: 10 }, (_, n) =>
     [
         `## Entry ${n}`,
         "",
-        "Woke early, walked to the [[Notes|river]] and back. The light was flat and grey, the kind that makes everything look closer than it is.",
+        "Woke early, walked to the [[Notes|river]] and back. The light was flat and gray, the kind that makes everything look closer than it is.",
         "",
         "- coffee with **Sam**, talked about the move",
         "    - the boxes, again",

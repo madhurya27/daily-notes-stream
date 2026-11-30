@@ -1835,7 +1835,7 @@ describe("NoteRenderer renderProperties", () => {
         const el = mount(renderer, await renderNote(renderer, new TFile("Notes/2025-01-01.md")));
         const heading = el.querySelector(".metadata-properties-heading")!;
 
-        // The grey box is `.metadata-content`, and the heading is its sibling
+        // The gray box is `.metadata-content`, and the heading is its sibling
         // above it.
         expect(heading.parentElement!.className).toBe("metadata-container");
         expect(heading.nextElementSibling!.className).toBe("metadata-content");

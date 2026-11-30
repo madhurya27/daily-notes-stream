@@ -114,7 +114,7 @@ const MORNINGS = [
     "Ten minutes of stretching, then a very strong coffee. Both necessary.",
     "Early train, empty carriage. Got through my inbox before the second stop.",
     "Grey and still outside. Made eggs and listened to the news without really hearing it.",
-    "The neighbour's cat was on the balcony again, waiting to be let in. It is not my cat.",
+    "The neighbor's cat was on the balcony again, waiting to be let in. It is not my cat.",
     "Journalled for fifteen minutes before anyone else was awake.",
     "Slept badly, too warm. Opened every window and let the day start slowly.",
 ];
@@ -147,7 +147,7 @@ const WORK = [
     "Triaged support tickets with [[Mara]]. Mostly the same three problems.",
     "Updated the [[Project Atlas]] research doc with this week's findings.",
     "Tried a new approach to the list view. Threw half of it away by five.",
-    "Helped a new contractor set up. Realised how much of our setup lives only in my head.",
+    "Helped a new contractor set up. Realized how much of our setup lives only in my head.",
 ];
 
 /**
@@ -195,7 +195,7 @@ const NEWS = [
         "Hiring done for the year",
     ],
     [
-        "Accessibility audit came back: forty-one issues, most of them colour contrast.",
+        "Accessibility audit came back: forty-one issues, most of them color contrast.",
         "Started on the accessibility fixes",
     ],
     ["Offsite planning with [[Mara]]. We are going to a lake, apparently.", "Offsite booked"],
@@ -291,7 +291,7 @@ const WEEKEND = [
     "Lazy one. Read in the park until the light went.",
     "Helped [[Sam]] move flat. Four flights of stairs, one sofa, zero lifts.",
     "Went to the museum's new photography exhibition. Stood in front of one print for ten minutes.",
-    "Cycled out to the coast with [[Jonah]]. Chips on the harbour wall, headwind all the way home.",
+    "Cycled out to the coast with [[Jonah]]. Chips on the harbor wall, headwind all the way home.",
     "Painted a sample of green on the wall for the [[Kitchen renovation]]. Hated it by evening.",
     "Did absolutely nothing until noon. Then a long bath and a longer nap.",
     "Car boot sale: a lamp, a teapot and a box of records I will never play.",
@@ -321,12 +321,12 @@ const RECIPES = [
         "",
         "1. Roast a squash with garlic and chilli until the edges catch",
         "2. Blend with stock and a spoon of miso",
-        "3. Finish with yoghurt and toasted seeds",
+        "3. Finish with yogurt and toasted seeds",
     ],
     [
         "### Weekend flatbreads",
         "",
-        "1. Flour, yoghurt, salt and baking powder, no rising",
+        "1. Flour, yogurt, salt and baking powder, no rising",
         "2. Roll thin and cook in a dry pan",
         "3. Brush with garlic butter while hot",
     ],

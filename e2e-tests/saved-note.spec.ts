@@ -19,7 +19,7 @@ function day(n: number): string {
     return [
         `## Day ${n}`,
         "",
-        `Walked to the [[Notes|river]] and back, entry ${n}. The light was flat and grey.`,
+        `Walked to the [[Notes|river]] and back, entry ${n}. The light was flat and gray.`,
         "",
         "- coffee with **Sam**",
         "    - talked about the move",

@@ -80,7 +80,7 @@ const LARGE = /\/maxresdefault\.jpg$/;
 /**
  * A video without the large thumbnail gets the 480 px one every video has. A
  * 16:9 box cuts off its black bars. When a thumbnail is missing, YouTube sends
- * an error or its 120 px grey placeholder. A capture listener passes in the
+ * an error or its 120 px gray placeholder. A capture listener passes in the
  * stream's `load` and `error` events, which do not bubble.
  */
 export function fallBackToSmallThumbnail(event: Event): void {

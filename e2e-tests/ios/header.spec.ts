@@ -66,7 +66,7 @@ function longNote(lines: number): string {
     const entry = (n: number) => [
         `## Entry ${n}`,
         "",
-        `Walked to the river and back, entry ${n}. The light was flat and grey, the kind that makes everything look closer.`,
+        `Walked to the river and back, entry ${n}. The light was flat and gray, the kind that makes everything look closer.`,
         "",
         "- coffee with **Sam**, talked about the move",
         "    - the boxes, again",
