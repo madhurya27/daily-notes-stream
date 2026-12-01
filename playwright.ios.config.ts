@@ -4,8 +4,9 @@ import type { DeviceOptions } from "./e2e-tests/ios/phone";
 
 /**
  * When this run started, to the second, in a form that is safe in a file name.
+ * Workers load this file again later, and take the runner's.
  */
-const runStamp = new Date().toISOString().slice(0, 19).replace(/:/g, "-");
+const runStamp = (process.env.RUN_STAMP ??= new Date().toISOString().slice(0, 19).replace(/:/g, "-"));
 
 /**
  * Obsidian on an iPhone connected by USB (ADR 0016). One phone, so one worker.
@@ -23,7 +24,8 @@ export default defineConfig<DeviceOptions>({
     // scrolling ends.
     timeout: 180_000,
     expect: { timeout: 15_000 },
-    outputDir: "test-results/ios-artifacts",
+    // Its own for each run, as in playwright.config.ts.
+    outputDir: `test-results/ios-artifacts/${runStamp}`,
     projects: deviceProjects(process.env),
     reporter: [["list"], ["json", { outputFile: `test-results/ios-runs/${runStamp}.json` }]],
 });

@@ -276,6 +276,7 @@ Open the Developer Console (`Cmd+Opt+I`). The plugin's messages start with
 `DailyNotesStream:`. "No daily notes found" means the core Daily notes plugin is
 not set up, or no file matches.
 
-An e2e failure is recorded in `test-results/runs/<start time>.json`. There is
-one file per run, and they are kept. Traces for the latest run are in
-`test-results/artifacts/`; the next run deletes them.
+An e2e failure is recorded in `test-results/runs/<start time>.json`, and its
+traces in `test-results/artifacts/<start time>/`. Each run has its own, and they
+are kept until deleted. The iPhone and iPad tests use `ios-runs/` and
+`ios-artifacts/`.

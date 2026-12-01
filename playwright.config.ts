@@ -3,8 +3,9 @@ import type { MobileLayoutOptions } from "./e2e-tests/obsidian";
 
 /**
  * When this run started, to the second, in a form that is safe in a file name.
+ * Workers load this file again later, and take the runner's.
  */
-const runStamp = new Date().toISOString().slice(0, 19).replace(/:/g, "-");
+const runStamp = (process.env.RUN_STAMP ??= new Date().toISOString().slice(0, 19).replace(/:/g, "-"));
 
 export default defineConfig<MobileLayoutOptions>({
     testDir: "e2e-tests",
@@ -23,9 +24,9 @@ export default defineConfig<MobileLayoutOptions>({
     fullyParallel: true,
     timeout: 60_000,
     expect: { timeout: 15_000 },
-    // Playwright empties outputDir at the start of every run. Each run's report
-    // is kept next to it, to find the cause of a failure afterwards.
-    outputDir: "test-results/artifacts",
+    // Playwright empties outputDir at the start of every run, so each run has
+    // its own, named like its report. A failure's traces stay until deleted.
+    outputDir: `test-results/artifacts/${runStamp}`,
     reporter: [["list"], ["json", { outputFile: `test-results/runs/${runStamp}.json` }]],
     use: { trace: "retain-on-failure" },
     // Every test runs twice. Obsidian's mobile stylesheet and phone layout are
