@@ -1048,9 +1048,22 @@ export async function closeSearchPanes(page: Page) {
  * default, hides the header while the stream scrolls down (D-249). Obsidian
  * shows it again on any press, which it hears as a mousedown on the window.
  * The press goes to the window alone: a real one at the top of the screen
- * could land on a link in the text under the hidden header, and open it.
+ * could land on a link in the text under the hidden header, and open it. A
+ * scroll the test just made may hide the header once the stream handles it,
+ * so the press waits until Obsidian has recorded the pane's place.
  */
 export async function clickInHeader(page: Page, target: Locator): Promise<void> {
+    await expect
+        .poll(() =>
+            target.evaluate((el) => {
+                const navbar = window.app.mobileNavbar;
+                const pane = el
+                    .closest(".workspace-leaf-content")
+                    ?.querySelector<HTMLElement>(":scope > .view-content");
+                return !navbar || (!!pane && (navbar.scrollTops.get(pane) ?? 0) === pane.scrollTop);
+            })
+        )
+        .toBe(true);
     await page.evaluate(() => {
         if (document.body.classList.contains("is-hidden-nav")) window.dispatchEvent(new MouseEvent("mousedown"));
     });
