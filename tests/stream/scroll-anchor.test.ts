@@ -60,6 +60,12 @@ function makePane(layout: (number | number[])[]) {
     pane.getBoundingClientRect = () =>
         ({ top: paneTop, bottom: paneTop + paneHeight, height: paneHeight, left: 0, width: 400 }) as DOMRect;
     const movePane = (top: number) => (paneTop = top);
+    /**
+     * The stream's top margin, which keeps a phone's header space above it
+     * (D-249).
+     */
+    let margin = 0;
+    const setMargin = (px: number) => (margin = px);
     let width = 400;
     Object.defineProperty(pane, "clientWidth", { configurable: true, get: () => width });
     /**
@@ -83,7 +89,7 @@ function makePane(layout: (number | number[])[]) {
               )
             : Number((el as HTMLElement).dataset.height ?? (el as HTMLElement).dataset.heldAt);
     const topOf = (el: Element): number => {
-        if (el === content) return paneTop - scrollTop + shift(content);
+        if (el === content) return paneTop + margin - scrollTop + shift(content);
         const parent = el.parentElement!;
         const before = Array.from(parent.children).slice(0, Array.from(parent.children).indexOf(el));
         return before.reduce((top, sibling) => top + heightOf(sibling), topOf(parent));
@@ -153,7 +159,7 @@ function makePane(layout: (number | number[])[]) {
         };
         return { base, draw, holdAt };
     };
-    return { pane, content, blocks, resize, add, addBase, turn, movePane };
+    return { pane, content, blocks, resize, add, addBase, turn, movePane, setMargin };
 }
 
 /** More notes load below the stream's end. */
@@ -739,6 +745,64 @@ describe("ScrollAnchor", () => {
         });
     });
 
+    // Obsidian's navbar shows and hides the bars by the reader's scrolling
+    // alone (D-249), so the stream's own scrolls must not count.
+    describe("readerStep", () => {
+        it("is how far the reader last moved the pane, down the stream", () => {
+            const { pane } = watch([400, 400], 100);
+
+            pane.scrollTop += 50;
+            anchor.onScroll();
+
+            expect(anchor.readerStep()).toBe(50);
+        });
+
+        it("is negative for a step up the stream", () => {
+            const { pane } = watch([400, 400], 100);
+
+            pane.scrollTop -= 30;
+            anchor.onScroll();
+
+            expect(anchor.readerStep()).toBe(-30);
+        });
+
+        it("is 0 for a scroll the stream set", () => {
+            const { pane } = watch([400, 400], 100);
+
+            anchor.moveScroll(() => (pane.scrollTop += 300));
+            anchor.onScroll();
+
+            expect(anchor.readerStep()).toBe(0);
+        });
+
+        it("is 0 for a scroll the stream made to keep something in place", () => {
+            const { pane } = watch([400, 400], 100);
+
+            pane.scrollTop += 50;
+            anchor.streamScrolled();
+            anchor.onScroll();
+
+            expect(anchor.readerStep()).toBe(0);
+        });
+
+        it("is 0 for what the anchor owed, moved into the scroll", () => {
+            const { pane, blocks, resize } = watch([400, 400, 400, 400], 900);
+            resize(blocks[0]!, 1300);
+            anchor.resized();
+            const before = pane.scrollTop;
+
+            anchor.handOver();
+            anchor.onScroll();
+
+            expect(pane.scrollTop, "the owed moved into the scroll").not.toBe(before);
+            expect(anchor.readerStep()).toBe(0);
+        });
+
+        it("is 0 before any scroll", () => {
+            expect(new ScrollAnchor(new ViewTimers()).readerStep()).toBe(0);
+        });
+    });
+
     it("holds the next note where the pane's top falls in the gap at the end of a note's content", () => {
         const { pane, blocks, add, resize } = watch([400, [], 400], 0);
         const body = add(blocks[1]!);
@@ -878,6 +942,71 @@ describe("ScrollAnchor", () => {
 
         expect(shift(content)).toBe(0);
         expect(pane.scrollTop).toBe(900);
+    });
+
+    // On a phone, the floating header covers the pane's top, and the reader
+    // reads from below it (D-249).
+    describe("under a header covering the pane's top", () => {
+        afterEach(() => document.body.replaceChildren());
+
+        function watchCovered(heights: number[], scrollTop: number, header: number) {
+            const layout = makePane(heights);
+            // jsdom computes a style again only for an element in the page.
+            document.body.append(layout.pane);
+            layout.pane.style.scrollPaddingTop = `${header}px`;
+            layout.setMargin(header);
+            anchor.attach(layout.pane, layout.content, moreBelow);
+            for (const block of layout.blocks) anchor.observe(block);
+            observer().resized(...layout.blocks);
+            layout.pane.scrollTop = scrollTop;
+            anchor.onScroll();
+            return layout;
+        }
+
+        it("holds the text below the header, not the text under it", () => {
+            const { blocks, resize } = watchCovered([400, 400, 400], 450, 150);
+
+            resize(blocks[0]!, 1000);
+            observer().resized(blocks[0]!);
+
+            expect(blocks[1]!.getBoundingClientRect().top).toBe(100);
+        });
+
+        // The middle of what shows is 350 px down the pane, not 400. The pane
+        // starts below a status bar.
+        it("holds the note above, where a note drawn from its end starts below the middle of what shows", () => {
+            const { content, blocks, add, movePane } = watchCovered([1000, 1000, 400], 720, 100);
+            movePane(50);
+            const note = blocks[1]!;
+            const reserved = add(note, 500);
+            const body = add(note);
+            body.addClass("daily-note-content");
+            add(body, 500);
+
+            anchor.readPlace(note);
+            reserved.remove();
+            body.prepend(add(body, 50_000));
+            anchor.resized();
+
+            expect(shift(content)).toBe(0);
+            expect(blocks[0]!.getBoundingClientRect().top).toBe(-570);
+        });
+
+        // An iPhone on its side has no status bar, so the header's space
+        // shrinks, and the stream's top margin with it. The text below the
+        // header has not moved.
+        it("owes nothing as a turn changes the header's space and the stream's margin together", () => {
+            const { pane, content, blocks, turn, setMargin } = watchCovered([400, 400, 400], 900, 100);
+
+            turn();
+            pane.style.scrollPaddingTop = "50px";
+            setMargin(50);
+            observer().resized(...blocks);
+            vi.advanceTimersByTime(SCROLL_IDLE_MS);
+
+            expect(shift(content)).toBe(0);
+            expect(pane.scrollTop).toBe(900);
+        });
     });
 
     it("holds it when a block above shrinks", () => {

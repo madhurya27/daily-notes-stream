@@ -10,20 +10,21 @@ import {
     restoreScrollAnchoring,
     setDailyNotesConfig,
     DAILY_NOTES_CONFIG,
+    clickInHeader,
 } from "./obsidian";
 
 /**
- * The note at the pane's top, how far above the top it starts, and how many
- * empty notes are above it.
+ * The note at the top of what shows of the pane, how far above that it starts,
+ * and how many empty notes are above it.
  */
 function readingPoint(container: import("@playwright/test").Locator) {
     return container.evaluate((column) => {
-        const pane = column.parentElement!.getBoundingClientRect();
+        const paneTop = window.visibleTop(column.parentElement!);
         const blocks = [...column.querySelectorAll<HTMLElement>(".daily-note-block")];
-        const i = blocks.findIndex((block) => block.getBoundingClientRect().bottom > pane.top + 1);
+        const i = blocks.findIndex((block) => block.getBoundingClientRect().bottom > paneTop + 1);
         return {
             path: blocks[i]!.dataset.sourcePath,
-            offset: blocks[i]!.getBoundingClientRect().top - pane.top,
+            offset: blocks[i]!.getBoundingClientRect().top - paneTop,
             unloadedAbove: blocks.slice(0, i).filter((block) => block.classList.contains("is-unloaded")).length,
         };
     });
@@ -49,7 +50,7 @@ async function openRightSidebar(page: import("@playwright/test").Page) {
 
 /** Opens the jump list and returns its prompt. */
 async function openSuggester(page: import("@playwright/test").Page) {
-    await page.locator('.view-action[aria-label="Jump to date"]').click();
+    await clickInHeader(page, page.locator('.view-action[aria-label="Jump to date"]'));
     const prompt = page.locator(".prompt");
     await expect(prompt).toBeVisible();
     return prompt;
@@ -93,7 +94,7 @@ test.describe("jump to date", () => {
             .poll(() =>
                 target.evaluate((el) => {
                     const scroller = el.closest(".daily-notes-stream-container")!.parentElement!;
-                    return Math.abs(el.getBoundingClientRect().top - scroller.getBoundingClientRect().top);
+                    return Math.abs(el.getBoundingClientRect().top - window.visibleTop(scroller));
                 })
             )
             .toBeLessThan(40);
@@ -388,7 +389,7 @@ test.describe("jump to date", () => {
                 const titleTop = () =>
                     title.evaluate((el) => {
                         const pane = el.closest(".daily-notes-stream-container")!.parentElement!;
-                        return el.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+                        return el.getBoundingClientRect().top - window.visibleTop(pane);
                     });
                 const before = await titleTop();
                 expect(before).toBeGreaterThan(-1);
@@ -442,12 +443,12 @@ test.describe("jump to date", () => {
                 slot.evaluate((el) => {
                     const pane = el.closest(".daily-notes-stream-container")!.parentElement!;
                     const { top, height } = el.getBoundingClientRect();
-                    return (pane.getBoundingClientRect().top - top) / height;
+                    return (window.visibleTop(pane) - top) / height;
                 });
             await slot.evaluate((el) => {
                 const pane = el.closest(".daily-notes-stream-container")!.parentElement!;
                 const { top, height } = el.getBoundingClientRect();
-                pane.scrollTop += top + height / 2 - pane.getBoundingClientRect().top;
+                pane.scrollTop += top + height / 2 - window.visibleTop(pane);
             });
             await page.waitForTimeout(1000);
             expect(await through()).toBeCloseTo(0.5, 1);
@@ -460,7 +461,7 @@ test.describe("jump to date", () => {
                         const pane = el.closest(".daily-notes-stream-container")!.parentElement!;
                         const measure = () =>
                             resolve({
-                                paneAt: pane.getBoundingClientRect().top - el.getBoundingClientRect().top,
+                                paneAt: window.visibleTop(pane) - el.getBoundingClientRect().top,
                                 drawn: el.lastElementChild!.getBoundingClientRect().height,
                             });
                         const tick = () => {
@@ -560,13 +561,13 @@ test.describe("jump to date", () => {
                 slot.evaluate((el) => {
                     const pane = el.closest(".daily-notes-stream-container")!.parentElement!;
                     const { top, height } = el.getBoundingClientRect();
-                    return (pane.getBoundingClientRect().top - top) / height;
+                    return (window.visibleTop(pane) - top) / height;
                 });
             // The Base ends 40% of the way down the pane, with the heading just
             // below.
             await slot.evaluate((el) => {
                 const pane = el.closest(".daily-notes-stream-container")!.parentElement!;
-                const bottom = el.getBoundingClientRect().bottom - pane.getBoundingClientRect().top;
+                const bottom = el.getBoundingClientRect().bottom - window.visibleTop(pane);
                 pane.scrollTop += bottom - 0.4 * pane.clientHeight;
             });
             await page.waitForTimeout(1000);

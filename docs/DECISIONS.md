@@ -3928,14 +3928,20 @@ On a diagram taller than the screen, the zoom toolbar can be off screen.
 
 **Decision:** `followReader` treats a step back by what the anchor just handed
 over under a finger, within 100 ms, as iOS undoing the write, if the amount is
-over twice the scroll's last step and the step matches it to within two of those
-steps. The text's move then counts as drift. Text with no client rects is
-dropped for the text then at its line, with no read reported.
+over twice the scroll's last step. The step must match it to within twice the
+larger of that step and what the finger covers at that step's speed since the
+scroll last moved. The text's move then counts as drift. Text with no client
+rects is dropped for the text then at its line, with no read reported.
 
 **Why:** forced under a finger on an iPad, the anchor's write of 1,702 px showed
 for one frame, then the scroll went back by 1,709 px. The follower took that for
 scrolling and reported no drift for the jump of D-204. Hidden text measures at
 the window's top, which reported 7,967 px for one read in a filmed flick.
+
+The finger's speed was added on 2026-12-01: with the header sliding in under the
+finger (D-249), scroll events came 8 ms apart, so the last step was 4 px, while
+the written scroll stood still for ~30 ms and the finger moved 16-20 px. The
+control in `jump.spec.ts` missed the undoing in 2 of 3 runs.
 
 **Rejected:**
 
@@ -4799,3 +4805,49 @@ a sub-bullet folded its parent.
 **Rejected:**
 
 - 44 px tall in total — still reaches into the next line at most text sizes.
+
+## D-249 — On a phone, the stream scrolls under the header, which hides as a note's does (2026-11-30)
+
+**Decision:**
+
+- The stream tells Obsidian's navbar each time it scrolls, as a note's view
+  does. With Auto full screen on, Obsidian's default, the header and navbar hide
+  while scrolling down and show while scrolling up.
+- Only the reader's scrolling shows or hides them. The navbar measures each
+  report from the last, so the stream puts in its own scroll as the last
+  (`reportScroll` in [obsidian-internals.ts](../src/obsidian-internals.ts)), and
+  the navbar sees only the step the scroll anchor counts as the reader's
+  (`readerStep`). The anchor settling, a jump, a search match and Back leave the
+  bars as they are.
+- On a phone, the stream's pane starts under the floating header, as a note's
+  text does. The header's space is a margin at the stream's top, and the pane's
+  `scroll-padding-top`.
+- The saved place, the reading line (D-241), placing a note or a search match,
+  the scroll anchor, and the heights held above the reader measure from below
+  that space (`visibleRect` in
+  [stream-blocks.ts](../src/stream/stream-blocks.ts)). Drawing and unloading use
+  the pane's edge, since text under the header still shows.
+- While search is open, the stream starts below the search bar, as before.
+- The header's title gets the buttons' raised look (`mod-raised`), so the text
+  under it stays readable. A note hides its title on a phone, but the stream's
+  is its scroll to top (D-215).
+
+**Why:** the stream kept both bars while a note hid them. With the pane below
+the header, hiding the header left an empty band its height. The stream's own
+scrolls keep the text still, so a header that hid or showed with them moved with
+nothing the reader did: on the iPhone, it hid again just after a tap had shown
+it.
+
+**Rejected:**
+
+- Hiding only the navbar — half the room, and unlike a note.
+- Hiding both bars, with the pane still below the header — an empty band where
+  the header was.
+- Reading the header's height in code — CSS has it, and `scrollIntoView` already
+  keeps clear of the scroll padding.
+- Hiding the title, as a note does — loses the phone's scroll to top.
+- Showing the bars on a jump, a search or Back (`restoreNavigation`) — the
+  reader has just tapped a bar to start each, so they already show, and it takes
+  one more private method.
+- Telling the navbar at each place the stream sets the scroll — about ten places
+  in five files; the anchor already tells the reader's steps apart.

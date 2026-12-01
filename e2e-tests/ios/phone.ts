@@ -58,6 +58,15 @@ type Seen = { path: string; kind: string; index: number; text: string; top: numb
 const VIEW_HEADER = '.workspace-leaf-content[data-type="daily-notes-stream-view"] .view-header';
 
 /**
+ * Defines `window.visibleTop` before each script `run` sends, as `openStream`
+ * does on desktop: the top of what shows of the pane, below a phone's floating
+ * header (D-249). In each script, because a restart of Obsidian clears it.
+ */
+const VISIBLE_TOP = `window.visibleTop = (pane) =>
+    pane.getBoundingClientRect().top + (parseFloat(getComputedStyle(pane).scrollPaddingTop) || 0);
+`;
+
+/**
  * What a reader taps to scroll to the top: the title on an iPhone, the button
  * on an iPad (D-215). `name` goes in a test's name.
  */
@@ -73,7 +82,9 @@ export type Point = { x: number; y: number; viewport: number };
 export type SentTouch = { from: { x: number; y: number }; to: { x: number; y: number }; start: number; ms: number };
 /**
  * Where the stream is, as it keeps its place: a note, and how far its top is
- * from the pane's top.
+ * from the top of what shows of the pane (`window.visibleTop`). Every "pane's
+ * top" below means that top: on an iPhone, the pane runs on under the floating
+ * header (D-249).
  */
 export type Place = { path: string; offset: number };
 
@@ -212,7 +223,7 @@ export class Phone {
      */
     async run<R, A extends unknown[]>(fn: (...args: A) => R, ...args: A): Promise<R> {
         await this.inWebView();
-        return (await this.driver.execute(`return (${fn.toString()})(...arguments)`, ...args)) as R;
+        return (await this.driver.execute(`${VISIBLE_TOP}return (${fn.toString()})(...arguments)`, ...args)) as R;
     }
 
     /** `run` for a function that finishes later. */
@@ -220,7 +231,7 @@ export class Phone {
         await this.inWebView();
         // A rejection must also call back, or the driver waits until its script
         // timeout. Not as `error`, because WebdriverIO uses that key itself.
-        const script = `const done = arguments[arguments.length - 1];
+        const script = `${VISIBLE_TOP}const done = arguments[arguments.length - 1];
             (${fn.toString()})(...arguments[0]).then((value) => done({ value }), (e) => done({ failure: String(e) }));`;
         const { value, failure } = (await this.driver.executeAsyncScript(script, [args])) as {
             value: R;
@@ -612,8 +623,11 @@ export class Phone {
                 const blocks = kinds.join(", ");
                 const stream = document.querySelector<HTMLElement>(s)!;
                 const pane = stream.parentElement!;
-                const box = pane.getBoundingClientRect();
-                const line = at === "top" ? box.top : box.top + box.height / 2;
+                // What shows of the pane, below a phone's floating header,
+                // where the anchor holds the reader's place (D-249).
+                const { bottom } = pane.getBoundingClientRect();
+                const box = { top: window.visibleTop(pane), bottom };
+                const line = at === "top" ? box.top : (box.top + box.bottom) / 2;
                 /**
                  * Inside its note's box: a pinned note clips what has grown
                  * past its height until it re-pins (ADR 0013).
@@ -635,6 +649,12 @@ export class Phone {
                 /** The scroll's last step, as the page heard it. */
                 let glide = 0;
                 /**
+                 * How fast that step went, in px per ms, and when the scroll
+                 * last moved.
+                 */
+                let glideSpeed = 0;
+                let movedAt = performance.now();
+                /**
                  * Set by the stream, not by scrolling: the text stayed still,
                  * or setting the scroll against the scrolling moved it on by
                  * one step at most, as stopping does, because iOS has already
@@ -651,14 +671,17 @@ export class Phone {
                 /**
                  * iOS shows a scroll set under a finger for a frame, then
                  * undoes it (D-204). A finger does not take a step back by just
-                 * what was handed over, give or take its own steps, when that
-                 * is over twice its last step.
+                 * what was handed over, give or take its own moves, when that
+                 * is over twice its last step. Its moves are twice its last
+                 * step, or twice what it covers at that step's speed since the
+                 * scroll last moved: the written scroll stands still for ~30
+                 * ms before iOS undoes it, while the finger goes on (D-207).
                  */
-                const undoesHandover = (step: number) =>
-                    performance.now() - handover.at < 100 &&
+                const undoesHandover = (step: number, now: number) =>
+                    now - handover.at < 100 &&
                     handover.amount !== 0 &&
                     Math.abs(handover.amount) > 2 * Math.abs(glide) &&
-                    Math.abs(step + handover.amount) <= 2 * Math.abs(glide) + 2;
+                    Math.abs(step + handover.amount) <= 2 * Math.max(Math.abs(glide), glideSpeed * (now - movedAt)) + 2;
                 // Below the screen too: a Base may fill it below the line.
                 const pick = () => {
                     const at = [...pane.querySelectorAll(blocks)].find(
@@ -791,8 +814,9 @@ export class Phone {
                     unseen += settled;
                     let step = scroll - lastScroll - settled;
                     lastScroll = scroll;
-                    if (settled !== 0) handover = { amount: handedUnderFinger ? settled : 0, at: performance.now() };
-                    else if (undoesHandover(step)) {
+                    const now = performance.now();
+                    if (settled !== 0) handover = { amount: handedUnderFinger ? settled : 0, at: now };
+                    else if (undoesHandover(step, now)) {
                         unseen -= handover.amount;
                         handover = { amount: 0, at: 0 };
                         step = 0;
@@ -822,7 +846,11 @@ export class Phone {
                     const moved = top - eye.last;
                     eye.last = top;
                     if (Math.abs(step) > 1 && written(step, moved)) unseen += step + moved;
-                    else if (Math.abs(step) > 1) glide = step;
+                    else if (Math.abs(step) > 1) {
+                        glide = step;
+                        glideSpeed = Math.abs(step) / Math.max(now - movedAt, 1);
+                    }
+                    if (Math.abs(step) > 1) movedAt = now;
                     pushedBy(eye, top);
                     eye.pushed -= keptInBase;
                     keptInBase = 0;
@@ -955,7 +983,7 @@ export class Phone {
     place(): Promise<Place> {
         return this.run((s: string) => {
             const pane = document.querySelector(s)!.parentElement!;
-            const paneTop = pane.getBoundingClientRect().top;
+            const paneTop = window.visibleTop(pane);
             const first = [...pane.querySelectorAll<HTMLElement>(".daily-note-block")].find(
                 (block) => block.getBoundingClientRect().bottom > paneTop
             )!;
@@ -975,7 +1003,7 @@ export class Phone {
                 const place = () => {
                     const pane = document.querySelector(s)?.parentElement;
                     if (!pane) return undefined;
-                    const paneTop = pane.getBoundingClientRect().top;
+                    const paneTop = window.visibleTop(pane);
                     const first = [...pane.querySelectorAll<HTMLElement>(".daily-note-block")].find(
                         (block) => block.getBoundingClientRect().bottom > paneTop
                     );
@@ -1068,7 +1096,7 @@ export class Phone {
         return this.run((s: string) => {
             const stream = document.querySelector<HTMLElement>(s)!;
             const pane = stream.parentElement!;
-            const paneTop = pane.getBoundingClientRect().top;
+            const paneTop = window.visibleTop(pane);
             const pathOf = (el: Element) => el.closest<HTMLElement>(".daily-note-block")!.dataset.sourcePath!;
             return {
                 top: pane.scrollTop,
@@ -1456,7 +1484,7 @@ export class Phone {
         if (this.pane !== undefined) return this.pane;
         const { top, viewport } = await this.run(
             (s: string) => ({
-                top: document.querySelector(s)!.parentElement!.getBoundingClientRect().top,
+                top: window.visibleTop(document.querySelector(s)!.parentElement!),
                 viewport: window.innerWidth,
             }),
             STREAM
@@ -1488,6 +1516,37 @@ export class Phone {
     async tap(selector: string, offset = { x: 0, y: 0 }): Promise<void> {
         const { x, y, viewport } = await this.reach(selector);
         await this.tapAt({ x: x + offset.x, y: y + offset.y, viewport });
+    }
+
+    /**
+     * Shows the header if scrolling down hid it (D-249), by Obsidian's own
+     * call, since it only sets up the screen. Waits until it has slid all the
+     * way in.
+     */
+    async showHeader(): Promise<void> {
+        await this.run(() =>
+            (
+                window.app as unknown as { mobileNavbar?: { restoreNavigation(): void } | null }
+            ).mobileNavbar?.restoreNavigation()
+        );
+        // What stops it, if it does not slide in.
+        await expect
+            .poll(() =>
+                this.run((header: string) => {
+                    const el = document.querySelector(header);
+                    if (!el) return "no header";
+                    if (document.body.classList.contains("is-hidden-nav")) return "hidden";
+                    const moved = new DOMMatrix(getComputedStyle(el).transform).f;
+                    return moved === 0 ? "shown" : `moved ${moved} px`;
+                }, VIEW_HEADER)
+            )
+            .toBe("shown");
+    }
+
+    /** A tap on `selector` in the header, shown first. */
+    async tapInHeader(selector: string): Promise<void> {
+        await this.showHeader();
+        await this.tap(selector);
     }
 
     /**
@@ -1581,8 +1640,13 @@ export class Phone {
                 last = now;
             }
             const at = target();
-            if (!at) throw new Error(`Nothing to tap: no ${sel} on screen.`);
-            return at;
+            if (at) return at;
+            // What is in front of the first one, to tell a cover from a miss.
+            const first = document.querySelector(sel);
+            const box = first?.getBoundingClientRect();
+            const hit = box && document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+            const front = hit ? `${hit.tagName.toLowerCase()}.${[...hit.classList].join(".")}` : "nothing";
+            throw new Error(`Nothing to tap: no ${sel} on screen.${first ? ` In front of it: ${front}.` : ""}`);
         }, selector);
     }
 
@@ -1680,7 +1744,7 @@ export class Phone {
     private readerAt(): Promise<{ note: number; into: number }> {
         return this.run((s: string) => {
             const pane = document.querySelector(s)!.parentElement!;
-            const paneTop = pane.getBoundingClientRect().top;
+            const paneTop = window.visibleTop(pane);
             const blocks = [...pane.querySelectorAll<HTMLElement>(".daily-note-block")];
             const note = blocks.findIndex((block) => block.getBoundingClientRect().bottom > paneTop);
             return { note, into: Math.round(paneTop - blocks[note]!.getBoundingClientRect().top) };
@@ -1696,7 +1760,7 @@ export class Phone {
         return this.run((s: string) => {
             const stream = document.querySelector(s)!;
             const newest = stream.querySelector(".daily-note-block")!.getBoundingClientRect().top;
-            return Math.round(newest - stream.parentElement!.getBoundingClientRect().top);
+            return Math.round(newest - window.visibleTop(stream.parentElement!));
         }, STREAM);
     }
 
@@ -1739,7 +1803,7 @@ export class Phone {
             found = await this.run(
                 (s: string, b: string) => {
                     const pane = document.querySelector(s)!.parentElement!;
-                    const top = (el: Element) => el.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+                    const top = (el: Element) => el.getBoundingClientRect().top - window.visibleTop(pane);
                     const el = [...pane.querySelectorAll(b)].find((e) => top(e) + pane.scrollTop > pane.clientHeight);
                     pane.scrollTop = el ? pane.scrollTop + top(el) : pane.scrollHeight;
                     return el !== undefined;
@@ -1755,7 +1819,7 @@ export class Phone {
                 (s: string, t: string, d: number) => {
                     const stream = document.querySelector(s)!;
                     const pane = stream.parentElement!;
-                    const top = (el: Element) => el.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+                    const top = (el: Element) => el.getBoundingClientRect().top - window.visibleTop(pane);
                     const el = [...stream.querySelectorAll(t)].find((e) => top(e) + pane.scrollTop > pane.clientHeight);
                     const off = el ? top(el) + d : null;
                     if (off === null || Math.abs(off) > 1) pane.scrollTop += off ?? pane.clientHeight;
@@ -1781,7 +1845,7 @@ export class Phone {
         return this.run(
             (s: string, sel: string) => {
                 const stream = document.querySelector(s)!;
-                const top = stream.parentElement!.getBoundingClientRect().top;
+                const top = window.visibleTop(stream.parentElement!);
                 return [...stream.querySelectorAll(sel)].some((el) => {
                     const box = el.getBoundingClientRect();
                     return box.top <= top && box.bottom > top;
@@ -1810,7 +1874,7 @@ export class Phone {
         return this.run(
             (s: string, kinds: string[]) => {
                 const stream = document.querySelector(s)!;
-                const pane = stream.parentElement!.getBoundingClientRect();
+                const pane = { top: window.visibleTop(stream.parentElement!) };
                 for (const note of stream.querySelectorAll<HTMLElement>(".daily-note-block")) {
                     if (note.getBoundingClientRect().bottom <= pane.top) continue;
                     const el = [...note.querySelectorAll<HTMLElement>(kinds.join(", "))].find(
@@ -1841,7 +1905,7 @@ export class Phone {
                 const note = stream.querySelector(`.daily-note-block[data-source-path="${CSS.escape(path)}"]`)!;
                 const el = note.querySelectorAll<HTMLElement>(kind)[index];
                 if (!el) throw new Error(`"${text}" is gone from ${path}.`);
-                return Math.round(el.getBoundingClientRect().top - stream.parentElement!.getBoundingClientRect().top);
+                return Math.round(el.getBoundingClientRect().top - window.visibleTop(stream.parentElement!));
             },
             STREAM,
             seen

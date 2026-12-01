@@ -93,6 +93,27 @@ export class StreamBlocks {
     }
 }
 
+/** What the reader sees of a pane: its rect, less what covers its top. */
+export interface VisibleRect {
+    top: number;
+    bottom: number;
+    height: number;
+    left: number;
+    width: number;
+}
+
+/**
+ * What the reader sees of `scrollEl`. On a phone, Obsidian's floating header
+ * covers the pane's top. The stream's scroll padding says how much, and the
+ * browser's own scrolling keeps that part clear too (D-249).
+ */
+export function visibleRect(scrollEl: HTMLElement): VisibleRect {
+    const { top, bottom, left, width } = scrollEl.getBoundingClientRect();
+    // "auto" where nothing covers it.
+    const covered = parseFloat(getComputedStyle(scrollEl).scrollPaddingTop) || 0;
+    return { top: top + covered, bottom, height: bottom - top - covered, left, width };
+}
+
 /**
  * The block at `paneTop`, found by binary search: blocks are stacked in order,
  * and a stream can hold thousands.

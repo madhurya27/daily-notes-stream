@@ -974,9 +974,34 @@ body:not(.is-mobile) :is(.daily-note-content, .daily-note-mention-excerpt) :is(t
     color: var(--text-on-accent);
 }
 
+/* On a phone, Obsidian's header floats over a note's text, which starts below
+   it and moves up into its place as the note scrolls or the header hides. The
+   stream does the same: its pane starts under the header, and keeps the
+   header's space at its top and clear of the browser's scrolling (D-249).
+   Without a floating header, that space is 0. */
+.is-phone .mod-root .workspace-leaf-content[data-type="daily-notes-stream-view"] > .view-content {
+    --daily-notes-header-space: var(--view-top-spacing);
+    margin-top: 0;
+    scroll-padding-top: var(--daily-notes-header-space);
+    mask-image: var(--view-top-fade-mask);
+}
+
+.is-phone .mod-root .daily-notes-stream-container {
+    margin-top: var(--daily-notes-header-space);
+}
+
+/* The title, raised like the header's buttons, is only as wide as its text. */
+.is-phone .workspace-leaf-content[data-type="daily-notes-stream-view"] .view-header-title-container.mod-raised {
+    flex: 0 1 auto;
+    width: fit-content;
+    margin-inline: auto;
+    padding-inline: var(--size-4-3);
+    border-radius: var(--view-header-action-radius);
+}
+
 /* On a phone, Obsidian pads its search bar to make room for the floating
-   header, and the view content makes room for it again. Above the content, only
-   the bar needs to make room. */
+   header. While the bar is open, the stream starts below it, with no space of
+   its own for the header. */
 .is-phone .daily-notes-search {
     padding-top: var(--size-4-2);
 }
@@ -986,7 +1011,8 @@ body:not(.is-mobile) :is(.daily-note-content, .daily-note-mention-excerpt) :is(t
 }
 
 .is-phone .mod-root .daily-notes-search:not(.is-closed) + .view-content {
-    margin-top: 0;
+    --daily-notes-header-space: 0;
+    mask-image: none;
 }
 
 /* The hidden header that src/render/bases/note-bases.ts reads Bases' header

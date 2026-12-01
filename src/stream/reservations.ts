@@ -118,8 +118,8 @@ export class Reservations {
 }
 
 /**
- * Whether the block is entirely above the pane's top. A block not laid out, in
- * a hidden tab, is nowhere.
+ * Whether the block is entirely above the pane's top, below a phone's header
+ * (D-249). A block not laid out, in a hidden tab, is nowhere.
  */
 function isAbove(block: HTMLElement, paneTop: number): boolean {
     const { bottom, height } = block.getBoundingClientRect();

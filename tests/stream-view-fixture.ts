@@ -136,6 +136,7 @@ export function makeStubbedView(app: object = makeApp()) {
             render: vi.fn(),
             onResize: vi.fn(),
             onScroll: vi.fn(),
+            readerStep: vi.fn(() => 0),
             onTouch: vi.fn(),
             onFingerDown: vi.fn(),
             onBaseResized: vi.fn(),

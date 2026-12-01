@@ -85,7 +85,7 @@ const mathTop = (phone: Phone) =>
     phone.run((math: string) => {
         const el = document.querySelector(math)!;
         const pane = el.closest(".daily-notes-stream-container")!.parentElement!;
-        return Math.round(el.getBoundingClientRect().top - pane.getBoundingClientRect().top);
+        return Math.round(el.getBoundingClientRect().top - window.visibleTop(pane));
     }, MATH);
 
 /**

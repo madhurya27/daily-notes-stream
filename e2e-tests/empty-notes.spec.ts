@@ -282,11 +282,11 @@ test.describe("empty daily notes", () => {
         const readAt = (page: Page, path: string) =>
             block(page, path).evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
 
-        /** How far below the pane's top the note at `path` starts. */
+        /** How far below the top of what shows of the pane `path` starts. */
         const offsetOf = (page: Page, path: string) =>
             block(page, path).evaluate((el) => {
                 const pane = el.closest(".daily-notes-stream-container")!.parentElement!;
-                return el.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+                return el.getBoundingClientRect().top - window.visibleTop(pane);
             });
 
         test("keeps the note being read at the top right after scrolling to it", async ({ obsidian }) => {

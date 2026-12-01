@@ -10,7 +10,7 @@ const BAR = ".daily-notes-search:not(.is-closed) input";
  * the screen stays still.
  */
 async function search(phone: Phone, query: string): Promise<void> {
-    await phone.tap('.view-action[aria-label="Search"]');
+    await phone.tapInHeader('.view-action[aria-label="Search"]');
     await expect.poll(() => phone.has(BAR), "the search bar did not open").toBe(true);
     await phone.raiseKeyboard();
     await phone.type(query);
@@ -194,7 +194,7 @@ test.describe("a step back to a hidden note with a Base above its match", () => 
     };
 
     test("lands on its match and holds it still", { tag: "@portrait" }, async ({ phone }) => {
-        await phone.tap('.view-action[aria-label="Search"]');
+        await phone.tapInHeader('.view-action[aria-label="Search"]');
         await expect.poll(() => phone.has(BAR), "the search bar did not open").toBe(true);
         await phone.run(
             (bar: string, word: string) => {
@@ -255,14 +255,21 @@ test.describe("a match the reader cannot see", () => {
         await phone.restoreNote(path, original);
     });
 
-    /** Scrolls the word's line to `y`, and returns where its top is now. */
+    /**
+     * Scrolls the word's line to `y`, and returns where its top is now. Once
+     * the page has heard the scroll, which comes a frame later, so it cannot
+     * reach the navbar in a later step.
+     */
     const placeLine = (phone: Phone, y: number) =>
-        phone.run(
-            (path: string, word: string, y: number) => {
+        phone.runAsync(
+            async (path: string, word: string, y: number) => {
                 const block = document.querySelector(`[data-source-path="${path}"]`)!;
                 const text = [...block.querySelectorAll("p")].find((p) => p.textContent!.includes(word))!;
                 const pane = block.closest(".daily-notes-stream-container")!.parentElement!;
+                const before = pane.scrollTop;
+                const heard = new Promise((done) => pane.addEventListener("scroll", done, { once: true }));
                 pane.scrollTop += text.getBoundingClientRect().top - y;
+                if (pane.scrollTop !== before) await heard;
                 return text.getBoundingClientRect().top;
             },
             path,
@@ -286,7 +293,7 @@ test.describe("a match the reader cannot see", () => {
         phone.run(() => document.querySelector(".daily-notes-search .document-search-count")!.textContent);
 
     const openBar = async (phone: Phone) => {
-        await phone.tap('.view-action[aria-label="Search"]');
+        await phone.tapInHeader('.view-action[aria-label="Search"]');
         await expect.poll(() => phone.has(BAR), "the search bar did not open").toBe(true);
     };
 
@@ -307,17 +314,17 @@ test.describe("a match the reader cannot see", () => {
     test("is not marked under the navbar as the bar opens again", async ({ phone }) => {
         test.skip(drivesIPad(process.env), "an iPad has no navbar");
         const paneTop = () =>
-            phone.run(
-                () =>
-                    document.querySelector(".daily-notes-stream-container")!.parentElement!.getBoundingClientRect().top
-            );
+            phone.run(() => window.visibleTop(document.querySelector(".daily-notes-stream-container")!.parentElement!));
         const closedTop = await paneTop();
         await openBar(phone);
-        // The bar pushes the pane down by its height.
+        // The bar pushes the text down by its height, less the header's space
+        // it takes over (D-249).
         const barHeight = (await paneTop()) - closedTop;
         await searchWord(phone);
         await expect.poll(() => count(phone)).not.toBe("");
         await phone.escape(BAR);
+        // Obsidian puts the navbar back once the keyboard is down.
+        await expect.poll(() => phone.has(".mobile-navbar"), "the navbar is back").toBe(true);
         const navbar = await phone.run(() => document.querySelector(".mobile-navbar")!.getBoundingClientRect().top);
         expect(
             (await placeLine(phone, navbar + 8 - barHeight)) + barHeight,

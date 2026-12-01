@@ -668,7 +668,7 @@ test.describe("daily notes stream in real Obsidian", () => {
             const top = () =>
                 blocks.nth(3).evaluate((el) => {
                     const pane = el.closest(".daily-notes-stream-container")!.parentElement!;
-                    return el.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+                    return el.getBoundingClientRect().top - window.visibleTop(pane);
                 });
             // The notes above are rendered as it is scrolled to, and grow
             // taller than their empty blocks. This is the first thing the

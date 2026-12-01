@@ -7,7 +7,7 @@ import { goesBefore, isOnScreen, nextToDraw, type ScrollDirection } from "./draw
 import { HeightHold, SETTLE_MS } from "./height-hold";
 import { Reservations, type Reserving } from "./reservations";
 import { FarRunWatch } from "./far-run-watch";
-import { blockAt } from "./stream-blocks";
+import { blockAt, visibleRect } from "./stream-blocks";
 import { warnIfStalled } from "./stall-warning";
 import type { ViewTimers } from "./view-timers";
 
@@ -397,7 +397,7 @@ export class NoteWindowManager {
     private repinAtTop(): void {
         // A scroll queued while the view closed arrives after detach.
         if (!this.scrollRoot) return;
-        const block = blockAt(this.stream!, this.scrollRoot.getBoundingClientRect().top) as HTMLElement | null;
+        const block = blockAt(this.stream!, visibleRect(this.scrollRoot).top) as HTMLElement | null;
         const end = block && this.pinnedEnds.get(block);
         if (block && end !== undefined && end !== this.contentEnd(block)) this.repin(block);
     }
@@ -501,6 +501,11 @@ export class NoteWindowManager {
      */
     moveScroll(move: () => void): void {
         this.anchor.moveScroll(move);
+    }
+
+    /** How far the reader's last scroll moved the pane down the stream. */
+    readerStep(): number {
+        return this.anchor.readerStep();
     }
 
     /** The stream just moved the scroll to keep something in place. */
@@ -986,7 +991,7 @@ export class NoteWindowManager {
         const plan = this.reservations.plan(
             unloaded,
             this.layout(),
-            root.getBoundingClientRect().top,
+            visibleRect(root).top,
             root.scrollHeight - root.scrollTop - root.clientHeight
         );
         if (!plan || plan.changed.length === 0) return;

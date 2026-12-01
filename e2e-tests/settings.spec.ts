@@ -145,10 +145,10 @@ test.describe(() => {
             }, on);
         const container = await openStream(page);
         const reading = container.locator(`.daily-note-block[data-source-path="Notes/${seededDate(4)}.md"]`);
-        /** How far below the pane's top the note being read starts. */
+        /** How far below the top of what shows of the pane the note starts. */
         const offset = () =>
             reading.evaluate(
-                (el) => el.getBoundingClientRect().top - el.parentElement!.parentElement!.getBoundingClientRect().top
+                (el) => el.getBoundingClientRect().top - window.visibleTop(el.parentElement!.parentElement!)
             );
         await reading.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
         await expect.poll(offset).toBeCloseTo(0, 0);

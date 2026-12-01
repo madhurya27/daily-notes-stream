@@ -58,6 +58,7 @@ vi.mock("../../src/stream/note-window", () => ({
         onFingerUp = vi.fn();
         refresh = vi.fn().mockResolvedValue(undefined);
         streamScrolled = vi.fn();
+        readerStep = vi.fn(() => 0);
         handOver = vi.fn();
         // As the real one: what is owed goes into the scroll first.
         moveScroll = vi.fn((move: () => void) => {
@@ -255,6 +256,12 @@ describe("loading a batch", () => {
 
         expect(shown()).toEqual(["Notes/2025-01-03.md", "Notes/2025-01-01.md"]);
         expect(service.streamLength).toBe(2);
+    });
+
+    it("reports the reader's last step as the window tells it", () => {
+        noteWindow.readerStep.mockReturnValue(25);
+
+        expect(stream.readerStep()).toBe(25);
     });
 
     it("tells the window once every note is loaded", async () => {
@@ -2014,6 +2021,20 @@ describe("the stream's place", () => {
         await stream.restorePlace({ path: notes[24]!.path, offset: -150 });
 
         expect(pane.scrollTop).toBe(1260);
+    });
+
+    it("is returned to below a header covering the pane's top", async () => {
+        const target = placeholder(notes[24]!.path);
+        target.getBoundingClientRect = () => ({ top: 10, bottom: 600 }) as DOMRect;
+        noteWindow.add.mockImplementation((f: TFile) => (f === notes[24] ? target : placeholder(f.path)));
+        Object.defineProperty(pane, "scrollHeight", { value: 20000, configurable: true });
+        pane.getBoundingClientRect = () => ({ top: 100, bottom: 900 }) as DOMRect;
+        pane.style.scrollPaddingTop = "60px";
+        pane.scrollTop = 1000;
+
+        await stream.restorePlace({ path: notes[24]!.path, offset: -150 });
+
+        expect(pane.scrollTop).toBe(1000);
     });
 
     it("sets the scroll to the place through the window, which keeps it there", async () => {

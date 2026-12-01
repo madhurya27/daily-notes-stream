@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { mkdirSync } from "fs";
 import { join, resolve } from "path";
-import { test, expect, openStream } from "./obsidian";
+import { test, expect, openStream, clickInHeader } from "./obsidian";
 import { prepareDemo } from "./demo";
 
 /**
@@ -78,7 +78,7 @@ test.describe("listing screenshots", () => {
     test("search", async ({ obsidian }) => {
         const { page } = obsidian;
         await openStream(page);
-        await page.locator('.view-action[aria-label="Search"]').click();
+        await clickInHeader(page, page.locator('.view-action[aria-label="Search"]'));
         const bar = page.locator(".daily-notes-search");
         await bar.locator("input").fill("Mara");
         // Typing marks a match it finds on screen without scrolling (D-022).
@@ -97,7 +97,7 @@ test.describe("listing screenshots", () => {
         await openStream(page);
         // Below the prompt, so it covers no date.
         await placeNote(page, "Notes/2026-09-24.md", 0.72);
-        await page.locator('.view-action[aria-label="Jump to date"]').click();
+        await clickInHeader(page, page.locator('.view-action[aria-label="Jump to date"]'));
         const prompt = page.locator(".prompt");
         await prompt.locator("input.prompt-input").fill("2026-09-1");
         await expect(prompt.locator(".suggestion-item").first()).toBeVisible();

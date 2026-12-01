@@ -238,6 +238,11 @@ Checks:
   or the arrow button on an iPad. The stream scrolls to the newest note and
   stays at the very top. Tapping the search or jump button does not scroll, nor
   does the title on an iPad. **[e2e]** **[ios]**
+- On an iPhone, scroll down. The header and the bar at the bottom hide, and the
+  text moves up into the header's place, as in a note. Scroll up, and both come
+  back. At the top of the stream and after a jump, a note's title starts just
+  below the header. While search is open, the text starts below the search bar.
+  **[e2e]** (D-249)
 - Tap a note's title, then Back. The stream comes back at the same place and
   does not move after that. Try it with a Base at the top of the screen, and
   near the end of the 10th or 20th note (the last note of a batch). **[e2e]**

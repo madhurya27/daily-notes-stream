@@ -65,7 +65,7 @@ function showStreamAndFollow(phone: Phone): Promise<Place[]> {
     return phone.runAsync(async () => {
         const pane = document.querySelector(".daily-notes-stream-container")!.parentElement!;
         const place = () => {
-            const paneTop = pane.getBoundingClientRect().top;
+            const paneTop = window.visibleTop(pane);
             const first = [...pane.querySelectorAll<HTMLElement>(".daily-note-block")].find(
                 (block) => block.getBoundingClientRect().bottom > paneTop
             );

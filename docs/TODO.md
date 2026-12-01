@@ -97,6 +97,16 @@ last, once the others are fixed.
       in CI run 44383145164 only: no preview of "Book 1" showed within 15 s of
       the hover with Ctrl or Cmd held. The retry showed it in 3 s.
 
+## Test tooling
+
+How the checks run, not the plugin.
+
+- [ ] Save each `test:*` script's full output to `.dev/logs/<script>-<time>.log`
+      by default, still shown in the terminal, so no run overwrites another's
+      log. Playwright already keeps each run's report and artifacts apart; the
+      log adds the build and type check before it, and a run stopped before its
+      report. Not on CI.
+
 ## Waiting on others
 
 Each starts when another project ships what it needs.

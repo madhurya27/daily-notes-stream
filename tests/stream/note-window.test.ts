@@ -823,6 +823,13 @@ describe("NoteWindowManager holds a rendered note until it settles", () => {
         expect(told).toHaveBeenCalled();
     });
 
+    it("reports the reader's last step as the anchor tells it", () => {
+        const { manager } = makeManager();
+        vi.spyOn(manager["anchor"], "readerStep").mockReturnValue(-40);
+
+        expect(manager.readerStep()).toBe(-40);
+    });
+
     // A finger on a bounce at the top keeps the bounce going, so the anchor
     // only moves the shift into the scroll once the finger lifts.
     it("tells the anchor when a finger goes down and lifts", () => {
@@ -1374,6 +1381,25 @@ describe("NoteWindowManager after the pane's width changes", () => {
 
         expect(told).toHaveBeenCalledExactlyOnceWith(-400);
         expect(reservedWhenTold).toEqual(["900px"]);
+    });
+
+    // On a phone, the floating header covers the pane's top (D-249).
+    it("counts a note under a header covering the pane's top as above the reader", async () => {
+        let estimated = 900;
+        const { manager, learn, root } = makeResizable({ estimate: () => estimated });
+        root.style.scrollPaddingTop = "100px";
+        const above = manager.add(new TFile("a.md"));
+        document.body.append(above);
+        layOut(above, -850, 900);
+        const told = vi.spyOn(ScrollAnchor.prototype, "anticipate");
+        onTestFinished(() => told.mockRestore());
+
+        estimated = 500;
+        learn();
+        manager.onScroll();
+        await still();
+
+        expect(told).toHaveBeenCalledExactlyOnceWith(-400);
     });
 
     // ADR 0015: it only runs once scrolling stops, which is when moving the
@@ -2174,6 +2200,22 @@ describe("NoteWindowManager pins a rendered note", () => {
             manager.detach();
 
             expect(() => manager.onScroll()).not.toThrow();
+        });
+
+        // On a phone, the floating header covers the pane's top (D-249).
+        it("leaves it pinned while it is under a header covering the pane's top", async () => {
+            const measured = vi.fn(() => 640);
+            const { manager, block, scrollRoot } = await atTop(measured, () => 600);
+            // jsdom computes a style again only for an element in the page.
+            document.body.append(scrollRoot);
+            onTestFinished(() => scrollRoot.remove());
+            scrollRoot.style.scrollPaddingTop = "600px";
+            measured.mockClear();
+
+            (block.lastElementChild as HTMLElement).getBoundingClientRect = () => ({ bottom: 450 }) as DOMRect;
+            manager.onScroll();
+
+            expect(measured).not.toHaveBeenCalled();
         });
 
         it("leaves it pinned while its content ends where it did, however far it scrolled", async () => {

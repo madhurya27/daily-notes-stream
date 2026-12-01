@@ -3,7 +3,7 @@ import { Debouncer, Notice, Platform, TFile, TAbstractFile } from "obsidian";
 import type { DailyNoteService } from "../notes/daily-note-service";
 import { moment, type Moment } from "../notes/moment";
 import type { NoteRenderer } from "../render/note-renderer";
-import { StreamBlocks } from "./stream-blocks";
+import { StreamBlocks, visibleRect } from "./stream-blocks";
 import { InfiniteScrollController } from "./infinite-scroll";
 import { NoteWindowManager } from "./note-window";
 import { layoutOf, type LayoutMemory } from "./layout-memory";
@@ -179,6 +179,14 @@ export class NoteStream {
     onScroll(): void {
         this.readerMoved();
         this.window.onScroll();
+    }
+
+    /**
+     * How far the last scroll event moved the pane down the stream that the
+     * reader made, not the stream.
+     */
+    readerStep(): number {
+        return this.window.readerStep();
     }
 
     /**
@@ -512,7 +520,7 @@ export class NoteStream {
         if (!block) return;
         const root = this.scrollRoot;
         const scrollTop = () =>
-            root.scrollTop + block.getBoundingClientRect().top - root.getBoundingClientRect().top - place.offset;
+            root.scrollTop + block.getBoundingClientRect().top - visibleRect(root).top - place.offset;
         await this.loadUntilScrollable(scrollTop());
         this.window.moveScroll(() => (root.scrollTop = scrollTop()));
     }

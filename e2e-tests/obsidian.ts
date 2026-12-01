@@ -844,6 +844,11 @@ export async function openStream(page: Page) {
         }
         throw new Error("stream view never opened");
     });
+    await page.evaluate(() => {
+        // "auto" where nothing covers the pane's top.
+        window.visibleTop = (pane) =>
+            pane.getBoundingClientRect().top + (parseFloat(getComputedStyle(pane).scrollPaddingTop) || 0);
+    });
     const container = page.locator(STREAM);
     await expect(container).toBeVisible();
     await expect(container.locator(".daily-note-block").first()).toBeVisible();
@@ -1000,6 +1005,21 @@ export async function emulatePhoneCpu(page: Page): Promise<() => Promise<void>> 
  */
 export async function closeSearchPanes(page: Page) {
     await page.evaluate(() => window.app.workspace.detachLeavesOfType("search"));
+}
+
+/**
+ * Clicks `target` in a view's header. On a phone, Auto full screen, on by
+ * default, hides the header while the stream scrolls down (D-249). Obsidian
+ * shows it again on any press, which it hears as a mousedown on the window.
+ * The press goes to the window alone: a real one at the top of the screen
+ * could land on a link in the text under the hidden header, and open it.
+ */
+export async function clickInHeader(page: Page, target: Locator): Promise<void> {
+    await page.evaluate(() => {
+        if (document.body.classList.contains("is-hidden-nav")) window.dispatchEvent(new MouseEvent("mousedown"));
+    });
+    await expect(page.locator("body")).not.toHaveClass(/\bis-hidden-nav\b/);
+    await target.click();
 }
 
 export { expect };

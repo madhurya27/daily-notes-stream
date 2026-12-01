@@ -10,7 +10,7 @@ test(`a tap on ${TO_TOP.name} glides to the newest note and holds it at the very
     const top = await phone.newestOffset();
     await phone.jumpTo(OLD);
 
-    await phone.tap(TO_TOP.selector);
+    await phone.tapInHeader(TO_TOP.selector);
     await phone.rest();
 
     expect(await phone.scrollTop()).toBe(0);
@@ -25,7 +25,7 @@ test("a tap on the title leaves the scroll alone, on an iPad", async ({ phone })
     await phone.jumpTo(OLD);
     const before = await phone.scrollTop();
 
-    await phone.tap(`${HEADER} .view-header-title`);
+    await phone.tapInHeader(`${HEADER} .view-header-title`);
     await phone.rest();
 
     expect(await phone.scrollTop()).toBe(before);
@@ -38,6 +38,30 @@ test("a phone has no Scroll to top button", async ({ phone }) => {
     expect(await phone.has(`${HEADER} .view-action[aria-label="Scroll to top"]`)).toBe(false);
 });
 
+const barsHidden = (phone: Phone) => phone.run(() => document.body.classList.contains("is-hidden-nav"));
+
+// Only the reader's scrolling shows or hides the bars. The stream's own
+// scrolls keep the text still (D-249).
+test("a scroll down the stream hides the bars", async ({ phone }) => {
+    test.skip(drivesIPad(process.env), "an iPad has no navbar");
+    await phone.openStream();
+    await phone.showHeader();
+
+    await phone.scrollBy(600);
+
+    expect(await barsHidden(phone)).toBe(true);
+});
+
+test("a jump down the stream leaves the bars showing", async ({ phone }) => {
+    test.skip(drivesIPad(process.env), "an iPad has no navbar");
+    await phone.openStream();
+    await phone.showHeader();
+
+    await phone.jumpTo(OLD);
+
+    expect(await barsHidden(phone)).toBe(false);
+});
+
 /** Each action, and the input that shows it opened. */
 for (const [action, opened] of [
     ["Search", ".daily-notes-search:not(.is-closed) input"],
@@ -48,7 +72,7 @@ for (const [action, opened] of [
         await phone.jumpTo(OLD);
         const before = await phone.scrollTop();
 
-        await phone.tap(`${HEADER} .view-action[aria-label="${action}"]`);
+        await phone.tapInHeader(`${HEADER} .view-action[aria-label="${action}"]`);
         await expect.poll(() => phone.has(opened), `${action} did not open`).toBe(true);
         await phone.rest();
 
@@ -203,7 +227,7 @@ for (const { name, notes, measured, details } of CASES)
                     const now = performance.now();
                     if (pane.scrollTop <= 0) w.atTop ??= now;
                     const r = pane.getBoundingClientRect();
-                    const el = document.elementFromPoint(r.left + r.width / 2, r.top + 150);
+                    const el = document.elementFromPoint(r.left + r.width / 2, window.visibleTop(pane) + 150);
                     if (w.atTop !== undefined && el?.closest(".daily-note-content")) {
                         w.drawnAtTop = now;
                         renderer.renderInto = renderInto;
@@ -212,7 +236,7 @@ for (const { name, notes, measured, details } of CASES)
                 requestAnimationFrame(watch);
             }, written[0]!.path);
 
-            await phone.tap(TO_TOP.selector);
+            await phone.tapInHeader(TO_TOP.selector);
             // The driver returns undefined as null.
             await expect
                 .poll(() => phone.run(() => (window as unknown as { drawnAtTop?: number }).drawnAtTop ?? 0))
@@ -277,7 +301,7 @@ for (const { name, notes, from, details } of [
                 requestAnimationFrame(frame);
             });
 
-            await phone.tap(TO_TOP.selector);
+            await phone.tapInHeader(TO_TOP.selector);
             await phone.rest();
 
             const drewFromEnd = await phone.run(() => {
@@ -302,7 +326,7 @@ test(`a tap on ${TO_TOP.name} from inside a long newest note glides to its title
     try {
         await phone.scrollBy(5000);
 
-        await phone.tap(TO_TOP.selector);
+        await phone.tapInHeader(TO_TOP.selector);
         await phone.rest();
 
         expect(await phone.scrollTop()).toBe(0);

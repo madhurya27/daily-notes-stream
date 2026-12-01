@@ -44,9 +44,7 @@ test("a flick up from an old date glides on, the text under the thumb moving onl
 /** The heights of the empty notes above the pane. */
 function emptyHeightsAbove(phone: Phone): Promise<number[]> {
     return phone.run(() => {
-        const paneTop = document
-            .querySelector(".daily-notes-stream-container")!
-            .parentElement!.getBoundingClientRect().top;
+        const paneTop = window.visibleTop(document.querySelector(".daily-notes-stream-container")!.parentElement!);
         return [...document.querySelectorAll<HTMLElement>(".daily-note-block.is-unloaded")]
             .map((block) => block.getBoundingClientRect())
             .filter(({ bottom }) => bottom <= paneTop)
@@ -172,7 +170,7 @@ async function growEmptyNoteAbove(phone: Phone, px: number, path?: string): Prom
     const grown = await phone.run(
         (by: number, p: string | null) => {
             const pane = document.querySelector(".daily-notes-stream-container")!.parentElement!;
-            const paneTop = pane.getBoundingClientRect().top;
+            const paneTop = window.visibleTop(pane);
             const empty = [...pane.querySelectorAll<HTMLElement>(".daily-note-block.is-unloaded")]
                 .filter((block) => block.getBoundingClientRect().bottom <= paneTop)
                 .filter((block) => p === null || block.dataset.sourcePath === p)
@@ -460,7 +458,7 @@ test("a glide that reaches the newest note with scroll to spare stops there", as
 // chosen date comes back.
 test("the calendar's picker fills the query, and a tap on it jumps there", async ({ phone }) => {
     await phone.openStream();
-    await phone.tap('[aria-label="Jump to date"]');
+    await phone.tapInHeader('[aria-label="Jump to date"]');
     await phone.tap(".daily-notes-jump-calendar");
 
     await phone.pickDate("2026-09-12");
@@ -474,7 +472,7 @@ test("the calendar's picker fills the query, and a tap on it jumps there", async
 // The keyboard would cover half the list, so the reader looks first, then taps.
 test("the jump list opens with the keyboard down, and a tap on the query raises it", async ({ phone }) => {
     await phone.openStream();
-    await phone.tap('[aria-label="Jump to date"]');
+    await phone.tapInHeader('[aria-label="Jump to date"]');
     await expect.poll(() => phone.has(".prompt .suggestion-item")).toBe(true);
     expect(await phone.keyboardShown()).toBe(false);
 

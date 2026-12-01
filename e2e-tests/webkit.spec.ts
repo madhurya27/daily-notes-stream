@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { SEEDED_DAYS, openStream } from "./obsidian";
+import { SEEDED_DAYS, openStream, clickInHeader } from "./obsidian";
 import { test, expect, painted } from "./webkit";
 import { inkLeft } from "./ink";
 
@@ -34,7 +34,7 @@ test.describe("in iOS's engine", () => {
     /** Searches the stream for `query`, which is in every test note once. */
     async function search(page: Page, query: string) {
         await openStream(page);
-        await page.locator('.view-action[aria-label="Search"]').click();
+        await clickInHeader(page, page.locator('.view-action[aria-label="Search"]'));
         const bar = page.locator(".daily-notes-search");
         await bar.locator("input").fill(query);
         await expect(bar.locator(".document-search-count")).toHaveText(`1 / ${SEEDED_DAYS}`);

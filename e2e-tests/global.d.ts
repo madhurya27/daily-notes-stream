@@ -21,6 +21,11 @@ declare global {
          * or until `deadline`. Also defined by `measurePlaces`.
          */
         streamPlaces?: (deadline: number) => Promise<string[]>;
+        /**
+         * The top of what shows of the stream's pane, below a phone's floating
+         * header (D-249). Defined by `openStream`.
+         */
+        visibleTop: (pane: Element) => number;
     }
 }
 export {};

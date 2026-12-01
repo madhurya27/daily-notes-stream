@@ -10,13 +10,31 @@ import {
 import { SETTLE_MS } from "../../src/stream/height-hold";
 import { ViewTimers } from "../../src/stream/view-timers";
 /**
- * Creates a minimal fake HTMLElement whose getBoundingClientRect the test
- * controls.
+ * An element at `rect`, with `scroll` as its scroll sizes, which jsdom does not
+ * lay out.
  */
-function makeEl(rect: { top: number; bottom: number }): HTMLElement {
-    return {
-        getBoundingClientRect: () => ({ top: rect.top, bottom: rect.bottom, left: 0, right: 0, width: 0, height: 0 }),
-    } as unknown as HTMLElement;
+function makeEl(rect: { top: number; bottom: number }, scroll: Partial<Record<ScrollSize, number>> = {}): HTMLElement {
+    const el = document.createElement("div");
+    el.getBoundingClientRect = () =>
+        ({ top: rect.top, bottom: rect.bottom, left: 0, right: 0, width: 0, height: 0 }) as DOMRect;
+    for (const [key, value] of Object.entries(scroll)) Object.defineProperty(el, key, { value, writable: true });
+    return el;
+}
+
+type ScrollSize = "scrollTop" | "scrollHeight" | "clientHeight";
+
+/**
+ * A pane at `rect` whose top `header` px are covered by a phone's floating
+ * header, as its scroll padding says (D-249).
+ */
+function coveredPane(
+    rect: { top: number; bottom: number },
+    header: number,
+    scroll: Partial<Record<ScrollSize, number>> = {}
+): HTMLElement {
+    const el = makeEl(rect, scroll);
+    el.style.scrollPaddingTop = `${header}px`;
+    return el;
 }
 
 describe("readPlace", () => {
@@ -49,6 +67,15 @@ describe("readPlace", () => {
         expect(readPlace(stream, pane)).toEqual({ path: "Notes/a.md", offset: 10 });
     });
 
+    it("is measured from below a header covering the pane's top", () => {
+        const { stream } = streamIn(0, ["Notes/a.md", 0, 50], ["Notes/b.md", 50, 300]);
+
+        expect(readPlace(stream, coveredPane({ top: 0, bottom: 800 }, 60))).toEqual({
+            path: "Notes/b.md",
+            offset: -10,
+        });
+    });
+
     it("is nowhere once the pane is past every note, or in an empty stream", () => {
         expect(readPlace(streamIn(500, ["Notes/a.md", 0, 100]).stream, makeEl({ top: 500, bottom: 800 }))).toBeNull();
         expect(readPlace(streamIn(0).stream, makeEl({ top: 0, bottom: 800 }))).toBeNull();
@@ -63,12 +90,7 @@ describe("readingPathAt", () => {
      * its title there; one without is not drawn yet.
      */
     function streamOf(scrollTop: number, ...rects: [path: string, top: number, bottom: number, titleTop?: number][]) {
-        const pane = {
-            getBoundingClientRect: () => ({ top: 0, bottom: 900 }) as DOMRect,
-            scrollTop,
-            scrollHeight: 5000,
-            clientHeight: 900,
-        } as HTMLElement;
+        const pane = makeEl({ top: 0, bottom: 900 }, { scrollTop, scrollHeight: 5000, clientHeight: 900 });
         const stream = document.createElement("div");
         for (const [path, blockTop, bottom, titleTop] of rects) {
             const block = stream.createDiv();
@@ -141,12 +163,18 @@ describe("readingPathAt", () => {
 
     it("measures the line from the pane's own top and height", () => {
         const { stream } = streamOf(MIDDLE, ["Notes/a.md", 0, 449], ["Notes/b.md", 449, 451], ["Notes/c.md", 451, 900]);
-        const pane = {
-            getBoundingClientRect: () => ({ top: 300, bottom: 600 }) as DOMRect,
+        const pane = makeEl({ top: 300, bottom: 600 }, { scrollTop: MIDDLE, scrollHeight: 5000, clientHeight: 300 });
+
+        expect(readingPathAt(stream, pane)).toBe("Notes/b.md");
+    });
+
+    it("puts the line in the middle of what a header covering the pane's top leaves", () => {
+        const { stream } = streamOf(MIDDLE, ["Notes/a.md", 0, 490], ["Notes/b.md", 490, 510], ["Notes/c.md", 510, 900]);
+        const pane = coveredPane({ top: 0, bottom: 900 }, 100, {
             scrollTop: MIDDLE,
             scrollHeight: 5000,
-            clientHeight: 300,
-        } as HTMLElement;
+            clientHeight: 900,
+        });
 
         expect(readingPathAt(stream, pane)).toBe("Notes/b.md");
     });
@@ -201,15 +229,23 @@ describe("isStreamPlace", () => {
 
 describe("scrollBlockTo", () => {
     it("measures the block from the pane's top, wherever the pane sits", () => {
-        const scrollEl = { getBoundingClientRect: () => ({ top: 100, bottom: 600 }), scrollTop: 200 } as HTMLElement;
+        const scrollEl = makeEl({ top: 100, bottom: 600 }, { scrollTop: 200 });
 
         scrollBlockTo(makeEl({ top: 180, bottom: 400 }), 50, scrollEl);
 
         expect(scrollEl.scrollTop).toBe(230);
     });
 
+    it("measures the block from below a header covering the pane's top", () => {
+        const scrollEl = coveredPane({ top: 0, bottom: 600 }, 60, { scrollTop: 200 });
+
+        scrollBlockTo(makeEl({ top: 80, bottom: 400 }), 0, scrollEl);
+
+        expect(scrollEl.scrollTop).toBe(220);
+    });
+
     it("scrolls by however far the block moved from the offset", () => {
-        const scrollEl = { getBoundingClientRect: () => ({ top: 0, bottom: 500 }), scrollTop: 200 } as HTMLElement;
+        const scrollEl = makeEl({ top: 0, bottom: 500 }, { scrollTop: 200 });
 
         scrollBlockTo(makeEl({ top: 80, bottom: 300 }), 50, scrollEl);
 
@@ -219,7 +255,7 @@ describe("scrollBlockTo", () => {
 
 describe("scrollIntoPlace", () => {
     /** The pane the block is scrolled into, with its top at 0. */
-    const pane = Object.assign(makeEl({ top: 0, bottom: 800 }), { scrollTop: 0 });
+    const pane = makeEl({ top: 0, bottom: 800 }, { scrollTop: 0 });
 
     /** Scrolls the pane, unless it is `stuck`, already as far as it can go. */
     const scrolling = (stuck: boolean) =>
@@ -278,11 +314,21 @@ describe("scrollIntoPlace", () => {
     });
 
     it("measures from the top of a pane lower in the window", async () => {
-        const lower = Object.assign(makeEl({ top: 100, bottom: 900 }), { scrollTop: 0 });
+        const lower = makeEl({ top: 100, bottom: 900 }, { scrollTop: 0 });
         const block = blockMoving([100]);
         block.scrollIntoView = vi.fn(() => void (lower.scrollTop += 100));
 
         await scrollIntoPlace(block, "start", lower, layoutCounting());
+
+        expect(block.scrollIntoView).toHaveBeenCalledOnce();
+    });
+
+    it("counts a block just below a header covering the pane's top as arrived", async () => {
+        const covered = coveredPane({ top: 0, bottom: 800 }, 60, { scrollTop: 0 });
+        const block = blockMoving([60]);
+        block.scrollIntoView = vi.fn(() => void (covered.scrollTop += 100));
+
+        await scrollIntoPlace(block, "start", covered, layoutCounting());
 
         expect(block.scrollIntoView).toHaveBeenCalledOnce();
     });
@@ -366,11 +412,21 @@ describe("scrollIntoPlace", () => {
     });
 
     it("centers it on a pane lower in the window", async () => {
-        const lower = Object.assign(makeEl({ top: 100, bottom: 900 }), { scrollTop: 0 });
+        const lower = makeEl({ top: 100, bottom: 900 }, { scrollTop: 0 });
         const el = elementCenteredAt([500]);
         el.scrollIntoView = vi.fn(() => void (lower.scrollTop += 100));
 
         await scrollIntoPlace(el, "center", lower, layoutCounting());
+
+        expect(el.scrollIntoView).toHaveBeenCalledOnce();
+    });
+
+    it("centers it on what a header covering the pane's top leaves", async () => {
+        const covered = coveredPane({ top: 0, bottom: 800 }, 100, { scrollTop: 0 });
+        const el = elementCenteredAt([450]);
+        el.scrollIntoView = vi.fn(() => void (covered.scrollTop += 100));
+
+        await scrollIntoPlace(el, "center", covered, layoutCounting());
 
         expect(el.scrollIntoView).toHaveBeenCalledOnce();
     });
@@ -384,7 +440,7 @@ describe("scrollIntoPlace", () => {
     });
 
     it("centers a range on the pane, however tall the element holding it", async () => {
-        const scrolled = Object.assign(makeEl({ top: 100, bottom: 900 }), { scrollTop: 0 });
+        const scrolled = makeEl({ top: 100, bottom: 900 }, { scrollTop: 0 });
         const range = document.createRange();
         range.getBoundingClientRect = () =>
             ({ top: 1390 - scrolled.scrollTop, bottom: 1410 - scrolled.scrollTop }) as DOMRect;

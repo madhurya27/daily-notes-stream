@@ -24,11 +24,14 @@ async function openNote(page: Page, path: string) {
     await expect.poll(() => page.evaluate(() => window.app.workspace.getActiveFile()?.path)).toBe(path);
 }
 
-/** How far the top of `path`'s block is from the top of the pane. */
+/**
+ * How far the top of `path`'s block is from the top of what shows of the
+ * pane.
+ */
 function distanceFromTop(page: Page, path: string) {
     return page.locator(`${STREAM} .daily-note-block[data-source-path="${path}"]`).evaluate((el) => {
         const scroller = el.closest(".daily-notes-stream-container")!.parentElement!;
-        return Math.abs(el.getBoundingClientRect().top - scroller.getBoundingClientRect().top);
+        return Math.abs(el.getBoundingClientRect().top - window.visibleTop(scroller));
     });
 }
 

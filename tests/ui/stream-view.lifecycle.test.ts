@@ -196,6 +196,7 @@ describe("DailyNotesStreamView — header title", () => {
     async function withTitle() {
         const setup = makeStubbedView();
         const titleEl = document.createElement("div");
+        document.createElement("div").append(titleEl);
         Object.assign(setup.view, { titleEl });
         await setup.view.onOpen();
         return { ...setup, titleEl };
@@ -214,6 +215,35 @@ describe("DailyNotesStreamView — header title", () => {
         titleEl.click();
 
         expect(view["stream"]["window"].scrollToTop).toHaveBeenCalledOnce();
+    });
+
+    // The stream's text scrolls under a phone's header (D-249).
+    it("raises the title like the header's buttons, on a phone", async () => {
+        Object.assign(Platform, { isMobile: true, isPhone: true });
+        const { titleEl } = await withTitle();
+
+        expect(titleEl.parentElement!.hasClass("mod-raised")).toBe(true);
+    });
+
+    it("still scrolls to the top from a title Obsidian draws outside a container", async () => {
+        Object.assign(Platform, { isMobile: true, isPhone: true });
+        const { view } = makeStubbedView();
+        const titleEl = document.createElement("div");
+        Object.assign(view, { titleEl });
+        await view.onOpen();
+
+        titleEl.click();
+
+        expect(view["stream"]["window"].scrollToTop).toHaveBeenCalledOnce();
+    });
+
+    it("leaves the title's look alone on a tablet and on desktop", async () => {
+        const desktop = await withTitle();
+        Platform.isMobile = true;
+        const tablet = await withTitle();
+
+        expect(desktop.titleEl.parentElement!.hasClass("mod-raised")).toBe(false);
+        expect(tablet.titleEl.parentElement!.hasClass("mod-raised")).toBe(false);
     });
 
     it("scrolls the stream to its top on the command's call", async () => {

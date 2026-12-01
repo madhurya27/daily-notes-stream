@@ -182,6 +182,28 @@ export function getSearchHotkeys(app: App): Hotkey[] {
     return manager.getHotkeys(SEARCH_COMMAND) ?? manager.getDefaultHotkeys(SEARCH_COMMAND) ?? DEFAULT_SEARCH_HOTKEYS;
 }
 
+/** Not in the public API: Obsidian's phone navbar. */
+interface MobileNavbar {
+    /** Each pane's scroll as last reported. */
+    scrollTops: Map<HTMLElement, number>;
+    onScroll(el: HTMLElement, top: number): void;
+}
+
+/**
+ * Tells Obsidian's phone navbar that `scrollEl` scrolled, as a note's view
+ * does, but by the reader's `step` alone. With Auto full screen on, as it is by
+ * default, it hides the header and navbar while scrolling down, and shows them
+ * while scrolling up. It measures each report from the last, so the scroll the
+ * stream set is put in as the last. Does nothing where Obsidian has no navbar
+ * (D-249).
+ */
+export function reportScroll(app: App, scrollEl: HTMLElement, step: number): void {
+    const navbar = (app as unknown as { mobileNavbar?: MobileNavbar | null }).mobileNavbar;
+    if (!navbar) return;
+    navbar.scrollTops.set(scrollEl, scrollEl.scrollTop - step);
+    navbar.onScroll(scrollEl, scrollEl.scrollTop);
+}
+
 /**
  * Not in the public API: the title Obsidian draws in a view's header. Null if
  * Obsidian removes it.

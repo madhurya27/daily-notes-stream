@@ -104,7 +104,7 @@ for (const at of ["middle", "top"] as const)
             const grow = () => {
                 if (++heard < 5) return;
                 pane.removeEventListener("scroll", grow);
-                const paneTop = pane.getBoundingClientRect().top;
+                const paneTop = window.visibleTop(pane);
                 const above = [...pane.querySelectorAll<HTMLElement>(".daily-note-block.is-pinned")].find(
                     (block) => block.getBoundingClientRect().bottom < paneTop
                 )!;
@@ -137,7 +137,7 @@ test("the reader's follower reports no drift when a size change above cancels th
     const shifts = await phone.runAsync(async () => {
         const stream = document.querySelector<HTMLElement>(".daily-notes-stream-container")!;
         const pane = stream.parentElement!;
-        const paneTop = pane.getBoundingClientRect().top;
+        const paneTop = window.visibleTop(pane);
         const above = [...stream.querySelectorAll<HTMLElement>(".daily-note-block.is-pinned")]
             .filter((block) => block.getBoundingClientRect().bottom < paneTop)
             .at(-1)!;
@@ -207,7 +207,7 @@ test("the reader's follower counts a Base that grows as it comes on screen as no
     const placed = await phone.runAsync(async () => {
         const stream = document.querySelector<HTMLElement>(".daily-notes-stream-container")!;
         const pane = stream.parentElement!;
-        const paneTop = pane.getBoundingClientRect().top;
+        const paneTop = window.visibleTop(pane);
         const block = [...stream.querySelectorAll<HTMLElement>(".daily-note-block.is-pinned")].find(
             (note) => note.getBoundingClientRect().height > 800
         )!;
@@ -235,7 +235,7 @@ test("the reader's follower counts a Base that grows as it comes on screen as no
         const base = (window as unknown as { offScreenBase: HTMLElement }).offScreenBase;
         const block = base.closest<HTMLElement>(".daily-note-block")!;
         const pane = block.closest(".daily-notes-stream-container")!.parentElement!;
-        const paneTop = pane.getBoundingClientRect().top;
+        const paneTop = window.visibleTop(pane);
         const { anchor } = window.app.workspace.getLeavesOfType("daily-notes-stream-view")[0]!.view.stream.window;
         // iOS moves the scroll with no event, and a report reads the place.
         pane.scrollTop -= paneTop - base.getBoundingClientRect().bottom + 40;
@@ -263,7 +263,7 @@ test("the reader's follower counts the anchor keeping its fraction of a Base as 
     const crossed = await phone.runAsync(async () => {
         const stream = document.querySelector<HTMLElement>(".daily-notes-stream-container")!;
         const pane = stream.parentElement!;
-        const paneTop = pane.getBoundingClientRect().top;
+        const paneTop = window.visibleTop(pane);
         const block = [...stream.querySelectorAll<HTMLElement>(".daily-note-block.is-pinned")].find(
             (note) => note.getBoundingClientRect().height > 800
         )!;

@@ -11,11 +11,12 @@ import {
     withoutScrollAnchoring,
     writeNote,
     LAYOUT_VIEWPORT,
+    clickInHeader,
 } from "./obsidian";
 
 /** Opens the bar from the header, which both layouts show. */
 async function openSearch(page: Page): Promise<Locator> {
-    await page.locator('.view-action[aria-label="Search"]').click();
+    await clickInHeader(page, page.locator('.view-action[aria-label="Search"]'));
     const bar = page.locator(".daily-notes-search");
     await expect(bar.locator("input")).toBeFocused();
     return bar;

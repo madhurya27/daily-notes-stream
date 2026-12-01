@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, openStream } from "./obsidian";
+import { test, expect, openStream, clickInHeader } from "./obsidian";
 import { readFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -276,7 +276,7 @@ test.describe("README screenshots", () => {
     test("search", async ({ obsidian }) => {
         const { page } = obsidian;
         await openStream(page);
-        await page.locator('.view-action[aria-label="Search"]').click();
+        await clickInHeader(page, page.locator('.view-action[aria-label="Search"]'));
         const bar = page.locator(".daily-notes-search");
         await bar.locator("input").fill("Mara");
         // The third note is one the other screenshots don't show.
@@ -302,7 +302,7 @@ test.describe("README screenshots", () => {
     test("jump to date", async ({ obsidian }) => {
         const { page } = obsidian;
         await openStream(page);
-        await page.locator('.view-action[aria-label="Jump to date"]').click();
+        await clickInHeader(page, page.locator('.view-action[aria-label="Jump to date"]'));
         const prompt = page.locator(".prompt");
         await prompt.locator("input.prompt-input").fill("2026-09-1");
         await expect(prompt.locator(".suggestion-item").first()).toBeVisible();

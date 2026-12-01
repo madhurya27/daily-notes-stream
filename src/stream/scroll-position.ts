@@ -1,5 +1,5 @@
 import { SETTLE_MS } from "./height-hold";
-import { blockAt } from "./stream-blocks";
+import { blockAt, visibleRect } from "./stream-blocks";
 import type { ViewTimers } from "./view-timers";
 
 /**
@@ -23,7 +23,7 @@ export function isStreamPlace(value: unknown): value is StreamPlace {
  * pane.
  */
 export function readPlace(stream: HTMLElement, scrollEl: HTMLElement): StreamPlace | null {
-    const paneTop = scrollEl.getBoundingClientRect().top;
+    const paneTop = visibleRect(scrollEl).top;
     const block = blockAt(stream, paneTop);
     // Below the last note is the empty element that loads more notes; it is not
     // a note.
@@ -34,13 +34,13 @@ export function readPlace(stream: HTMLElement, scrollEl: HTMLElement): StreamPla
 
 /**
  * The path of the note being read in `scrollEl` (D-220, D-241): the one
- * crossing the pane's middle, where a drawn note starts at the top of its
- * title, so the note above keeps the gap above a title. At the stream's top,
- * the first note; at its end or past every note, the last one. In an empty
- * stream, null.
+ * crossing the middle of what shows of the pane, where a drawn note starts at
+ * the top of its title, so the note above keeps the gap above a title. At the
+ * stream's top, the first note; at its end or past every note, the last one.
+ * In an empty stream, null.
  */
 export function readingPathAt(stream: HTMLElement, scrollEl: HTMLElement): string | null {
-    const pane = scrollEl.getBoundingClientRect();
+    const pane = visibleRect(scrollEl);
     const atTop = scrollEl.scrollTop <= 0;
     // A stream that fits in the pane is at its top and its end; the top wins.
     const atEnd = !atTop && scrollEl.scrollTop + scrollEl.clientHeight >= scrollEl.scrollHeight - 1;
@@ -64,7 +64,7 @@ function titleBelow(block: Element, line: number): boolean {
  * Scrolls `scrollEl` so that `block`'s top is `offset` below the pane's top.
  */
 export function scrollBlockTo(block: HTMLElement, offset: number, scrollEl: HTMLElement): void {
-    scrollEl.scrollTop += block.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top - offset;
+    scrollEl.scrollTop += block.getBoundingClientRect().top - visibleRect(scrollEl).top - offset;
 }
 
 /** How many times to try the scroll before leaving it where it is. */
@@ -107,8 +107,8 @@ export interface StreamLayout {
 }
 
 /**
- * Where in the pane an element is placed: its top at the pane's top, or its
- * center at the pane's center.
+ * Where in the pane an element is placed: its top at the top of what shows of
+ * the pane, or its center at that part's center (`visibleRect`).
  */
 export type Placement = "start" | "center";
 
@@ -121,7 +121,7 @@ export type Placed = HTMLElement | Range;
 /** How far `placed` is from its place in `scrollEl`. */
 function offsetFromPlace(placed: Placed, placement: Placement, scrollEl: HTMLElement): number {
     const rect = placed.getBoundingClientRect();
-    const pane = scrollEl.getBoundingClientRect();
+    const pane = visibleRect(scrollEl);
     if (placement === "start") return rect.top - pane.top;
     return (rect.top + rect.bottom - pane.top - pane.bottom) / 2;
 }

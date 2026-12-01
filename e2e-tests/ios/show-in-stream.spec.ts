@@ -46,7 +46,7 @@ test("a long press on a daily note in the file explorer, then Show in stream, op
                 const block = document.querySelector(`.daily-note-block[data-source-path="${path}"]`);
                 if (!block) return Infinity;
                 const pane = block.closest(".daily-notes-stream-container")!.parentElement!;
-                return Math.abs(block.getBoundingClientRect().top - pane.getBoundingClientRect().top);
+                return Math.abs(block.getBoundingClientRect().top - window.visibleTop(pane));
             }, SHORT_NOTE)
         )
         .toBeLessThan(40);

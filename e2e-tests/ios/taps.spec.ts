@@ -18,6 +18,7 @@ for (const [what, html] of [
     test(`a tap on ${TO_TOP.name} glides to the top while a note on screen draws ${what}`, async ({ phone }) => {
         await phone.openStream();
         await phone.jumpTo(OLD);
+        await phone.showHeader();
 
         await phone.tapWhileDrawing(await phone.pointOf(TO_TOP.selector), html);
         await phone.rest();

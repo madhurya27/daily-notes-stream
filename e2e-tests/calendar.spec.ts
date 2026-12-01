@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, openStream, restoreNote, setHideEmptyNotes, writeNote } from "./obsidian";
+import { test, expect, openStream, restoreNote, setHideEmptyNotes, writeNote, clickInHeader } from "./obsidian";
 import { CALENDAR, installPinned } from "./pinned-plugin";
 
 // Calendar follows the note being read (ADR 0024). Each test reads Calendar
@@ -63,7 +63,7 @@ async function scrollToNote(container: Locator, path: string) {
         .poll(() =>
             block.evaluate((el) => {
                 const pane = el.closest(".view-content")!;
-                const offset = el.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+                const offset = el.getBoundingClientRect().top - window.visibleTop(pane);
                 const off = offset - pane.clientHeight * 0.2;
                 pane.scrollTop += off;
                 return Math.abs(off) < 2;
@@ -86,7 +86,7 @@ test("highlights the day being read, below the end of the note above it", async 
 
 /**
  * Scrolls until the top of `path`'s title stays `by` px below the middle of
- * the pane, or above it for a negative `by`.
+ * what shows of the pane, or above it for a negative `by`.
  */
 async function scrollTitleToMiddle(container: Locator, path: string, by: number) {
     const title = container.locator(`.daily-note-block[data-source-path="${path}"] > .daily-note-header`);
@@ -94,8 +94,8 @@ async function scrollTitleToMiddle(container: Locator, path: string, by: number)
         .poll(() =>
             title.evaluate((el, by) => {
                 const pane = el.closest(".view-content")!;
-                const box = pane.getBoundingClientRect();
-                const off = el.getBoundingClientRect().top - (box.top + box.bottom) / 2 - by;
+                const middle = (window.visibleTop(pane) + pane.getBoundingClientRect().bottom) / 2;
+                const off = el.getBoundingClientRect().top - middle - by;
                 pane.scrollTop += off;
                 return Math.abs(off) < 2;
             }, by)
@@ -131,7 +131,7 @@ test("moves to another month when a jump reaches it", async ({ obsidian }, testI
         await openFocusedStream(page);
         if (besideStream) await showCalendar(page);
 
-        await page.locator('.view-action[aria-label="Jump to date"]').click();
+        await clickInHeader(page, page.locator('.view-action[aria-label="Jump to date"]'));
         await page.locator(".prompt input.prompt-input").fill("2026-02-27");
         await page.locator(".prompt .suggestion-item").first().click();
         if (!besideStream) await showCalendar(page);
@@ -190,9 +190,7 @@ test("scrolls the stream to a day clicked in Calendar, in the stream's own tab, 
     const block = container.locator('.daily-note-block[data-source-path="Notes/2026-03-09.md"]');
     await expect
         .poll(() =>
-            block.evaluate(
-                (el) => el.getBoundingClientRect().top - el.closest(".view-content")!.getBoundingClientRect().top
-            )
+            block.evaluate((el) => el.getBoundingClientRect().top - window.visibleTop(el.closest(".view-content")!))
         )
         .toBeLessThan(2);
     await expect.poll(() => calendarShows(page)).toEqual({ month: "Mar 2026", day: "9" });

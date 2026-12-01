@@ -26,6 +26,7 @@ import {
     getViewTitle,
     onPostProcessorChange,
     onVaultConfigChange,
+    reportScroll,
 } from "../obsidian-internals";
 import { isStreamPlace } from "../stream/scroll-position";
 import { sendLostClicks } from "./lost-clicks";
@@ -227,13 +228,19 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         // on an iPad it sits under the tabs (D-215).
         const title = getViewTitle(this);
         if (!Platform.isPhone) this.addAction("arrow-up-to-line", "Scroll to top", () => this.scrollToTop());
-        else if (title) this.registerDomEvent(title, "click", () => this.scrollToTop());
+        else if (title) {
+            this.registerDomEvent(title, "click", () => this.scrollToTop());
+            // Raised like the buttons beside it, as the text scrolls under it
+            // (D-249).
+            title.parentElement?.addClass("mod-raised");
+        }
         // The header too: a tap on its title is lost as well.
         if (Platform.isIosApp) sendLostClicks(this, this.containerEl, this.timers);
 
         this.registerDomEvent(this.contentEl, "scroll", () => {
             this.stream.onScroll();
             this.reading.onScroll();
+            reportScroll(this.app, this.contentEl, this.stream.readerStep());
         });
         this.registerDomEvent(this.contentEl, "pointerdown", (evt) => this.stream.onTouch(evt.target));
         this.registerDomEvent(this.contentEl, BASE_RESIZED, (evt) => this.stream.window.onBaseResized(evt.target));

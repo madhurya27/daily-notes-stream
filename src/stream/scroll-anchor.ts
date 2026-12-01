@@ -2,7 +2,7 @@ import { Platform } from "obsidian";
 import { BASE_SLOT_CLASS } from "../render/bases/bases-as-cards";
 import { NOTE_CONTENT_CLASS } from "../render/note-renderer";
 import { GlideCarry, ScrollSpeed } from "./glide-carry";
-import { blockAt } from "./stream-blocks";
+import { blockAt, visibleRect, type VisibleRect } from "./stream-blocks";
 import type { ViewTimers } from "./view-timers";
 
 /**
@@ -76,6 +76,8 @@ export class ScrollAnchor {
      */
     // Stryker disable next-line BooleanLiteral: attach calls detach, which sets it, before it is read.
     private readerScrolled = false;
+    /** The reader's last step, as `readerStep` reports it. */
+    private lastReaderStep = 0;
     /**
      * The same, for the first element that starts inside the pane. This one is
      * kept instead once the pane's width changes (D-057).
@@ -211,6 +213,15 @@ export class ScrollAnchor {
     }
 
     /**
+     * How far the last scroll event moved the pane down the stream that the
+     * reader made. 0 for a scroll the stream set: those say so, as for
+     * `readerMovedPane`.
+     */
+    readerStep(): number {
+        return this.lastReaderStep;
+    }
+
+    /**
      * The stream just moved the scroll to keep something in place. The scroll
      * event that follows is not the reader's.
      */
@@ -277,7 +288,7 @@ export class ScrollAnchor {
      */
     private pickIn(block: HTMLElement): void {
         const { top } = block.getBoundingClientRect();
-        const pane = this.scrollRoot!.getBoundingClientRect();
+        const pane = visibleRect(this.scrollRoot!);
         const content = block.querySelector(`:scope > .${NOTE_CONTENT_CLASS}`);
         if (top <= pane.top || top > pane.top + pane.height / 2 || !content) return;
         this.place = this.placeOf(this.stream!, this.belowGap(content, top));
@@ -348,7 +359,8 @@ export class ScrollAnchor {
         if (!this.scrollRoot) return;
         // When the browser pulls the scroll back to the stream's end, that is
         // not a step of a scroll.
-        const moved = this.clamped(this.stepFrom) ? 0 : this.stepFrom - this.scrollRoot.scrollTop;
+        this.lastReaderStep = this.clamped(this.stepFrom) ? 0 : this.scrollRoot.scrollTop - this.stepFrom;
+        const moved = -this.lastReaderStep;
         this.stepFrom = this.stillAt = this.scrollRoot.scrollTop;
         if (moved !== 0) this.readerScrolled = true;
         this.hold();
@@ -541,18 +553,18 @@ export class ScrollAnchor {
     }
 
     /**
-     * Reads the place: the element rendered at the top of the pane, ignoring
-     * anything on top of the stream, and the elements up to its block. It stops
-     * at an element whose height is held, because its text is not yet where it
-     * will be, and at a Base, because a Base reflows and is re-rendered as a
-     * whole.
+     * Reads the place: the element rendered at the top of what shows of the
+     * pane, below a phone's header (D-249), ignoring anything on top of the
+     * stream, and the elements up to its block. It stops at an element whose
+     * height is held, because its text is not yet where it will be, and at a
+     * Base, because a Base reflows and is re-rendered as a whole.
      */
     private pick(): void {
         this.place = [];
         // Stryker disable next-line ArrayDeclaration: only read while the text reflows, and no element of an old one is in the pane.
         this.reflowPlace = [];
         const stream = this.stream!;
-        const pane = this.scrollRoot!.getBoundingClientRect();
+        const pane = visibleRect(this.scrollRoot!);
         this.placeScroll = this.scrollRoot!.scrollTop;
         this.placeWidth = this.scrollRoot!.clientWidth;
         const drawn = this.scrollRoot!.ownerDocument.elementsFromPoint(pane.left + pane.width / 2, pane.top + 1).find(
@@ -712,11 +724,12 @@ export class ScrollAnchor {
     }
 
     /**
-     * Measured from the pane, not the window. A phone turned on its side hides
-     * the status bar, which moves the pane and everything in it.
+     * Measured from the top of what shows of the pane, not the window. A phone
+     * turned on its side hides the status bar, which moves the pane and
+     * everything in it, and the header's space above the text (D-249).
      */
     private topInPane(el: Element): number {
-        return el.getBoundingClientRect().top - this.scrollRoot!.getBoundingClientRect().top;
+        return el.getBoundingClientRect().top - visibleRect(this.scrollRoot!).top;
     }
 
     /**
@@ -725,7 +738,7 @@ export class ScrollAnchor {
      * at the top. Not a span inside text, which reflows with the text. Returns
      * `crossing` when the next element starts below the pane.
      */
-    private startingIn(pane: DOMRect, stream: HTMLElement, crossing: Element): Element {
+    private startingIn(pane: VisibleRect, stream: HTMLElement, crossing: Element): Element {
         // Stryker disable next-line ConditionalExpression: nothing above the stream starts inside the pane.
         for (let el: Element | null = crossing; el && el !== stream; el = el.parentElement) {
             if (getComputedStyle(el).display.startsWith("inline")) continue;

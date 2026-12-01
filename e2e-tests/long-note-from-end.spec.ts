@@ -54,9 +54,14 @@ function comeUpInto(pane: Locator, glide = 0): Promise<{ frames: Frame[]; throug
             const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
             const block = pane.querySelector<HTMLElement>(selector)!;
             pane.scrollTop += block.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom;
+            /**
+             * The middle of what shows of the pane, below a phone's floating
+             * header: where the stream reads the reader's place (D-249).
+             */
+            const middleY = () => (window.visibleTop(pane) + pane.getBoundingClientRect().bottom) / 2;
             const middle = () => {
-                const { left, width, top, height } = pane.getBoundingClientRect();
-                return document.elementFromPoint(left + width / 2, top + height / 2);
+                const { left, width } = pane.getBoundingClientRect();
+                return document.elementFromPoint(left + width / 2, middleY());
             };
             /**
              * What is under the middle to follow. In a gap in a note's content,
@@ -65,11 +70,8 @@ function comeUpInto(pane: Locator, glide = 0): Promise<{ frames: Frame[]; throug
              */
             const followed = (el: Element | null) => {
                 if (!el?.classList.contains("daily-note-content")) return el;
-                const { top, height } = pane.getBoundingClientRect();
-                return (
-                    Array.from(el.children).find((child) => child.getBoundingClientRect().bottom > top + height / 2) ??
-                    el
-                );
+                const y = middleY();
+                return Array.from(el.children).find((child) => child.getBoundingClientRect().bottom > y) ?? el;
             };
             const frames: Frame[] = [];
             let held: Element | null = null;
@@ -91,7 +93,8 @@ function comeUpInto(pane: Locator, glide = 0): Promise<{ frames: Frame[]; throug
                 const text = !!el && el !== block && block.contains(el) && !!el.closest(".daily-note-content");
                 const header = block.querySelector(".daily-note-header");
                 const titleBox = header?.getBoundingClientRect();
-                const { top, bottom } = pane.getBoundingClientRect();
+                const top = window.visibleTop(pane);
+                const { bottom } = pane.getBoundingClientRect();
                 const title =
                     !!header &&
                     !!titleBox &&

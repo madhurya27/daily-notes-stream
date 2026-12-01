@@ -44,14 +44,17 @@ function reserved(container: Locator): Promise<Record<string, number>> {
     );
 }
 
-/** The note at the pane's top, and how far its top is from the pane's. */
+/**
+ * The note at the top of what shows of the pane, and how far its top is from
+ * there.
+ */
 function place(container: Locator): Promise<{ path: string; top: number }> {
     return container.evaluate((stream) => {
-        const pane = stream.parentElement!.getBoundingClientRect();
+        const paneTop = window.visibleTop(stream.parentElement!);
         const block = [...stream.querySelectorAll<HTMLElement>(".daily-note-block")].find(
-            (b) => b.getBoundingClientRect().bottom > pane.top
+            (b) => b.getBoundingClientRect().bottom > paneTop
         )!;
-        return { path: block.dataset.sourcePath!, top: Math.round(block.getBoundingClientRect().top - pane.top) };
+        return { path: block.dataset.sourcePath!, top: Math.round(block.getBoundingClientRect().top - paneTop) };
     });
 }
 

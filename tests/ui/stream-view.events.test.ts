@@ -175,3 +175,54 @@ describe("DailyNotesStreamView — links to daily notes", () => {
         expect(onLinksChanged).not.toHaveBeenCalled();
     });
 });
+
+// On a phone, Obsidian's Auto full screen hides the header and navbar while a
+// note scrolls down, from the scrolls each view reports.
+describe("DailyNotesStreamView — Obsidian's navbar", () => {
+    /**
+     * A navbar that keeps each pane's last scroll, as Obsidian's does, and
+     * records how far each report says the pane moved.
+     */
+    const makeNavbar = () => {
+        const moves: number[] = [];
+        const scrollTops = new Map<HTMLElement, number>();
+        const onScroll = vi.fn((el: HTMLElement, top: number) => {
+            moves.push(top - (scrollTops.get(el) ?? 0));
+            scrollTops.set(el, top);
+        });
+        return { moves, mobileNavbar: { scrollTops, onScroll } };
+    };
+
+    it("is told each scroll of the stream, as a note's view tells it", async () => {
+        const { mobileNavbar } = makeNavbar();
+        const app = { ...makeApp(), mobileNavbar };
+        const { view } = await makeViewSetup(app);
+        view.contentEl.scrollTop = 120;
+
+        view.contentEl.dispatchEvent(new Event("scroll"));
+
+        expect(mobileNavbar.onScroll).toHaveBeenCalledExactlyOnceWith(view.contentEl, 120);
+    });
+
+    // A scroll the stream sets keeps the text still, so the bars stay as they
+    // are (D-249).
+    it("sees only the reader's step, not the scroll the stream set", async () => {
+        const { moves, mobileNavbar } = makeNavbar();
+        const { view } = await makeViewSetup({ ...makeApp(), mobileNavbar });
+        vi.spyOn(view["stream"], "readerStep").mockReturnValue(30);
+        view.contentEl.scrollTop = 2120;
+
+        view.contentEl.dispatchEvent(new Event("scroll"));
+
+        expect(moves).toEqual([30]);
+    });
+
+    it("leaves the scroll to the stream where Obsidian has no navbar", async () => {
+        const { view } = await makeViewSetup(makeApp());
+        const scrolled = vi.spyOn(view["stream"], "onScroll");
+
+        view.contentEl.dispatchEvent(new Event("scroll"));
+
+        expect(scrolled).toHaveBeenCalledOnce();
+    });
+});

@@ -7,6 +7,7 @@ import {
     seededDate,
     SEEDED_DAYS,
     withoutScrollAnchoring,
+    clickInHeader,
 } from "./obsidian";
 import type { Locator, Page } from "@playwright/test";
 
@@ -22,7 +23,7 @@ const title = (page: Page) =>
  * the scroll back up passes it.
  */
 async function scrollToOldest(page: Page, container: Locator) {
-    await page.locator('.view-action[aria-label="Jump to date"]').click();
+    await clickInHeader(page, page.locator('.view-action[aria-label="Jump to date"]'));
     await page.locator(".prompt input.prompt-input").fill(seededDate(SEEDED_DAYS - 1));
     await page.locator(".prompt .suggestion-item").first().click();
     await expect(page.locator(".prompt")).toBeHidden();
@@ -62,7 +63,7 @@ test.describe("tapping the header title", () => {
             const container = await openStream(page);
             await scrollToOldest(page, container);
 
-            await title(page).click();
+            await clickInHeader(page, title(page));
 
             await expect.poll(() => pane(container).evaluate((el) => el.scrollTop)).toBe(0);
             expect(await newestOffset(container)).toBeGreaterThanOrEqual(0);
@@ -74,7 +75,7 @@ test.describe("tapping the header title", () => {
             await scrollToOldest(page, container);
             const before = await pane(container).evaluate((el) => el.scrollTop);
 
-            await page.locator('.view-action[aria-label="Search"]').click();
+            await clickInHeader(page, page.locator('.view-action[aria-label="Search"]'));
             await page.waitForTimeout(500);
 
             expect(await pane(container).evaluate((el) => el.scrollTop)).toBe(before);
@@ -127,7 +128,7 @@ test.describe("tapping the header title", () => {
                 await expect(pane(container)).toHaveCSS("overflow-anchor", "none");
                 await scrollToOldest(page, container);
 
-                await title(page).click();
+                await clickInHeader(page, title(page));
 
                 // Still there after the anchor has moved the shift into the
                 // scroll, which happens when scrolling stops.
@@ -171,7 +172,7 @@ test.describe("tapping the header title", () => {
         await scrollToOldest(page, container);
         const before = await pane(container).evaluate((el) => el.scrollTop);
 
-        await title(page).click();
+        await clickInHeader(page, title(page));
         await page.waitForTimeout(500);
 
         expect(await pane(container).evaluate((el) => el.scrollTop)).toBe(before);
@@ -184,7 +185,7 @@ test("the Scroll to top button glides back to the newest note, on desktop", asyn
     const container = await openStream(page);
     await scrollToOldest(page, container);
 
-    await page.locator('.view-action[aria-label="Scroll to top"]').click();
+    await clickInHeader(page, page.locator('.view-action[aria-label="Scroll to top"]'));
 
     await expect.poll(() => pane(container).evaluate((el) => el.scrollTop)).toBe(0);
     expect(await newestOffset(container)).toBeGreaterThanOrEqual(0);
