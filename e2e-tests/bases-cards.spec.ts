@@ -1,5 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, atTextScale, atTextSize, openStream, LAYOUT_VIEWPORT, unloadFar } from "./obsidian";
+import {
+    test,
+    expect,
+    atTextScale,
+    atTextSize,
+    openStream,
+    LAYOUT_VIEWPORT,
+    unloadFar,
+    untilSettled,
+} from "./obsidian";
 
 /** Newer than every test note, so it is first in the stream. */
 const NOTE = "Notes/2026-03-15.md";
@@ -348,7 +357,7 @@ test.describe("Bases on mobile", () => {
         const top = container.locator(".daily-note-block").first();
         const base = top.locator(".daily-note-base").first();
         await expect(cards(base).first()).toBeVisible();
-        await page.waitForTimeout(500);
+        await untilSettled(page);
 
         await container.locator(".daily-note-block").nth(6).scrollIntoViewIfNeeded();
         await unloadFar(top);

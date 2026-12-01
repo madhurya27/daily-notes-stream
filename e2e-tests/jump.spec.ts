@@ -11,6 +11,7 @@ import {
     setDailyNotesConfig,
     DAILY_NOTES_CONFIG,
     clickInHeader,
+    untilSettled,
 } from "./obsidian";
 
 /**
@@ -384,7 +385,7 @@ test.describe("jump to date", () => {
                 await container.evaluate((column, below) => column.parentElement!.scrollBy(0, -below), below);
                 // Scrolling counts as stopped, and the anchor reads the place
                 // again.
-                await page.waitForTimeout(1000);
+                await untilSettled(page);
                 const title = container.locator(`.daily-note-block[data-source-path$="${date}.md"] .daily-note-title`);
                 const titleTop = () =>
                     title.evaluate((el) => {

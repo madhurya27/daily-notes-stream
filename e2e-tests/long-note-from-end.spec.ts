@@ -10,6 +10,7 @@ import {
     withoutScrollAnchoring,
     writeNote,
     unloadFar,
+    untilSettled,
 } from "./obsidian";
 import { longNote } from "./long-note";
 
@@ -142,7 +143,7 @@ async function goBelow(page: Page, pane: Locator, note: Locator) {
         .toBe(true);
     // A note never drawn is already empty.
     if ((await note.getAttribute("class"))!.includes("is-far")) await unloadFar(note);
-    await page.waitForTimeout(500);
+    await untilSettled(page);
 }
 
 /**

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openStream, withoutScrollAnchoring, restoreScrollAnchoring } from "./obsidian";
+import { test, expect, openStream, withoutScrollAnchoring, restoreScrollAnchoring, untilSettled } from "./obsidian";
 
 const READ = "Notes/2026-03-11.md";
 const OTHER = "Notes/2026-03-09.md";
@@ -61,7 +61,7 @@ async function openAtNote(page: Page): Promise<void> {
         )
         .toBe(true);
     // Until the scroll counts as stopped, and what waited for that is done.
-    await page.waitForTimeout(1000);
+    await untilSettled(page);
 }
 
 /** The note a third of the way down the pane, and the scroll. */
@@ -85,11 +85,11 @@ async function switchTabs(page: Page): Promise<void> {
     await page.evaluate(async (path) => {
         await window.app.workspace.getLeaf("tab").openFile(window.app.vault.getFileByPath(path)!, { active: true });
     }, OTHER);
-    await page.waitForTimeout(1000);
+    await untilSettled(page);
     await page.evaluate(() => {
         window.app.workspace.setActiveLeaf(window.app.workspace.getLeavesOfType("daily-notes-stream-view")[0]!, {
             focus: true,
         });
     });
-    await page.waitForTimeout(1500);
+    await untilSettled(page);
 }

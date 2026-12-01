@@ -890,7 +890,7 @@ export async function scrollThroughStream(container: Locator) {
             )
             .toBe(true);
     }
-    await container.page().waitForTimeout(500);
+    await untilSettled(container.page());
 }
 
 /**
@@ -1069,6 +1069,34 @@ export async function clickInHeader(page: Page, target: Locator): Promise<void> 
     });
     await expect(page.locator("body")).not.toHaveClass(/\bis-hidden-nav\b/);
     await target.click();
+}
+
+/**
+ * Waits until every stream view has settled: its queue is empty and no timer
+ * is due within 10 s. Everything the stream does once scrolling stops runs on
+ * a view timer, and none is longer than that but the one at midnight (D-251).
+ * A scroll or resize the test just made first reaches the stream: the browser
+ * delivers both within the next frame, and the check runs in the task after.
+ */
+export async function untilSettled(page: Page): Promise<void> {
+    await expect
+        .poll(
+            () =>
+                page.evaluate(async () => {
+                    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+                    const views = window.app.workspace
+                        .getLeavesOfType("daily-notes-stream-view")
+                        .map((leaf: { view: unknown }) => leaf.view);
+                    for (const view of views) {
+                        const queue = view.stream.queue;
+                        await queue;
+                        if (view.stream.queue !== queue || view.timers.dueWithin(10_000)) return false;
+                    }
+                    return true;
+                }),
+            { message: "the stream settles" }
+        )
+        .toBe(true);
 }
 
 export { expect };

@@ -7,7 +7,8 @@ import { Component, type Debouncer } from "obsidian";
  * way. A timer of one note belongs to that note's component instead.
  */
 export class ViewTimers extends Component {
-    private readonly running = new Set<number>();
+    /** Each waiting timer, and when it is due by `Date.now()`. */
+    private readonly running = new Map<number, number>();
 
     start(run: () => void, ms: number): number {
         const id = window.setTimeout(() => {
@@ -15,7 +16,7 @@ export class ViewTimers extends Component {
             this.running.delete(id);
             run();
         }, ms);
-        this.running.add(id);
+        this.running.set(id, Date.now() + ms);
         return id;
     }
 
@@ -26,7 +27,17 @@ export class ViewTimers extends Component {
     }
 
     cancelAll(): void {
-        for (const id of this.running) window.clearTimeout(id);
+        for (const id of this.running.keys()) window.clearTimeout(id);
+    }
+
+    /**
+     * Whether a timer is due within `ms`, so whether the view still has work
+     * coming. The e2e tests wait for the stream to settle with it (D-251).
+     */
+    dueWithin(ms: number): boolean {
+        const by = Date.now() + ms;
+        for (const due of this.running.values()) if (due <= by) return true;
+        return false;
     }
 
     /** Works as Obsidian's `debounce`, on this view's timers. */

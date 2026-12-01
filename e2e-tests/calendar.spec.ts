@@ -1,5 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, openStream, restoreNote, setHideEmptyNotes, writeNote, clickInHeader } from "./obsidian";
+import {
+    test,
+    expect,
+    openStream,
+    restoreNote,
+    setHideEmptyNotes,
+    writeNote,
+    clickInHeader,
+    untilSettled,
+} from "./obsidian";
 import { CALENDAR, installPinned } from "./pinned-plugin";
 
 // Calendar follows the note being read (ADR 0024). Each test reads Calendar
@@ -252,7 +261,7 @@ test("leaves a month turned by hand while the stream stops in the same month", a
     await turnCalendarBack(page);
     await scrollToNote(container, "Notes/2026-03-09.md");
     // Past the wait for the scroll to stop, when the stream reports again.
-    await page.waitForTimeout(1000);
+    await untilSettled(page);
 
     expect((await calendarShows(page)).month).toBe("Feb 2026");
 });

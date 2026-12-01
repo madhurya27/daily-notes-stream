@@ -4873,3 +4873,25 @@ never hid as Android. Only CI, on Linux, saw it.
   yet.
 - Running every phone test as both — doubles the mobile run for code that
   doesn't depend on the platform.
+
+## D-251 — The e2e tests wait for the stream to settle, not for a set time (2026-12-01)
+
+**Decision:** `untilSettled` in [obsidian.ts](../e2e-tests/obsidian.ts) waits
+until each stream view's queue is empty and none of its timers is due within 10
+s. `ViewTimers` keeps when each timer is due, and `dueWithin` reads it. Tests
+that waited 500–1500 ms for scrolling to stop use it instead.
+
+**Why:** everything the stream does once scrolling stops runs on a view timer,
+and only the midnight timer is longer than 10 s. A set time is a guess that a
+slow machine can outlast, and it can fall short when a new wait is added.
+
+**Rejected:**
+
+- Recording due times from the tests, by replacing `ViewTimers.start` in the
+  page — misses the timers of a view opened before the replacement.
+- Keeping the set times — none of these tests is flaky yet, but each guess is
+  one.
+- Waiting for the stream's still clock — only some of the waits use it.
+
+Waits for what the stream doesn't run, such as Obsidian reporting a resize late
+or Bases filling a table, stay set times.

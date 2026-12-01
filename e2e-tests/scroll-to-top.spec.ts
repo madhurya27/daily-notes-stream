@@ -8,6 +8,7 @@ import {
     SEEDED_DAYS,
     withoutScrollAnchoring,
     clickInHeader,
+    untilSettled,
 } from "./obsidian";
 import type { Locator, Page } from "@playwright/test";
 
@@ -133,7 +134,7 @@ test.describe("tapping the header title", () => {
                 // Still there after the anchor has moved the shift into the
                 // scroll, which happens when scrolling stops.
                 await expect.poll(() => pane(container).evaluate((el) => el.scrollTop)).toBe(0);
-                await page.waitForTimeout(500);
+                await untilSettled(page);
                 expect(await pane(container).evaluate((el) => el.scrollTop)).toBe(0);
                 expect(await newestOffset(container)).toBeGreaterThanOrEqual(0);
             });
@@ -158,7 +159,7 @@ test.describe("tapping the header title", () => {
                 // Still there after the anchor has moved the shift into the
                 // scroll, which happens when scrolling stops. Heights are
                 // remembered as laid out, so nothing is owed for them (D-105).
-                await page.waitForTimeout(500);
+                await untilSettled(page);
                 expect(await pane(container).evaluate((el) => el.scrollTop)).toBe(0);
                 expect(await newestOffset(container)).toBeGreaterThanOrEqual(0);
             });

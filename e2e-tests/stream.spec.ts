@@ -12,6 +12,7 @@ import {
     setDailyNotesConfig,
     DAILY_NOTES_CONFIG,
     LAYOUT_VIEWPORT,
+    untilSettled,
 } from "./obsidian";
 
 test.describe("daily notes stream in real Obsidian", () => {
@@ -727,14 +728,14 @@ test.describe("daily notes stream in real Obsidian", () => {
                 await expect(note).toBeAttached();
                 await note.evaluate((el) => el.scrollIntoView({ block: "start" }));
                 await expect(note).not.toHaveClass(/is-unloaded/);
-                await page.waitForTimeout(1000);
+                await untilSettled(page);
                 // The pane's top 60px into the note's text.
                 await note.evaluate((el) => {
                     const pane = el.closest(".daily-notes-stream-container")!.parentElement!;
                     const text = el.querySelector(".daily-note-content")!.getBoundingClientRect().top;
                     pane.scrollTop += text - pane.getBoundingClientRect().top + 60;
                 });
-                await page.waitForTimeout(1000);
+                await untilSettled(page);
                 await expect(container).not.toHaveClass(/is-scroll-shifted/);
 
                 const { before, after } = await note.evaluate(async (el) => {
@@ -831,7 +832,7 @@ test.describe("daily notes stream in real Obsidian", () => {
                 await blocks.last().evaluate((el) => el.scrollIntoView({ block: "start" }));
                 // Not scrolling, so what was rendered on the way down is
                 // already in the scroll position.
-                await page.waitForTimeout(1000);
+                await untilSettled(page);
                 await expect(container).not.toHaveClass(/is-scroll-shifted/);
 
                 const glide = await container.locator("xpath=..").evaluate(
@@ -892,7 +893,7 @@ test.describe("daily notes stream in real Obsidian", () => {
                 const blocks = container.locator(".daily-note-block");
                 await expect(blocks).toHaveCount(10); // BATCH_SIZE
                 await blocks.last().evaluate((el) => el.scrollIntoView({ block: "start" }));
-                await page.waitForTimeout(1000);
+                await untilSettled(page);
                 // The test notes all lay out alike, so the layout's estimate
                 // would be right. Here each empty block is too short, and every
                 // note grows when rendered.
@@ -900,7 +901,7 @@ test.describe("daily notes stream in real Obsidian", () => {
                     for (const block of stream.querySelectorAll<HTMLElement>(".daily-note-block.is-unloaded"))
                         block.style.setProperty("--daily-note-placeholder-height", "100px");
                 });
-                await page.waitForTimeout(1000);
+                await untilSettled(page);
                 await expect(container).not.toHaveClass(/is-scroll-shifted/);
 
                 const drifts = await container.locator("xpath=..").evaluate(async (pane) => {
@@ -955,7 +956,7 @@ test.describe("daily notes stream in real Obsidian", () => {
                 await expect(blocks.nth(3)).toBeAttached();
                 await blocks.nth(3).evaluate((el) => el.scrollIntoView({ block: "start" }));
                 await expect(blocks.first()).not.toHaveClass(/is-unloaded/);
-                await page.waitForTimeout(1000);
+                await untilSettled(page);
 
                 const moved = await blocks.first().evaluate((el) => {
                     const reader = el.parentElement!.children[3]!;
@@ -971,7 +972,7 @@ test.describe("daily notes stream in real Obsidian", () => {
                 const { page } = obsidian;
                 const container = await openStream(page);
                 await expect(container.locator(".daily-note-block.is-pinned").first()).toBeAttached();
-                await page.waitForTimeout(1000);
+                await untilSettled(page);
 
                 const offBy = await container.evaluate((stream) =>
                     [...stream.querySelectorAll<HTMLElement>(".daily-note-block.is-pinned")].map((block) => {

@@ -151,4 +151,45 @@ describe("ViewTimers", () => {
         vi.advanceTimersByTime(200);
         expect(run).not.toHaveBeenCalled();
     });
+
+    describe("dueWithin", () => {
+        it("tells a timer due within the time from one due later", () => {
+            timers.start(() => {}, 300);
+
+            expect(timers.dueWithin(299)).toBe(false);
+            expect(timers.dueWithin(300)).toBe(true);
+        });
+
+        it("counts down to a timer as time passes", () => {
+            timers.start(() => {}, 300);
+
+            vi.advanceTimersByTime(100);
+
+            expect(timers.dueWithin(200)).toBe(true);
+        });
+
+        it("forgets a timer once it has run", () => {
+            timers.start(() => {}, 300);
+
+            vi.advanceTimersByTime(300);
+
+            expect(timers.dueWithin(Infinity)).toBe(false);
+        });
+
+        it("forgets a timer once it is cancelled", () => {
+            timers.cancel(timers.start(() => {}, 300));
+
+            expect(timers.dueWithin(Infinity)).toBe(false);
+        });
+
+        it("counts a debounce's wait from its last call", () => {
+            const debounced = timers.debounce(() => {}, 300, true);
+            debounced();
+            vi.advanceTimersByTime(200);
+            debounced();
+
+            expect(timers.dueWithin(299)).toBe(false);
+            expect(timers.dueWithin(300)).toBe(true);
+        });
+    });
 });
