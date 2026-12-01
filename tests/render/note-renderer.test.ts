@@ -1003,6 +1003,33 @@ describe("NoteRenderer internal links", () => {
         });
     });
 
+    it("asks Page preview to show the note on hover over its title", async () => {
+        const app = makeApp();
+        const { el } = await renderLink(app);
+        const title = el.querySelector<HTMLElement>(".daily-note-title")!;
+
+        const event = dispatch(title, "mouseover");
+
+        expect(app.workspace.trigger).toHaveBeenCalledWith("hover-link", {
+            event,
+            source: "daily-notes-stream-view",
+            hoverParent: delegateComponent,
+            targetEl: title,
+            linktext: "Notes/2025-01-01.md",
+            sourcePath: "Notes/2025-01-01.md",
+        });
+    });
+
+    it("previews nothing over a note's own element with the title's class", async () => {
+        const app = makeApp();
+        const { el } = await renderLink(app);
+        const lookalike = el.querySelector(".daily-note-content")!.createEl("a", { cls: "daily-note-title" });
+
+        dispatch(lookalike, "mouseover");
+
+        expect(app.workspace.trigger).not.toHaveBeenCalled();
+    });
+
     it("previews nothing when the pointer is not over a link", async () => {
         const app = makeApp();
         const { el } = await renderLink(app);

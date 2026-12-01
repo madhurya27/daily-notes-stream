@@ -189,6 +189,21 @@ test.describe("links in a note", () => {
         await expect(page.locator(".hover-popover")).toHaveCount(0);
     });
 
+    test("preview a note on mod-hover over its title", async ({ obsidian, mobileLayout }) => {
+        test.skip(mobileLayout, "a phone has no hover");
+        const { page } = obsidian;
+        const note = (await openStream(page)).locator(".daily-note-block").first();
+        const run = await note.getByText(/^Ran \d+ km/).innerText();
+
+        await page.keyboard.down("ControlOrMeta");
+        await note.locator(".daily-note-title").hover();
+
+        await expect(page.locator(".hover-popover").getByText(run, { exact: true })).toBeVisible();
+        await page.keyboard.up("ControlOrMeta");
+        await page.mouse.move(0, 0);
+        await expect(page.locator(".hover-popover")).toHaveCount(0);
+    });
+
     test("preview the linked note on a plain hover once Page preview drops the Mod key", async ({
         obsidian,
         mobileLayout,

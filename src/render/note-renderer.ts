@@ -776,17 +776,25 @@ export class NoteRenderer {
         // From here, Page preview decides whether to show a preview, based on
         // its own settings.
         view.registerDomEvent(root, "mouseover", (evt) => {
-            const link = this.linkAt(evt.target as HTMLElement);
-            if (!link) return;
+            const preview = this.previewAt(evt.target as HTMLElement);
+            if (!preview) return;
             this.app.workspace.trigger("hover-link", {
                 event: evt,
                 source: view.getViewType(),
                 hoverParent: view,
-                targetEl: link.el,
-                linktext: link.linktext,
-                sourcePath: link.sourcePath,
+                targetEl: preview.el,
+                linktext: preview.linktext,
+                sourcePath: preview.sourcePath,
             });
         });
+    }
+
+    /** The note that Page preview shows: a title's own note, or a link's. */
+    private previewAt(target: HTMLElement): { el: HTMLElement; linktext: string; sourcePath: string } | null {
+        const title = target.closest<HTMLElement>(".daily-note-title");
+        const file = title ? this.titles.get(title) : undefined;
+        if (title && file) return { el: title, linktext: file.path, sourcePath: file.path };
+        return this.linkAt(target);
     }
 
     /**

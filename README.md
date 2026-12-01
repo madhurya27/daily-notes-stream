@@ -106,7 +106,7 @@ Note dates, links inside notes, and the notes and links in linked mentions all o
 | Ctrl/Cmd+Alt-click | Side by side, in a split |
 | Right-click | The file menu |
 
-Click a tag to search for it, or Ctrl/Cmd-click it to search in a new tab. Hold Ctrl/Cmd while hovering over a link to preview it. To preview without holding the key, open **Settings → Page preview** and turn off the switch for "Daily Notes Stream".
+Click a tag to search for it, or Ctrl/Cmd-click it to search in a new tab. Hold Ctrl/Cmd while hovering over a link or a note's date to preview that note. To preview without holding the key, open **Settings → Page preview** and turn off the switch for "Daily Notes Stream".
 
 ### Phone and tablet
 
