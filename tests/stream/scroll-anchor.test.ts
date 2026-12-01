@@ -623,6 +623,21 @@ describe("ScrollAnchor", () => {
         });
     });
 
+    describe("moveScroll", () => {
+        // A script measures a note where it is drawn, then sets the scroll. A
+        // shift dropped after that moved Back's note off by it (D-180).
+        it("puts a note where it was measured while a change above it is held as a shift", () => {
+            const { pane, content, blocks, resize } = watch([400, 400, 400, 400], 900);
+            resize(blocks[0]!, 1300);
+            anchor.resized();
+            expect(shift(content), "a shift held").toBe(-900);
+
+            anchor.moveScroll(() => (pane.scrollTop += blocks[3]!.getBoundingClientRect().top));
+
+            expect(blocks[3]!.getBoundingClientRect().top).toBe(0);
+        });
+    });
+
     describe("readerMovedPane", () => {
         const moved = (pane: HTMLElement) => {
             pane.scrollTop += 50;
@@ -632,14 +647,14 @@ describe("ScrollAnchor", () => {
         it("is false until the reader moves the pane", () => {
             watch([400, 400], 100);
 
-            anchor.placed();
+            anchor.moveScroll(() => {});
 
             expect(anchor.readerMovedPane()).toBe(false);
         });
 
         it("is true once a finger moved the pane", () => {
             const { pane } = watch([400, 400], 100);
-            anchor.placed();
+            anchor.moveScroll(() => {});
 
             anchor.fingerDown();
             moved(pane);
@@ -649,7 +664,7 @@ describe("ScrollAnchor", () => {
 
         it("stays true in the glide after the finger lifts", () => {
             const { pane } = watch([400, 400], 100);
-            anchor.placed();
+            anchor.moveScroll(() => {});
             anchor.fingerDown();
             moved(pane);
 
@@ -661,7 +676,7 @@ describe("ScrollAnchor", () => {
 
         it("is true for a scroll with no finger, as a trackpad or mouse makes", () => {
             const { pane } = watch([400, 400], 100);
-            anchor.placed();
+            anchor.moveScroll(() => {});
 
             moved(pane);
 
@@ -670,7 +685,7 @@ describe("ScrollAnchor", () => {
 
         it("stays false for a tap, which moves nothing", () => {
             watch([400, 400], 100);
-            anchor.placed();
+            anchor.moveScroll(() => {});
 
             anchor.fingerDown();
             anchor.onScroll();
@@ -682,8 +697,7 @@ describe("ScrollAnchor", () => {
             const { pane } = watch([400, 400], 100);
             moved(pane);
 
-            pane.scrollTop += 50;
-            anchor.placed();
+            anchor.moveScroll(() => (pane.scrollTop += 50));
             anchor.onScroll();
 
             expect(anchor.readerMovedPane()).toBe(false);
@@ -700,7 +714,7 @@ describe("ScrollAnchor", () => {
 
         it("does not count a scroll the stream made to keep something in place", () => {
             const { pane } = watch([400, 400], 100);
-            anchor.placed();
+            anchor.moveScroll(() => {});
 
             pane.scrollTop += 50;
             anchor.streamScrolled();
@@ -711,7 +725,7 @@ describe("ScrollAnchor", () => {
 
         it("still counts the reader's scroll after one the stream made", () => {
             const { pane } = watch([400, 400], 100);
-            anchor.placed();
+            anchor.moveScroll(() => {});
             pane.scrollTop += 50;
             anchor.streamScrolled();
 
@@ -895,8 +909,7 @@ describe("ScrollAnchor", () => {
         const { pane, content, blocks, resize } = watch([400, 400, 400], 0);
 
         resize(blocks[0]!, 1300);
-        pane.scrollTop = 1800;
-        anchor.placed();
+        anchor.moveScroll(() => (pane.scrollTop = 1800));
         observer().resized(blocks[0]!);
         vi.advanceTimersByTime(SCROLL_IDLE_MS);
 
@@ -904,23 +917,22 @@ describe("ScrollAnchor", () => {
         expect(pane.scrollTop).toBe(1800);
     });
 
-    it("drops what it owed when the scroll is set to a place", () => {
+    it("moves what it owed into the scroll before the scroll is set, and owes nothing after", () => {
         const { pane, content, blocks, resize } = watch([400, 400, 400], 900);
         resize(blocks[0]!, 1300);
         observer().resized(blocks[0]!);
 
-        anchor.placed();
+        anchor.moveScroll(() => {});
         expect(vi.getTimerCount()).toBe(0);
         vi.advanceTimersByTime(SCROLL_IDLE_MS);
 
         expect(shift(content)).toBe(0);
-        expect(pane.scrollTop).toBe(900);
+        expect(pane.scrollTop).toBe(1800);
     });
 
     it("holds the place again for a change after it was set", () => {
         const { pane, content, blocks, resize } = watch([400, 400, 400], 0);
-        pane.scrollTop = 900;
-        anchor.placed();
+        anchor.moveScroll(() => (pane.scrollTop = 900));
 
         resize(blocks[0]!, 500);
         observer().resized(blocks[0]!);
@@ -928,8 +940,11 @@ describe("ScrollAnchor", () => {
         expect(shift(content)).toBe(-100);
     });
 
-    it("has nothing to set a place for before it is attached", () => {
-        expect(() => anchor.placed()).not.toThrow();
+    it("only moves the scroll before it is attached", () => {
+        const move = vi.fn();
+
+        expect(() => anchor.moveScroll(move)).not.toThrow();
+        expect(move).toHaveBeenCalledOnce();
     });
 
     // A fold arrow tapped in the note at the top of the pane makes it grow
@@ -1555,8 +1570,7 @@ describe("ScrollAnchor", () => {
         it("anchors at a note still held where the scroll was set for it, not at text inside it", () => {
             const { pane, content, blocks, resize } = watch([[400, 400, 400], 400], 0);
             blocks[0]!.style.setProperty("--daily-note-held-height", "1200px");
-            pane.scrollTop = 500;
-            anchor.placed();
+            anchor.moveScroll(() => (pane.scrollTop = 500));
 
             resize(blocks[0]!.children[0]!, 1000);
             observer().resized(blocks[0]!);
@@ -1609,8 +1623,7 @@ describe("ScrollAnchor", () => {
         it("holds the text in a held note once the reader scrolls on from a set scroll", () => {
             const { pane, content, blocks, resize } = watch([[400, 400, 400], 400], 0);
             blocks[0]!.style.setProperty("--daily-note-held-height", "1200px");
-            pane.scrollTop = 500;
-            anchor.placed();
+            anchor.moveScroll(() => (pane.scrollTop = 500));
             pane.scrollTop = 510;
             anchor.onScroll();
 
@@ -1623,8 +1636,7 @@ describe("ScrollAnchor", () => {
         it("does not count a set scroll's own event as the reader scrolling", () => {
             const { pane, content, blocks, resize } = watch([[400, 400, 400], 400], 0);
             blocks[0]!.style.setProperty("--daily-note-held-height", "1200px");
-            pane.scrollTop = 500;
-            anchor.placed();
+            anchor.moveScroll(() => (pane.scrollTop = 500));
             anchor.onScroll();
 
             resize(blocks[0]!.children[0]!, 1000);
@@ -1639,8 +1651,7 @@ describe("ScrollAnchor", () => {
         it("holds the text inside a note once its hold lets go", () => {
             const { pane, content, blocks, resize, turn } = watch([[400, 400, 400], 400], 0);
             blocks[0]!.style.setProperty("--daily-note-held-height", "1200px");
-            pane.scrollTop = 500;
-            anchor.placed();
+            anchor.moveScroll(() => (pane.scrollTop = 500));
             blocks[0]!.style.removeProperty("--daily-note-held-height");
 
             anchor.released(blocks[0]!);
@@ -2197,7 +2208,7 @@ describe("ScrollAnchor", () => {
 
     it.each([
         ["a finger on the pane", () => anchor.fingerDown()],
-        ["a scroll set for the layout", () => anchor.placed()],
+        ["a scroll set for the layout", () => anchor.moveScroll(() => {})],
         ["a scroll to the top", () => anchor.headForTop()],
     ])("stops carrying on at %s", (_, stop) => {
         const { pane, blocks, resize } = watch([400, 400, 400, 400, 400], 900);

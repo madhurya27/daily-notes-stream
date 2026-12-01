@@ -57,9 +57,13 @@ vi.mock("../../src/stream/note-window", () => ({
         onFingerDown = vi.fn();
         onFingerUp = vi.fn();
         refresh = vi.fn().mockResolvedValue(undefined);
-        placed = vi.fn();
         streamScrolled = vi.fn();
         handOver = vi.fn();
+        // As the real one: what is owed goes into the scroll first.
+        moveScroll = vi.fn((move: () => void) => {
+            this.handOver();
+            move();
+        });
         clock = {};
         layoutChanges = 0;
         memory: unknown;
@@ -1686,14 +1690,17 @@ describe("what a search moves through", () => {
 
     // The scroll anchor reads its place there, not where the reader was
     // (D-180).
-    it("tells the window once a match is centered", async () => {
+    it("centers a match through the window, which keeps the place there", async () => {
         pane.getBoundingClientRect = () => rect(0, 800);
         pane.scrollTop = 0;
-        noteWindow.placed.mockImplementation(() => expect(pane.scrollTop).toBe(1000));
+        noteWindow.moveScroll.mockImplementation((move) => {
+            move();
+            expect(pane.scrollTop).toBe(1000);
+        });
 
         await stream.center(matchAt(1390));
 
-        expect(noteWindow.placed).toHaveBeenCalled();
+        expect(noteWindow.moveScroll).toHaveBeenCalled();
     });
 
     // A Base hidden far away lays out again a frame after it is shown, and
@@ -1992,16 +1999,36 @@ describe("the stream's place", () => {
         expect(pane.scrollTop).toBe(1060);
     });
 
-    it("tells the window the scroll was set to the place, once it is", async () => {
+    // A shift held while the notes loaded would be dropped after the scroll
+    // was set, and the place would land off by it (D-180).
+    it("is measured with what the window owes moved into the scroll", async () => {
+        const target = placeholder(notes[24]!.path);
+        target.getBoundingClientRect = () => ({ top: 10, bottom: 600 }) as DOMRect;
+        noteWindow.add.mockImplementation((f: TFile) => (f === notes[24] ? target : placeholder(f.path)));
+        Object.defineProperty(pane, "scrollHeight", { value: 20000, configurable: true });
+        pane.getBoundingClientRect = () => ({ top: 100, bottom: 900 }) as DOMRect;
+        pane.scrollTop = 1000;
+        // Handing over keeps what is drawn still, and moves the scroll.
+        noteWindow.handOver.mockImplementationOnce(() => (pane.scrollTop += 200));
+
+        await stream.restorePlace({ path: notes[24]!.path, offset: -150 });
+
+        expect(pane.scrollTop).toBe(1260);
+    });
+
+    it("sets the scroll to the place through the window, which keeps it there", async () => {
         pane.scrollTop = 0;
-        noteWindow.placed.mockImplementation(() => expect(pane.scrollTop).toBe(900));
+        noteWindow.moveScroll.mockImplementation((move) => {
+            move();
+            expect(pane.scrollTop).toBe(900);
+        });
         const target = placeholder(notes[1]!.path);
         target.getBoundingClientRect = () => ({ top: 900, bottom: 1400 }) as DOMRect;
         noteWindow.add.mockImplementation((f: TFile) => (f === notes[1] ? target : placeholder(f.path)));
 
         await stream.restorePlace({ path: notes[1]!.path, offset: 0 });
 
-        expect(noteWindow.placed).toHaveBeenCalledOnce();
+        expect(noteWindow.moveScroll).toHaveBeenCalledOnce();
     });
 
     // If notes were only loaded up to the place's note, the stream could end
@@ -2153,7 +2180,7 @@ describe("the stream's place", () => {
 
             expect(service.streamLength).toBe(5);
             expect(pane.scrollTop).toBe(20000);
-            expect(noteWindow.placed).toHaveBeenCalledOnce();
+            expect(noteWindow.moveScroll).toHaveBeenCalledOnce();
         });
 
         it("stays at the top when every note is now hidden", async () => {

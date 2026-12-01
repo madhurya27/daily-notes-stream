@@ -447,14 +447,16 @@ export class ScrollAnchor {
     }
 
     /**
-     * The scroll was just set for the current layout, as Back sets it. It
-     * already includes earlier changes, even though their reports arrive one
-     * frame later.
+     * Sets the scroll with `move`, as Back or a jump does, and keeps the place
+     * found there. What is owed moves into the scroll first, so `move` measures
+     * the notes where the scroll puts them (D-180). The new scroll already
+     * includes earlier changes, even though their reports arrive one frame
+     * later.
      */
-    placed(): void {
+    moveScroll(move: () => void): void {
+        this.handOver();
+        move();
         this.carry?.cancel();
-        this.settleOnceStill.cancel();
-        this.unshift();
         this.readerScrolled = false;
         if (!this.scrollRoot) return;
         this.stepFrom = this.stillAt = this.scrollRoot.scrollTop;

@@ -495,9 +495,12 @@ export class NoteWindowManager {
         return this.changes;
     }
 
-    /** The scroll was just set to a place, for the stream as it is now. */
-    placed(): void {
-        this.anchor.placed();
+    /**
+     * Sets the scroll with `move`, measured with nothing owed, and keeps the
+     * place found there.
+     */
+    moveScroll(move: () => void): void {
+        this.anchor.moveScroll(move);
     }
 
     /** The stream just moved the scroll to keep something in place. */

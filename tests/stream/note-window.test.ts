@@ -4227,14 +4227,15 @@ describe("NoteWindowManager scroll anchoring", () => {
         onScroll.mockRestore();
     });
 
-    it("tells the anchor the scroll was set to a place", () => {
-        const placed = vi.spyOn(ScrollAnchor.prototype, "placed");
+    it("has the anchor set the scroll", () => {
+        const moveScroll = vi.spyOn(ScrollAnchor.prototype, "moveScroll");
         const { manager } = makeManager();
+        const move = () => {};
 
-        manager.placed();
+        manager.moveScroll(move);
 
-        expect(placed).toHaveBeenCalledOnce();
-        placed.mockRestore();
+        expect(moveScroll).toHaveBeenCalledExactlyOnceWith(move);
+        moveScroll.mockRestore();
     });
 
     it("hands the anchor the stream, and tells it when every note is loaded", () => {

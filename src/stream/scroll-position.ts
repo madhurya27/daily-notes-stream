@@ -93,20 +93,17 @@ export interface StreamLayout {
     /** Resolves once the renders already queued have run. */
     drain(): Promise<void>;
     /**
-     * The scroll was just set here. The scroll anchor keeps its place from
-     * now on, not from where the reader was (D-180).
+     * Sets the scroll with `move`. What the scroll anchor owes moves into the
+     * scroll first: while the stream is shifted, its notes are drawn away from
+     * where the scroll puts them. The anchor keeps its place from there on, not
+     * from where the reader was (D-180).
      */
-    placed(): void;
+    moveScroll(move: () => void): void;
     /**
      * The scroll just moved to keep something in place. The reader did not move
      * it, and the scroll anchor's place still holds.
      */
     streamScrolled(): void;
-    /**
-     * Moves what the scroll anchor owes into the scroll. While the stream is
-     * shifted, its notes are drawn away from where the scroll puts them.
-     */
-    handOver(): void;
 }
 
 /**
@@ -162,10 +159,11 @@ export async function scrollIntoPlace(
     let settled: number | null = null;
     for (let pass = 0; pass < MAX_SCROLL_PASSES; pass++) {
         const changes = layout.layoutChanges();
-        layout.handOver();
-        const scrollTop = scrollEl.scrollTop;
-        scrollToPlace(placed, placement, scrollEl);
-        layout.placed();
+        let scrollTop = 0;
+        layout.moveScroll(() => {
+            scrollTop = scrollEl.scrollTop;
+            scrollToPlace(placed, placement, scrollEl);
+        });
         // If the scroll moved nothing, and the stream has not changed since the
         // last try, it cannot get any closer. No observer will report anything,
         // and waiting a frame for one could wait forever when no frame is

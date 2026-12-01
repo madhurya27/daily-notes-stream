@@ -511,11 +511,10 @@ export class NoteStream {
         const block = file && this.blocks.get(file.path);
         if (!block) return;
         const root = this.scrollRoot;
-        const scrollTop =
+        const scrollTop = () =>
             root.scrollTop + block.getBoundingClientRect().top - root.getBoundingClientRect().top - place.offset;
-        await this.loadUntilScrollable(scrollTop);
-        root.scrollTop = scrollTop;
-        this.window.placed();
+        await this.loadUntilScrollable(scrollTop());
+        this.window.moveScroll(() => (root.scrollTop = scrollTop()));
     }
 
     /**
@@ -540,9 +539,8 @@ export class NoteStream {
     private readonly layout: StreamLayout = {
         layoutChanges: () => this.window.layoutChanges,
         drain: () => this.enqueue(async () => {}),
-        placed: () => this.window.placed(),
+        moveScroll: (move) => this.window.moveScroll(move),
         streamScrolled: () => this.window.streamScrolled(),
-        handOver: () => this.window.handOver(),
     };
 
     /**
@@ -605,8 +603,8 @@ export class NoteStream {
      */
     private async returnToEnd(): Promise<void> {
         if (!(await this.loadThrough(this.service.length - 1))) return;
-        this.scrollRoot.scrollTop = this.scrollRoot.scrollHeight;
-        this.window.placed();
+        const root = this.scrollRoot;
+        this.window.moveScroll(() => (root.scrollTop = root.scrollHeight));
     }
 
     /**

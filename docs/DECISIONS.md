@@ -3278,11 +3278,13 @@ where the keyboard does not shrink the pane.
 
 ## D-180 — A search step or jump tells the scroll anchor where it placed the scroll (2026-10-27)
 
-**Decision:** `scrollIntoPlace` calls `placed()` after each scroll it sets, as
-Back does, so the scroll anchor reads its place there. Before each scroll, it
-moves what the anchor owes into the scroll. `placed()` clears the shift, so a
-scroll measured on a shifted stream lost what was owed: a jump to a note with
-short notes above it landed 5,447 px above the note.
+**Decision:** every scroll the stream sets goes through the scroll anchor's
+`moveScroll`. It moves what the anchor owes into the scroll, sets the scroll,
+then reads its place there. Placing clears the shift, so a scroll measured on a
+shifted stream lost what was owed: a jump to a note with short notes above it
+landed 5,447 px above the note. Back and an iPad test set the scroll themselves
+and missed the first step: a unit test shows Back landing off by what was owed,
+and the iPad test placed its note 5,147 px off in 1 run of 7 (2026-11-30).
 
 **Why:** the anchor kept the place it read before the step, in the note the
 reader left. Once that note was far enough to be hidden (ADR 0023), its place
@@ -3301,6 +3303,8 @@ be under 4 pane heights away while the note left is over 4. Only a jump of about
 
 - Ignoring a hidden element in the anchor's place — it would still keep a place
   the reader has left.
+- Each caller handing over before it scrolls, then calling `placed()` — Back and
+  a test forgot the first.
 
 ## D-181 — A search step holds its match in place from the first scroll (2026-10-27)
 

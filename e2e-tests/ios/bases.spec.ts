@@ -220,10 +220,8 @@ test(
                     const { stream } = window.app.workspace.getLeavesOfType("daily-notes-stream-view")[0].view;
                     // Moves the scroll so the note's top is `screens` below the
                     // pane's.
-                    const place = (screens: number) => {
-                        pane.scrollTop += offset() - screens * pane.clientHeight;
-                        stream.window.placed();
-                    };
+                    const place = (screens: number) =>
+                        stream.window.moveScroll(() => (pane.scrollTop += offset() - screens * pane.clientHeight));
                     // Whether `done` became true within 300 frames.
                     const reached = async (done: () => boolean) => {
                         for (let i = 0; i < 300 && !done(); i++) await frame();
