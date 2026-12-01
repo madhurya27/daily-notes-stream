@@ -801,6 +801,58 @@ describe("ScrollAnchor", () => {
         it("is 0 before any scroll", () => {
             expect(new ScrollAnchor(new ViewTimers()).readerStep()).toBe(0);
         });
+
+        // Android keeps the place itself, and its navbar hides the bars too.
+        describe("where the platform keeps the place", () => {
+            function attachUnanchored(scrollTop: number) {
+                vi.stubGlobal("CSS", { supports: () => true });
+                const layout = makePane([400, 400]);
+                layout.pane.scrollTop = scrollTop;
+                anchor.attach(layout.pane, layout.content, moreBelow);
+                return layout;
+            }
+
+            it("is how far the reader last moved the pane", () => {
+                const { pane } = attachUnanchored(100);
+
+                pane.scrollTop += 50;
+                anchor.onScroll();
+                expect(anchor.readerStep()).toBe(50);
+
+                pane.scrollTop -= 30;
+                anchor.onScroll();
+                expect(anchor.readerStep()).toBe(-30);
+            });
+
+            it("is 0 for a scroll the stream set", () => {
+                const { pane } = attachUnanchored(100);
+
+                anchor.moveScroll(() => (pane.scrollTop += 300));
+                anchor.onScroll();
+
+                expect(anchor.readerStep()).toBe(0);
+            });
+
+            it("is 0 for a scroll the stream made to keep something in place", () => {
+                const { pane } = attachUnanchored(100);
+
+                pane.scrollTop += 50;
+                anchor.streamScrolled();
+                anchor.onScroll();
+
+                expect(anchor.readerStep()).toBe(0);
+            });
+
+            it("is 0 once detached", () => {
+                const { pane } = attachUnanchored(100);
+                anchor.detach();
+
+                pane.scrollTop += 50;
+                anchor.onScroll();
+
+                expect(anchor.readerStep()).toBe(0);
+            });
+        });
     });
 
     it("holds the next note where the pane's top falls in the gap at the end of a note's content", () => {

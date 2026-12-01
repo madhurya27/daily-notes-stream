@@ -48,7 +48,13 @@ export class ScrollAnchor {
     constructor(private readonly timers: ViewTimers) {}
 
     private observer: ResizeObserver | null = null;
+    /** The pane, while the anchor keeps the place in it. */
     private scrollRoot: HTMLElement | null = null;
+    /**
+     * The pane, also where the platform keeps the place: the reader's steps
+     * are measured in it either way (D-249).
+     */
+    private pane: HTMLElement | null = null;
     /**
      * The element that holds the blocks. It is shifted while a change is owed
      * to the scroll.
@@ -161,13 +167,14 @@ export class ScrollAnchor {
     attach(scrollRoot: HTMLElement, stream: HTMLElement, loadedToEnd: () => boolean): void {
         this.detach();
         this.loadedToEnd = loadedToEnd;
+        this.pane = scrollRoot;
+        this.stepFrom = this.stillAt = scrollRoot.scrollTop;
         // iOS's WebKit understands overflow-anchor, so CSS.supports says yes,
         // but it keeps no place. A trace on a phone showed it never turns on.
         if (!Platform.isIosApp && CSS.supports("overflow-anchor", "auto")) return;
         this.scrollRoot = scrollRoot;
         this.stream = stream;
         this.placeWidth = scrollRoot.clientWidth;
-        this.stepFrom = this.stillAt = scrollRoot.scrollTop;
         // styles.css sets overflow-anchor to none, so the browser's own partial
         // anchoring does not correct the scroll a second time.
         scrollRoot.addClass("is-scroll-anchored");
@@ -226,7 +233,7 @@ export class ScrollAnchor {
      * event that follows is not the reader's.
      */
     streamScrolled(): void {
-        if (this.scrollRoot) this.stepFrom = this.stillAt = this.scrollRoot.scrollTop;
+        if (this.pane) this.stepFrom = this.stillAt = this.pane.scrollTop;
     }
 
     /**
@@ -356,7 +363,7 @@ export class ScrollAnchor {
      * before the empty space past it.
      */
     onScroll(): void {
-        if (!this.scrollRoot) return;
+        if (!this.scrollRoot) return this.stepUnanchored();
         // When the browser pulls the scroll back to the stream's end, that is
         // not a step of a scroll.
         this.lastReaderStep = this.clamped(this.stepFrom) ? 0 : this.scrollRoot.scrollTop - this.stepFrom;
@@ -470,8 +477,8 @@ export class ScrollAnchor {
         move();
         this.carry?.cancel();
         this.readerScrolled = false;
+        if (this.pane) this.stepFrom = this.stillAt = this.pane.scrollTop;
         if (!this.scrollRoot) return;
-        this.stepFrom = this.stillAt = this.scrollRoot.scrollTop;
         this.pick();
     }
 
@@ -492,8 +499,16 @@ export class ScrollAnchor {
         this.place = [];
         this.scrollRoot?.removeClass("is-scroll-anchored");
         this.scrollRoot = null;
+        this.pane = null;
         this.stream = null;
         this.unshift();
+    }
+
+    /** Where the platform keeps the place, a scroll is only a reader's step. */
+    private stepUnanchored(): void {
+        if (!this.pane) return;
+        this.lastReaderStep = this.pane.scrollTop - this.stepFrom;
+        this.stepFrom = this.pane.scrollTop;
     }
 
     /**

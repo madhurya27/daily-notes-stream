@@ -26,6 +26,8 @@ declare global {
          * header (D-249). Defined by `openStream`.
          */
         visibleTop: (pane: Element) => number;
+        /** Obsidian's `Platform`, put here by `phoneAs`. */
+        obsidianPlatform?: { isIosApp: boolean };
     }
 }
 export {};

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, openStream, seededDate, SEEDED_DAYS, clickInHeader } from "./obsidian";
+import { test, expect, openStream, seededDate, SEEDED_DAYS, clickInHeader, phoneAs } from "./obsidian";
 
 // On a phone, Obsidian's Auto full screen hides the header and navbar while a
 // note scrolls down, and shows them while it scrolls up. The stream does the
@@ -69,122 +69,141 @@ async function wheel(page: Page, container: Locator, px: number): Promise<void> 
     }
 }
 
-test.describe("Auto full screen", () => {
-    test.beforeEach(({ mobileLayout }) => test.skip(!mobileLayout, "only a phone hides its bars"));
+// The stream keeps the reader's place itself only on iOS (D-036), so each
+// platform measures the reader's scrolling its own way.
+for (const os of ["ios", "android"] as const) {
+    test.describe(`Auto full screen, as ${os}`, () => {
+        test.skip(({ mobileLayout }) => !mobileLayout, "only a phone hides its bars");
+        let undo: () => Promise<void>;
+        test.beforeEach(async ({ obsidian }) => {
+            undo = await phoneAs(obsidian, os);
+        });
+        test.afterEach(() => undo());
 
-    test("hides the bars while the stream scrolls down, and shows them while it scrolls up", async ({ obsidian }) => {
-        const { page } = obsidian;
-        const container = await openStream(page);
+        test("hides the bars while the stream scrolls down, and shows them while it scrolls up", async ({
+            obsidian,
+        }) => {
+            const { page } = obsidian;
+            const container = await openStream(page);
 
-        await wheel(page, container, 600);
-        await expect(page.locator("body")).toHaveClass(new RegExp(`\\b${HIDDEN}\\b`));
-        await expect(page.locator(".mobile-navbar")).toHaveCSS("opacity", "0");
+            await wheel(page, container, 600);
+            await expect(page.locator("body")).toHaveClass(new RegExp(`\\b${HIDDEN}\\b`));
+            await expect(page.locator(".mobile-navbar")).toHaveCSS("opacity", "0");
 
-        await wheel(page, container, -200);
-        await expect(page.locator("body")).not.toHaveClass(new RegExp(`\\b${HIDDEN}\\b`));
+            await wheel(page, container, -200);
+            await expect(page.locator("body")).not.toHaveClass(new RegExp(`\\b${HIDDEN}\\b`));
+        });
+
+        // Every other e2e test measures from this line, so this checks it
+        // against the header itself.
+        test("puts the stream's top just below the header, shown or hidden", async ({ obsidian }) => {
+            const { page } = obsidian;
+            const container = await openStream(page);
+            const shown = await lineBelowHeader(page, container);
+            await wheel(page, container, 600);
+            await expect(page.locator("body")).toHaveClass(new RegExp(`\\b${HIDDEN}\\b`));
+            const hidden = await lineBelowHeader(page, container);
+
+            expect(shown).toBeGreaterThanOrEqual(0);
+            expect(shown).toBeLessThanOrEqual(GAP_BELOW_HEADER);
+            expect(hidden).toBeCloseTo(shown, 1);
+        });
+
+        // A note's text starts below the floating header, runs under it, and
+        // moves up into its place when it hides. The stream's does the same
+        // (D-249).
+        test("starts the stream below the header, and fills the header's place once it hides", async ({
+            obsidian,
+        }, info) => {
+            const { page } = obsidian;
+            const container = await openStream(page);
+            const header = await headerBottom(page);
+            const title = (await container.locator(".daily-note-title").first().boundingBox())!;
+            expect(title.y, "the first note starts below the header").toBeGreaterThanOrEqual(header);
+
+            await wheel(page, container, 600);
+            await expect(page.locator("body")).toHaveClass(new RegExp(`\\b${HIDDEN}\\b`));
+            await expect(page.locator(".workspace-leaf.mod-active .view-header")).toHaveCSS("opacity", "0");
+
+            const pane = (await container.locator("xpath=..").boundingBox())!;
+            const inStream = await page.evaluate(
+                // Under the hidden header's tap area, which a note has too.
+                ({ x, y }) =>
+                    document.elementsFromPoint(x, y).some((el) => el.closest(".daily-notes-stream-container")),
+                { x: pane.x + pane.width / 2, y: header / 2 }
+            );
+            await page.screenshot({ path: info.outputPath("hidden.png") });
+            expect(inStream, "a note shows where the header was").toBe(true);
+        });
+
+        test("jumps to a date with its note just below the header", async ({ obsidian }) => {
+            const { page } = obsidian;
+            const container = await openStream(page);
+            const header = await headerBottom(page);
+            const date = seededDate(SEEDED_DAYS - 3);
+
+            await jumpTo(page, date);
+
+            const note = container.locator(`.daily-note-block[data-source-path="Notes/${date}.md"]`);
+            const below = () => note.evaluate((el) => el.getBoundingClientRect().top);
+            await expect
+                .poll(async () => (await below()) - header, { message: "note below the header" })
+                .toBeGreaterThanOrEqual(0);
+            expect((await below()) - header).toBeLessThanOrEqual(GAP_BELOW_HEADER);
+        });
+
+        // The text scrolls under the title, as under the buttons beside it.
+        test("raises the title like the header's buttons", async ({ obsidian }) => {
+            const { page } = obsidian;
+            await openStream(page);
+            const header = page.locator(".workspace-leaf.mod-active .view-header");
+            const look = (el: Element) => {
+                const style = getComputedStyle(el);
+                return [
+                    style.backgroundColor,
+                    style.backgroundImage,
+                    style.backdropFilter,
+                    style.boxShadow,
+                    style.height,
+                ];
+            };
+
+            const title = await header.locator(".view-header-title-container").evaluate(look);
+
+            expect(title).toEqual(await header.locator(".view-actions").evaluate(look));
+            expect(title[0], "a background of its own").not.toBe("rgba(0, 0, 0, 0)");
+        });
+
+        // The stream moves its own scroll as notes draw and load. A move it
+        // makes itself must not bring the bars back while the reader scrolls
+        // down.
+        test("keeps the bars hidden while notes load during a long scroll down", async ({ obsidian }) => {
+            const { page } = obsidian;
+            const container = await openStream(page);
+            await wheel(page, container, 300);
+            await expect(page.locator("body")).toHaveClass(new RegExp(`\\b${HIDDEN}\\b`));
+            await recordBars(page);
+
+            await wheel(page, container, 6000);
+
+            expect(await barChanges(page)).toEqual([]);
+        });
+
+        // Scrolling up from a date jumped to draws the notes above, and the
+        // stream moves its scroll down to keep the reader's place. That move
+        // must not hide the bars while the reader scrolls up.
+        test("keeps the bars shown while notes draw above during a scroll up", async ({ obsidian }) => {
+            const { page } = obsidian;
+            await page.evaluate(() => window.app.plugins.plugins["daily-notes-stream"].layoutMemory.forgetAll());
+            const container = await openStream(page);
+            await jumpTo(page, seededDate(SEEDED_DAYS - 1));
+            await wheel(page, container, -100);
+            await expect(page.locator("body")).not.toHaveClass(new RegExp(`\\b${HIDDEN}\\b`));
+            await recordBars(page);
+
+            await wheel(page, container, -6000);
+
+            expect(await barChanges(page)).toEqual([]);
+        });
     });
-
-    // Every other e2e test measures from this line, so this checks it against
-    // the header itself.
-    test("puts the stream's top just below the header, shown or hidden", async ({ obsidian }) => {
-        const { page } = obsidian;
-        const container = await openStream(page);
-        const shown = await lineBelowHeader(page, container);
-        await wheel(page, container, 600);
-        await expect(page.locator("body")).toHaveClass(new RegExp(`\\b${HIDDEN}\\b`));
-        const hidden = await lineBelowHeader(page, container);
-
-        expect(shown).toBeGreaterThanOrEqual(0);
-        expect(shown).toBeLessThanOrEqual(GAP_BELOW_HEADER);
-        expect(hidden).toBeCloseTo(shown, 1);
-    });
-
-    // A note's text starts below the floating header, runs under it, and
-    // moves up into its place when it hides. The stream's does the same
-    // (D-249).
-    test("starts the stream below the header, and fills the header's place once it hides", async ({
-        obsidian,
-    }, info) => {
-        const { page } = obsidian;
-        const container = await openStream(page);
-        const header = await headerBottom(page);
-        const title = (await container.locator(".daily-note-title").first().boundingBox())!;
-        expect(title.y, "the first note starts below the header").toBeGreaterThanOrEqual(header);
-
-        await wheel(page, container, 600);
-        await expect(page.locator("body")).toHaveClass(new RegExp(`\\b${HIDDEN}\\b`));
-        await expect(page.locator(".workspace-leaf.mod-active .view-header")).toHaveCSS("opacity", "0");
-
-        const pane = (await container.locator("xpath=..").boundingBox())!;
-        const inStream = await page.evaluate(
-            // Under the hidden header's tap area, which a note has too.
-            ({ x, y }) => document.elementsFromPoint(x, y).some((el) => el.closest(".daily-notes-stream-container")),
-            { x: pane.x + pane.width / 2, y: header / 2 }
-        );
-        await page.screenshot({ path: info.outputPath("hidden.png") });
-        expect(inStream, "a note shows where the header was").toBe(true);
-    });
-
-    test("jumps to a date with its note just below the header", async ({ obsidian }) => {
-        const { page } = obsidian;
-        const container = await openStream(page);
-        const header = await headerBottom(page);
-        const date = seededDate(SEEDED_DAYS - 3);
-
-        await jumpTo(page, date);
-
-        const note = container.locator(`.daily-note-block[data-source-path="Notes/${date}.md"]`);
-        const below = () => note.evaluate((el) => el.getBoundingClientRect().top);
-        await expect
-            .poll(async () => (await below()) - header, { message: "note below the header" })
-            .toBeGreaterThanOrEqual(0);
-        expect((await below()) - header).toBeLessThanOrEqual(GAP_BELOW_HEADER);
-    });
-
-    // The text scrolls under the title, as under the buttons beside it.
-    test("raises the title like the header's buttons", async ({ obsidian }) => {
-        const { page } = obsidian;
-        await openStream(page);
-        const header = page.locator(".workspace-leaf.mod-active .view-header");
-        const look = (el: Element) => {
-            const style = getComputedStyle(el);
-            return [style.backgroundColor, style.backgroundImage, style.backdropFilter, style.boxShadow, style.height];
-        };
-
-        const title = await header.locator(".view-header-title-container").evaluate(look);
-
-        expect(title).toEqual(await header.locator(".view-actions").evaluate(look));
-        expect(title[0], "a background of its own").not.toBe("rgba(0, 0, 0, 0)");
-    });
-
-    // The stream moves its own scroll as notes draw and load. A move it makes
-    // itself must not bring the bars back while the reader scrolls down.
-    test("keeps the bars hidden while notes load during a long scroll down", async ({ obsidian }) => {
-        const { page } = obsidian;
-        const container = await openStream(page);
-        await wheel(page, container, 300);
-        await expect(page.locator("body")).toHaveClass(new RegExp(`\\b${HIDDEN}\\b`));
-        await recordBars(page);
-
-        await wheel(page, container, 6000);
-
-        expect(await barChanges(page)).toEqual([]);
-    });
-
-    // Scrolling up from a date jumped to draws the notes above, and the stream
-    // moves its scroll down to keep the reader's place. That move must not hide
-    // the bars while the reader scrolls up.
-    test("keeps the bars shown while notes draw above during a scroll up", async ({ obsidian }) => {
-        const { page } = obsidian;
-        await page.evaluate(() => window.app.plugins.plugins["daily-notes-stream"].layoutMemory.forgetAll());
-        const container = await openStream(page);
-        await jumpTo(page, seededDate(SEEDED_DAYS - 1));
-        await wheel(page, container, -100);
-        await expect(page.locator("body")).not.toHaveClass(new RegExp(`\\b${HIDDEN}\\b`));
-        await recordBars(page);
-
-        await wheel(page, container, -6000);
-
-        expect(await barChanges(page)).toEqual([]);
-    });
-});
+}

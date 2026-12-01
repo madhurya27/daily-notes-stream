@@ -4817,8 +4817,9 @@ a sub-bullet folded its parent.
   report from the last, so the stream puts in its own scroll as the last
   (`reportScroll` in [obsidian-internals.ts](../src/obsidian-internals.ts)), and
   the navbar sees only the step the scroll anchor counts as the reader's
-  (`readerStep`). The anchor settling, a jump, a search match and Back leave the
-  bars as they are.
+  (`readerStep`). It counts them on every phone, also where the platform keeps
+  the place itself, as on Android. The anchor settling, a jump, a search match
+  and Back leave the bars as they are.
 - On a phone, the stream's pane starts under the floating header, as a note's
   text does. The header's space is a margin at the stream's top, and the pane's
   `scroll-padding-top`.
@@ -4851,3 +4852,24 @@ it.
   one more private method.
 - Telling the navbar at each place the stream sets the scroll — about ten places
   in five files; the anchor already tells the reader's steps apart.
+
+## D-250 — The e2e tests run phone mode as iOS and as Android (2026-12-01)
+
+**Decision:** `phoneAs` in [obsidian.ts](../e2e-tests/obsidian.ts) sets
+Obsidian's `Platform.isIosApp`, so a test can run phone mode as iOS or as
+Android on any machine. It reaches `Platform` through a small plugin that it
+writes into the test vault, since only plugins can import it. The Auto full
+screen tests run as both.
+
+**Why:** Obsidian's phone mode acts as iOS on a Mac and as Android elsewhere.
+The stream takes a different path on each (D-036), so the bars that D-249 hides
+never hid as Android. Only CI, on Linux, saw it.
+
+**Rejected:**
+
+- Running the tests in Linux on the Mac (Docker) — a second copy of CI's setup,
+  and it still tests only one platform per machine.
+- Android's emulator with the real app — large to install, and nothing drives it
+  yet.
+- Running every phone test as both — doubles the mobile run for code that
+  doesn't depend on the platform.

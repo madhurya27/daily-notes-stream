@@ -952,6 +952,42 @@ export async function atTextScale(page: Page, scale: number, body: () => Promise
     }
 }
 
+/** A plugin that hands Obsidian's `Platform` to the page, for `phoneAs`. */
+const PLATFORM_PLUGIN = "e2e-platform";
+
+/**
+ * Makes phone mode act as `os`. Obsidian's phone mode acts as iOS on a Mac and
+ * as Android elsewhere, and only plugins can reach its `Platform`. From the
+ * next view opened, the stream takes that platform's path. Returns a function
+ * that undoes it, because tests share the instance.
+ */
+export async function phoneAs(obsidian: ObsidianApp, os: "ios" | "android"): Promise<() => Promise<void>> {
+    const dir = join(obsidian.vaultPath, ".obsidian", "plugins", PLATFORM_PLUGIN);
+    mkdirSync(dir, { recursive: true });
+    const manifest = { id: PLATFORM_PLUGIN, name: "E2E platform", version: "1.0.0", minAppVersion: "1.0.0" };
+    writeFileSync(join(dir, "manifest.json"), JSON.stringify(manifest));
+    writeFileSync(
+        join(dir, "main.js"),
+        `const { Plugin, Platform } = require("obsidian");
+module.exports = class extends Plugin { onload() { window.obsidianPlatform = Platform; } };`
+    );
+    const was = await obsidian.page.evaluate(
+        async ({ id, ios }) => {
+            await window.app.plugins.loadManifests();
+            await window.app.plugins.enablePlugin(id);
+            const platform = window.obsidianPlatform!;
+            const was = platform.isIosApp;
+            platform.isIosApp = ios;
+            return was;
+        },
+        { id: PLATFORM_PLUGIN, ios: os === "ios" }
+    );
+    return () =>
+        obsidian.page.evaluate((was) => {
+            window.obsidianPlatform!.isIosApp = was;
+        }, was);
+}
+
 /**
  * Makes Chromium act as iOS's WebKit, which does not keep the scroll position.
  * From the next view opened, the stream keeps the reader's place itself.
