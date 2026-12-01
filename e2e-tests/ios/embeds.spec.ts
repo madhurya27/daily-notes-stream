@@ -12,7 +12,6 @@ const VIDEO = `${NOTE} a.daily-note-video`;
 const SUMMED = `${NOTE} .bases-view:has(.bases-table-footer)`;
 
 test.afterEach(async ({ phone }) => {
-    if ((await phone.frontApp()) !== OBSIDIAN) await phone.returnToObsidian();
     await phone.run(() => window.app.workspace.detachLeavesOfType("pdf"));
 });
 
@@ -129,7 +128,8 @@ test("closing the stream while a PDF loads logs no error", async ({ phone }) => 
     });
 });
 
-test("a video shows its thumbnail under a play button, and a tap opens it on YouTube", async ({ phone }) => {
+// The tap is caught before it leaves Obsidian: opening YouTube is iOS's part.
+test("a video shows its thumbnail under a play button, and a tap is its link's", async ({ phone }) => {
     await phone.openStream();
     await phone.placeAt(VIDEO, -40);
     await expect
@@ -138,10 +138,23 @@ test("a video shows its thumbnail under a play button, and a tap opens it on You
         )
         .toBeGreaterThan(120);
     expect(await phone.has(`${VIDEO} .daily-note-video-play`)).toBe(true);
+    // On the link itself, so the view still sees the click, and does
+    // not send it again as one iOS dropped (D-209).
+    await phone.run((sel: string) => {
+        const link = document.querySelector(sel)!;
+        link.addEventListener("click", (evt) => {
+            (window as { tappedLink?: string | null }).tappedLink = link.getAttribute("href");
+            evt.preventDefault();
+            evt.stopPropagation();
+        });
+    }, VIDEO);
 
     await phone.tap(VIDEO);
 
-    await expect.poll(() => phone.frontApp()).not.toBe(OBSIDIAN);
+    await expect
+        .poll(() => phone.run(() => (window as { tappedLink?: string | null }).tappedLink))
+        .toBe("https://www.youtube.com/watch?v=aqz-KE-bpKQ");
+    expect(await phone.frontApp()).toBe(OBSIDIAN);
 });
 
 /**
@@ -187,8 +200,8 @@ test("a Base table's header and summary row stay on it as the stream scrolls pas
 });
 
 // A preview that links to the page (D-098), because a touch on the page would
-// scroll it, not the stream.
-test("a web page in a frame shows, and a tap opens it", async ({ phone }) => {
+// scroll it, not the stream. The tap is caught before it leaves Obsidian.
+test("a web page in a frame shows, and a tap is its link's", async ({ phone }) => {
     const note = FREE_DAYS[1];
     const link = `.daily-note-block[data-source-path="${note}"] a.daily-note-frame-link`;
     await phone.runAsync(async (path: string) => {
@@ -203,14 +216,24 @@ test("a web page in a frame shows, and a tap opens it", async ({ phone }) => {
         await expect
             .poll(() => phone.run((sel: string) => document.querySelector(`${sel} iframe`)!.getAttribute("src"), link))
             .toBe("https://example.com/");
+        // On the link itself, so the view still sees the click, and does
+        // not send it again as one iOS dropped (D-209).
+        await phone.run((sel: string) => {
+            const link = document.querySelector(sel)!;
+            link.addEventListener("click", (evt) => {
+                (window as { tappedLink?: string | null }).tappedLink = link.getAttribute("href");
+                evt.preventDefault();
+                evt.stopPropagation();
+            });
+        }, link);
 
         await phone.tap(link);
 
-        await expect.poll(() => phone.frontApp()).not.toBe(OBSIDIAN);
+        await expect
+            .poll(() => phone.run(() => (window as { tappedLink?: string | null }).tappedLink))
+            .toBe("https://example.com/");
+        expect(await phone.frontApp()).toBe(OBSIDIAN);
     } finally {
-        // In the background, iOS stops IndexedDB writes, and Obsidian does not
-        // handle the rejection.
-        if ((await phone.frontApp()) !== OBSIDIAN) await phone.returnToObsidian();
         await phone.runAsync(async (path: string) => {
             await window.app.vault.delete(window.app.vault.getFileByPath(path)!);
         }, note);
