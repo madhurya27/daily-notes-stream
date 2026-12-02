@@ -405,6 +405,7 @@ async function startUp(page: Page): Promise<void> {
     // works.
     if (!SHOW_WINDOW) {
         if (HIDES_WINDOW) await cloakWindow(page);
+        else await ignoreRealPointer(page);
         await layOut(page, VIEWPORT);
     }
     await page.waitForLoadState("domcontentloaded");
@@ -589,6 +590,23 @@ async function cloakWindow(page: Page): Promise<void> {
         remote.app.on("browser-window-created", (_event: unknown, win: Win) => guard(win));
         remote.app.setActivationPolicy("accessory");
         await handBackFocus();
+    });
+}
+
+/**
+ * Where the window shows, as on CI's virtual display, the display's own
+ * pointer sits over it. A move of that pointer reaches the page between the
+ * tests' moves, and can leave a link a test is hovering. The tests' input goes
+ * to the page directly, so it still arrives.
+ */
+async function ignoreRealPointer(page: Page): Promise<void> {
+    await page.waitForFunction(() => window.electron?.remote !== undefined, null, { polling: 10 });
+    await page.evaluate(() => {
+        type Win = { setIgnoreMouseEvents(ignore: boolean): void };
+        const { remote } = window.electron;
+        const ignore = (win: Win) => win.setIgnoreMouseEvents(true);
+        remote.BrowserWindow.getAllWindows().forEach(ignore);
+        remote.app.on("browser-window-created", (_event: unknown, win: Win) => ignore(win));
     });
 }
 

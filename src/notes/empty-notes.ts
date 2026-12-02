@@ -146,10 +146,13 @@ export class EmptyNotes {
             stale.map(async (file) => {
                 // Stryker disable BlockStatement: an empty catch returns undefined, which fails `every` just as false does.
                 try {
+                    // Taken before the read: a save during it moves the change
+                    // time on, so the note is read again.
+                    const { mtime } = file.stat;
                     const empty =
                         file.stat.size <= template.maxBytes &&
                         (trusted(file, saved) ?? isTemplateOnly(await this.reader.read(file), template.pattern));
-                    verdicts.set(file.path, { mtime: file.stat.mtime, empty });
+                    verdicts.set(file.path, { mtime, empty });
                     return true;
                 } catch {
                     return false;

@@ -111,6 +111,61 @@ describe("sendLostClicks", () => {
         expect(clicks).toHaveLength(1);
     });
 
+    // As a keyboard's Enter on a focused link sends it, with no tap before.
+    it("lets a click through once the platform's is a second overdue", () => {
+        const { button, clicks } = setUp();
+
+        tap(button);
+        vi.advanceTimersByTime(300);
+        vi.advanceTimersByTime(1000);
+        const own = new MouseEvent("click", { bubbles: true, cancelable: true });
+        button.dispatchEvent(own);
+
+        expect(clicks).toHaveLength(2);
+        expect(own.defaultPrevented).toBe(false);
+    });
+
+    it("still drops the platform's click just under a second late", () => {
+        const { button, clicks } = setUp();
+
+        tap(button);
+        vi.advanceTimersByTime(300);
+        vi.advanceTimersByTime(999);
+        button.click();
+
+        expect(clicks).toHaveLength(1);
+    });
+
+    // The first tap's wait for its late click would end the second's.
+    it("drops the late click of a tap made while the last still waited for its own", () => {
+        const { button, clicks } = setUp();
+        tap(button);
+        vi.advanceTimersByTime(300);
+        vi.advanceTimersByTime(140);
+
+        tap(button);
+        vi.advanceTimersByTime(300);
+        vi.advanceTimersByTime(540);
+        button.click();
+
+        expect(clicks).toHaveLength(2);
+    });
+
+    it("sends no second click for a tap made after a late click was dropped", () => {
+        const { button, clicks } = setUp();
+        tap(button);
+        vi.advanceTimersByTime(300);
+        button.click();
+        vi.advanceTimersByTime(740);
+
+        tap(button);
+        vi.advanceTimersByTime(250);
+        button.click();
+        vi.advanceTimersByTime(1000);
+
+        expect(clicks).toHaveLength(2);
+    });
+
     it("drops only one late click", () => {
         const { button, clicks } = setUp();
 

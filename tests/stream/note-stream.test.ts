@@ -56,6 +56,8 @@ vi.mock("../../src/stream/note-window", () => ({
         onTouch = vi.fn();
         onFingerDown = vi.fn();
         onFingerUp = vi.fn();
+        scrollToTop = vi.fn();
+        onWheel = vi.fn();
         refresh = vi.fn().mockResolvedValue(undefined);
         streamScrolled = vi.fn();
         readerStep = vi.fn(() => 0);
@@ -1382,6 +1384,70 @@ describe("jumping to a date", () => {
         expect(target.scrollIntoView).toHaveBeenCalledTimes(2);
     });
 
+    /**
+     * `notes[3]`'s block, pushed away by a render after its first scroll, so
+     * the jump would scroll to it again. `afterFirst` runs after that scroll.
+     */
+    function pushedAfterFirstScroll(afterFirst: () => void): HTMLElement {
+        const target = placeholder(notes[3]!.path);
+        let first = true;
+        target.scrollIntoView = vi.fn(() => {
+            if (!first) return;
+            first = false;
+            void noteWindow.enqueue(async () => {
+                for (let frame = 0; frame < 3; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
+                noteWindow.layoutChanges++;
+            });
+            afterFirst();
+        });
+        noteWindow.add.mockImplementation((f: TFile) => (f === notes[3] ? target : placeholder(f.path)));
+        return target;
+    }
+
+    it("scrolls to the note no more once the reader touches the pane", async () => {
+        const target = pushedAfterFirstScroll(() => stream.onTouch(null));
+
+        await jump("2025-01-27");
+
+        expect(target.scrollIntoView).toHaveBeenCalledOnce();
+    });
+
+    it("scrolls to the note no more once the reader wheels", async () => {
+        const target = pushedAfterFirstScroll(() => stream.onWheel());
+
+        await jump("2025-01-27");
+
+        expect(target.scrollIntoView).toHaveBeenCalledOnce();
+    });
+
+    it("tells the window when the reader wheels", () => {
+        stream.onWheel();
+
+        expect(noteWindow.onWheel).toHaveBeenCalledOnce();
+    });
+
+    it("scrolls to the note no more once the reader scrolls to the top", async () => {
+        const target = pushedAfterFirstScroll(() => stream.scrollToTop());
+
+        await jump("2025-01-27");
+
+        expect(target.scrollIntoView).toHaveBeenCalledOnce();
+        expect(noteWindow.scrollToTop).toHaveBeenCalledOnce();
+    });
+
+    it("leaves the note to a jump made while it scrolls", async () => {
+        let second: Promise<void> | undefined;
+        const target = pushedAfterFirstScroll(() => {
+            second = jump("2025-01-28");
+        });
+
+        await jump("2025-01-27");
+        await second;
+
+        expect(target.scrollIntoView).toHaveBeenCalledOnce();
+        expect(stream.blockOf(notes[2]!)!.scrollIntoView).toHaveBeenCalled();
+    });
+
     it("loads no batch when the target note is already loaded", async () => {
         await stream.loadMoreNotes();
 
@@ -1747,6 +1813,23 @@ describe("what a search moves through", () => {
         expect(pane.scrollTop).toBe(6000);
         pane.remove();
         vi.useRealTimers();
+    });
+
+    it("does not hold a match again once the reader touches the pane while it scrolls", async () => {
+        document.body.appendChild(pane);
+        pane.getBoundingClientRect = () => rect(0, 800);
+        pane.scrollTop = 0;
+        const match = matchAt(1390);
+
+        const centered = stream.center(match);
+        stream.onTouch(null);
+        await centered;
+        pane.scrollTop = 0;
+        match.getBoundingClientRect = () => rect(6390 - pane.scrollTop, 6410 - pane.scrollTop);
+        resized();
+
+        expect(pane.scrollTop).toBe(0);
+        pane.remove();
     });
 
     describe("a centered match, as the stream settles around it", () => {

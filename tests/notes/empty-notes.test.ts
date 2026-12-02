@@ -54,6 +54,22 @@ describe("EmptyNotes", () => {
         expect(vault.resolve).toHaveBeenCalledWith("Templates/Daily");
     });
 
+    it("reads a note again when it was saved while being read", async () => {
+        const vault = vaultOf({ "Templates/Daily.md": TEMPLATE, "a.md": TEMPLATE });
+        const a = vault.fileAt("a.md");
+        const read = vault.read.getMockImplementation()!;
+        vault.read.mockImplementationOnce(read).mockImplementationOnce(async (file) => {
+            const text = await read(file);
+            write(vault, "a.md", "## Log\n- ran\n");
+            return text;
+        });
+
+        await vault.notes.refresh([a]);
+        await vault.notes.refresh([a]);
+
+        expect(vault.notes.isEmpty(a)).toBe(false);
+    });
+
     it("finds nothing empty before it has read the note", () => {
         const vault = vaultOf({ "a.md": "" });
 

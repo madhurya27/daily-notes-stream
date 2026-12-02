@@ -177,6 +177,21 @@ describe("StillClock", () => {
         expect(task).toHaveBeenCalledOnce();
     });
 
+    // The scroll event comes a frame after the scroll is set, so a task due in
+    // between would run mid-scroll.
+    it("waits when the pane, never moved before, scrolls before a task due runs", async () => {
+        let scrollTop = 0;
+        clock = new StillClock(new ViewTimers(), () => scrollTop);
+        const task = vi.fn();
+        clock.whenStill(task);
+
+        scrollTop = 500;
+        await vi.advanceTimersByTimeAsync(0);
+        expect(task).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(SCROLL_IDLE_MS);
+        expect(task).toHaveBeenCalledOnce();
+    });
+
     it("leaves no timer once nothing waits", async () => {
         clock.moved();
         await vi.advanceTimersByTimeAsync(SCROLL_IDLE_MS);

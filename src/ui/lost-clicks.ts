@@ -10,6 +10,11 @@ const LONG_PRESS_MS = 400;
  * the lift.
  */
 const CLICK_WAIT_MS = 300;
+/**
+ * How long after a click is sent the platform's own is still dropped. A click
+ * after that is a new one, such as a keyboard's Enter on a focused link.
+ */
+const LATE_CLICK_MS = 1000;
 
 /**
  * Where a finger's tap is; null when there is none. A tap that gets its own
@@ -18,7 +23,7 @@ const CLICK_WAIT_MS = 300;
 type Tap =
     | { state: "pressed"; id: number; x: number; y: number; at: number; target: Element }
     | { state: "awaiting-click"; timer: number }
-    | { state: "click-sent" };
+    | { state: "click-sent"; timer: number };
 
 /**
  * Sends the click that iOS dropped for a finger's tap inside `root` (D-209).
@@ -31,7 +36,8 @@ export function sendLostClicks(component: Component, root: HTMLElement, timers: 
     let tap: Tap | null = null;
     const sent = new WeakSet<Event>();
     component.registerDomEvent(root, "pointerdown", (evt) => {
-        if (tap?.state === "awaiting-click") timers.cancel(tap.timer);
+        // Stryker disable next-line StringLiteral,ConditionalExpression: a pressed tap has no timer, and cancelling none does nothing.
+        if (tap && tap.state !== "pressed") timers.cancel(tap.timer);
         tap =
             evt.pointerType === "touch"
                 ? {
@@ -58,7 +64,7 @@ export function sendLostClicks(component: Component, root: HTMLElement, timers: 
                 tap = null;
                 return;
             }
-            tap = { state: "click-sent" };
+            tap = { state: "click-sent", timer: timers.start(() => (tap = null), LATE_CLICK_MS) };
             const click = new MouseEvent("click", {
                 bubbles: true,
                 cancelable: true,
@@ -82,6 +88,7 @@ export function sendLostClicks(component: Component, root: HTMLElement, timers: 
                 timers.cancel(tap.timer);
                 tap = null;
             } else if (tap?.state === "click-sent") {
+                timers.cancel(tap.timer);
                 tap = null;
                 evt.preventDefault();
                 evt.stopImmediatePropagation();

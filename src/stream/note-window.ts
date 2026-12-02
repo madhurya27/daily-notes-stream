@@ -448,6 +448,10 @@ export class NoteWindowManager {
         this.anchor.fingerUp();
     }
 
+    onWheel(): void {
+        this.anchor.wheeled();
+    }
+
     /** Scrolls the pane smoothly to its top, the newest note. */
     scrollToTop(): void {
         this.headedForTop = true;

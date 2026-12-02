@@ -844,6 +844,15 @@ describe("NoteWindowManager holds a rendered note until it settles", () => {
         expect(up).toHaveBeenCalled();
     });
 
+    it("tells the anchor when the reader wheels", () => {
+        const { manager } = makeManager();
+        const wheeled = vi.spyOn(manager["anchor"], "wheeled");
+
+        manager.onWheel();
+
+        expect(wheeled).toHaveBeenCalled();
+    });
+
     it("keeps holding through a touch elsewhere", async () => {
         const { manager, block } = await renderRemembering(812);
 

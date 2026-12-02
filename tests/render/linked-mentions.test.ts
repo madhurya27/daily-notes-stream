@@ -403,6 +403,28 @@ describe("LinkedMentionsFooter", () => {
             expect(block.querySelector("td")?.dataset.column).toBe("Pace");
         });
 
+        it("fits nothing once its note unloads mid-draw", async () => {
+            let release!: () => void;
+            vi.spyOn(MarkdownRenderer, "render").mockImplementation((_app, _md, el) => {
+                const table = el.createEl("table");
+                table.createEl("thead").createEl("tr").createEl("th", { text: "Pace" });
+                table.createEl("tbody").createEl("tr").createEl("td", { text: "5:12" });
+                return new Promise((resolve) => (release = resolve));
+            });
+            const { block, note, decorate, render } = makeFooter(
+                makeVault({ "a.md": linkingNote("A [[2025-01-01]]") })
+            );
+
+            const drawn = render();
+            await vi.waitFor(() => expect(release).toBeDefined());
+            note.unload();
+            release();
+            await drawn;
+
+            expect(block.querySelector("td")?.dataset.column).toBeUndefined();
+            expect(decorate).not.toHaveBeenCalled();
+        });
+
         it("shrinks a wide equation in an excerpt to fit", async () => {
             let math: HTMLElement | null = null;
             vi.spyOn(MarkdownRenderer, "render").mockImplementation((_app, _md, el) => {

@@ -333,6 +333,14 @@ export class ScrollAnchor {
     }
 
     /**
+     * A trackpad or mouse scrolls the pane, as on an iPad. A carry would fight
+     * it, as it would a finger.
+     */
+    wheeled(): void {
+        this.carry?.cancel();
+    }
+
+    /**
      * A finger that lifts above the top dragged the stream back down, so what
      * follows is not a bounce, and may be a scroll.
      */

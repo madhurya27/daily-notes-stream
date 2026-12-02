@@ -98,6 +98,11 @@ export class NoteStream {
      * stopped.
      */
     private letGoOfCentered = () => {};
+    /**
+     * Counts the reader's moves and the stream's jumps and search steps. A
+     * scroll into place stops once it changes: the latest move wins.
+     */
+    private moves = 0;
 
     /** Notes saved since the last flush, by path. */
     private readonly pendingModified = new Map<string, TFile>();
@@ -164,7 +169,7 @@ export class NoteStream {
 
     close(): void {
         this.closed = true;
-        this.letGoOfCentered();
+        this.moveOn();
         this.scroll.detach();
         this.window.detach();
         this.scrollBoxes.detach();
@@ -194,14 +199,32 @@ export class NoteStream {
      */
     onTouch(target: EventTarget | null): void {
         this.readerMoved();
-        this.letGoOfCentered();
+        this.moveOn();
         this.window.onTouch(target);
     }
 
     /** The reader scrolls the pane themselves. */
     onWheel(): void {
         this.readerMoved();
+        this.moveOn();
+        this.window.onWheel();
+    }
+
+    /** Scrolls smoothly to the top, the newest note. */
+    scrollToTop(): void {
+        this.moveOn();
+        this.window.scrollToTop();
+    }
+
+    /**
+     * Stops what an earlier jump or search step still does to keep its place.
+     * Returns whether a newer move came since.
+     */
+    private moveOn(): () => boolean {
         this.letGoOfCentered();
+        // Stryker disable next-line UpdateOperator: counting down would also give each move its own number.
+        const move = ++this.moves;
+        return () => this.moves !== move;
     }
 
     onFileModify(file: TAbstractFile) {
@@ -395,12 +418,15 @@ export class NoteStream {
      */
     ready(file: TFile): Promise<HTMLElement | null> {
         const index = this.service.indexOf(file.path);
-        return index === -1 ? Promise.resolve(null) : this.readyIndex(index);
+        if (index === -1) return Promise.resolve(null);
+        this.moveOn();
+        return this.readyIndex(index);
     }
 
     private async revealIndex(index: number): Promise<HTMLElement | null> {
+        const superseded = this.moveOn();
         const block = await this.readyIndex(index);
-        if (block) await scrollIntoPlace(block, "start", this.scrollRoot, this.layout);
+        if (block) await scrollIntoPlace(block, "start", this.scrollRoot, this.layout, superseded);
         return block;
     }
 
@@ -411,7 +437,6 @@ export class NoteStream {
      * blocks out of step with the service's list.
      */
     private async readyIndex(index: number): Promise<HTMLElement | null> {
-        this.letGoOfCentered();
         let file: TFile | undefined;
         await this.enqueue(async () => {
             file = await this.loadThrough(index);
@@ -439,12 +464,13 @@ export class NoteStream {
      * stream renders and, once centered, while the Bases around it fill in.
      */
     async center(range: Range): Promise<void> {
-        this.letGoOfCentered();
+        const superseded = this.moveOn();
         // Stryker disable StringLiteral: any placement except "start" centers.
         // Held from the first scroll: a Base hidden far away lays out again a
         // frame after it is shown, while the scroll is still settling.
         this.letGoOfCentered = keepInPlace(range, "center", this.scrollRoot, this.blocks.el, this.timers, this.layout);
-        await scrollIntoPlace(range, "center", this.scrollRoot, this.layout);
+        await scrollIntoPlace(range, "center", this.scrollRoot, this.layout, superseded);
+        if (superseded()) return;
         // Held again, so it is kept for its full time after the scroll settles.
         this.letGoOfCentered();
         this.letGoOfCentered = keepInPlace(range, "center", this.scrollRoot, this.blocks.el, this.timers, this.layout);

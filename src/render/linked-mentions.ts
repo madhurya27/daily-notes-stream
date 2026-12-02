@@ -110,6 +110,9 @@ export class LinkedMentionsFooter {
             );
             if (stale()) return;
             await Promise.all(mentions.map((mention, i) => this.drawMention(content, mention, texts[i]!, note)));
+            // Fitting registers on the note, and an unloaded note never frees
+            // what is registered on it.
+            if (stale()) return;
             if (Platform.isMobile) {
                 stackWideTables(content, note, this.widths);
                 fitWideEquations(content, note, this.widths);

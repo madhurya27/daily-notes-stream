@@ -2389,6 +2389,8 @@ describe("ScrollAnchor", () => {
 
     it.each([
         ["a finger on the pane", () => anchor.fingerDown()],
+        // On an iPad, a trackpad or mouse scrolls with wheel events.
+        ["a wheel", () => anchor.wheeled()],
         ["a scroll set for the layout", () => anchor.moveScroll(() => {})],
         ["a scroll to the top", () => anchor.headForTop()],
     ])("stops carrying on at %s", (_, stop) => {

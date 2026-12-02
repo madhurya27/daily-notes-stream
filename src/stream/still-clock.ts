@@ -10,7 +10,10 @@ import type { ViewTimers } from "./view-timers";
 export class StillClock {
     /** When the pane last moved. */
     private movedAt = -Infinity;
-    /** The scroll position when the pane last moved; null before it has. */
+    /**
+     * The scroll position when the pane last moved, or when the first wait
+     * began if it never has; null before either.
+     */
     private movedTo: number | null = null;
     /** What runs once the pane is still, in the order asked. */
     private readonly due = new Set<() => void>();
@@ -49,6 +52,9 @@ export class StillClock {
 
     /** Waits out what is left of the wait from the last move. */
     private waitOut(): void {
+        // A scroll set before the wait ends is heard a frame later, so it is
+        // read from the position.
+        this.movedTo ??= this.scrollTop();
         const left = Math.max(this.movedAt + SCROLL_IDLE_MS - performance.now(), 0);
         this.timer = this.timers.start(() => this.run(), left);
     }

@@ -145,19 +145,22 @@ function elementOf(placed: Placed): Element {
  * makes the window manager render the notes around it. A note rendered *above*
  * it can grow taller than its estimated height and push it down (ADR 0006). So
  * the scroll is set again until `placed` is in place and the stream has stopped
- * rendering.
+ * rendering, or until `stopped` says the reader or another jump moved on.
  */
 export async function scrollIntoPlace(
     placed: Placed,
     placement: Placement,
     scrollEl: HTMLElement,
-    layout: StreamLayout
+    layout: StreamLayout,
+    // Stryker disable next-line ArrowFunction: undefined stops nothing, as false does.
+    stopped: () => boolean = () => false
 ): Promise<void> {
     /**
      * The number of changes when the last try ended. Null before the first try.
      */
     let settled: number | null = null;
     for (let pass = 0; pass < MAX_SCROLL_PASSES; pass++) {
+        if (stopped()) return;
         const changes = layout.layoutChanges();
         let scrollTop = 0;
         layout.moveScroll(() => {

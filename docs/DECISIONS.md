@@ -3972,7 +3972,8 @@ title stayed blank for 1.16-1.36 s. Now 0.33-0.52 s, most of it the glide.
 **Decision:** on iOS, `sendLostClicks` watches each finger's tap in the view,
 its header included. A tap under 400 ms that moved at most 10 px, and got no
 click within 300 ms, is sent one on what the finger touched. A click from the
-platform after it is dropped.
+platform in the second after it is dropped; a later one is the reader's own,
+such as a keyboard's Enter on a focused link.
 
 **Why:** while iOS handles a tap, a link or checkbox drawn on the page makes it
 take the tap for a hover, and send no click. A note drawing on screen does that,
@@ -4895,3 +4896,37 @@ slow machine can outlast, and it can fall short when a new wait is added.
 
 Waits for what the stream doesn't run, such as Obsidian reporting a resize late
 or Bases filling a table, stay set times.
+
+## D-252 — On Linux, the e2e window ignores the display's own pointer (2026-12-01)
+
+**Decision:** where the harness shows Obsidian's window, as on CI's virtual
+display, `ignoreRealPointer` in [obsidian.ts](../e2e-tests/obsidian.ts) makes
+every window ignore real mouse events, as the hidden window on the Mac already
+does (D-227).
+
+**Why:** the display's pointer sits over the window. Its moves reached the page
+between a test's moves and left the link the test was hovering, so Page preview
+gave up. In 30 runs of their spec in the Linux container, the hover tests failed
+5–7 times; in 30 runs after, never.
+
+**Rejected:**
+
+- Moving the display's pointer away (`xdotool`) — one more tool on CI, and any
+  window placed under it later brings the problem back.
+- Placing the window away from the pointer — where the pointer starts depends on
+  the display.
+
+## D-253 — A wheel stops a glide carrying on, as a finger does (2026-12-01)
+
+**Decision:** a `wheel` event on the pane cancels `GlideCarry` (D-192).
+
+**Why:** on an iPad, a trackpad or mouse scrolls with wheel events, and a carry
+went on writing the scroll against them. A test with a person at the iPad's
+trackpad showed the carry still running a frame after the first wheel event, and
+stopped within a frame after the fix. The overlap is rare: a carry lasts a
+second or two, after a hard flick up while notes above still draw.
+
+**Rejected:**
+
+- Keeping that test — the tests cannot drive a trackpad, so it needs a person,
+  for a difference too small to see.

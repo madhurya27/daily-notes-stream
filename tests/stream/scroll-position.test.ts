@@ -390,6 +390,23 @@ describe("scrollIntoPlace", () => {
         expect(block.scrollIntoView).toHaveBeenCalledTimes(8); // MAX_SCROLL_PASSES
     });
 
+    it("scrolls no more once told to stop", async () => {
+        const block = blockMoving([500]);
+        let tries = 0;
+
+        await scrollIntoPlace(block, "start", pane, layoutCounting(), () => tries++ > 0);
+
+        expect(block.scrollIntoView).toHaveBeenCalledOnce();
+    });
+
+    it("scrolls nothing when told to stop before it starts", async () => {
+        const block = blockMoving([500]);
+
+        await scrollIntoPlace(block, "start", pane, layoutCounting(), () => true);
+
+        expect(block.scrollIntoView).not.toHaveBeenCalled();
+    });
+
     /** An element 20px tall whose center follows `centers`. */
     function elementCenteredAt(centers: number[]) {
         const el = document.createElement("span");

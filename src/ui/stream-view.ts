@@ -327,7 +327,7 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
     }
 
     scrollToTop(): void {
-        this.stream.window.scrollToTop();
+        this.stream.scrollToTop();
     }
 
     /**

@@ -38,6 +38,7 @@ class FakeResizeObserver {
         // Like the real one, only an element can be watched.
         if (!(target instanceof Element)) throw new TypeError("Failed to execute 'observe': not an Element");
         this.targets.push(target);
+        this.disconnected = false;
     }
     /** Reports that every observed element changed size. */
     resized() {
@@ -49,6 +50,7 @@ class FakeResizeObserver {
     }
     disconnect() {
         this.disconnected = true;
+        this.targets.length = 0;
     }
 }
 
@@ -325,6 +327,23 @@ describe("NoteBases measuring a drawn table", () => {
         vi.advanceTimersByTime(0);
 
         expect(render).toHaveBeenCalledOnce();
+    });
+
+    it("watches nothing once its note unloads while it redraws", async () => {
+        const component = loaded();
+        const content = await renderNote(BLOCK, component);
+        let finish!: () => void;
+        render.mockImplementationOnce(async (_app, _markdown, el) => {
+            el.createDiv();
+            await new Promise<void>((resolve) => (finish = resolve));
+        });
+        reportLayout(layOut(slotOf(content), 900));
+
+        component.unload();
+        finish();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(FakeResizeObserver.instances[0]!.targets).toEqual([]);
     });
 
     // A note comes back after being unloaded. Rendering twice only happens

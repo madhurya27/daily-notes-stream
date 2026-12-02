@@ -44,16 +44,19 @@ last, once the others are fixed.
       once found its note 937 px off, on desktop on Linux, after the test
       scrolled it to the top and before any setting changed. Seen once in 4 full
       runs in the Linux container. The test retries, and CI warns of each retry.
-      It may be the same as Back's 233 px, which is not shown.
-- [ ] Find why `stream.spec.ts`'s "leaves the anchoring to the platform where it
-      has its own" once found the fourth note 520 px above the pane for 15 s, on
-      desktop in CI run 44368644564, after scrolling it to the top and before
-      the note above grew. The notes above had drawn, and Chromium never moved
-      it back. It may be the same as Back's 233 px and the 937 px above. Not
-      seen in 130 runs on the Mac and in the Linux container, alone or after the
-      tests its CI worker ran first. On failure, the test now lists each scroll
-      and each change of the first five notes' heights and classes. Delete that
-      log once this is fixed.
+      It may be the same as Back's 233 px, which is not shown, or as the
+      re-estimate in the frame of a scroll below, which also followed a scroll
+      to the top.
+- [ ] Check on CI that `stream.spec.ts`'s "leaves the anchoring to the platform
+      where it has its own" no longer finds the fourth note about 500 px above
+      the pane. It failed 1 time in 100 in the Linux container: the empty notes
+      were re-estimated in the frame the test scrolled, before the scroll event
+      came, because `StillClock` took a pane that had never moved as still. The
+      note above and the note scrolled to changed height in one layout, so
+      Chromium made no correction. With the fix, 300 runs passed. On failure,
+      the test lists each scroll and each change of the first five notes'
+      heights and classes. Delete that log, and this item, after 10 CI runs
+      without it.
 - [ ] Find why Chromium sometimes loses the promise of the e2e startup's
       `page.evaluate` that closes settings ("Resulting promise was garbage
       collected"). It failed 2 of about 22 full runs on Linux, each at a run's
@@ -82,8 +85,8 @@ last, once the others are fixed.
         done
       ```
 
-      These failed once each in 4 runs of one commit on GitHub's runner, and
-      passed on the rest:
+      This failed once in 4 runs of one commit on GitHub's runner, and passed on
+      the rest:
     - `stream.spec.ts`'s "takes a note a few panes above out of the layout
       mid-glide", on desktop: the 12,143 px note at the top was never hidden
       during the 1.5 s glide. The glide steps on a 16 ms timer and ends one pane
@@ -93,9 +96,6 @@ last, once the others are fixed.
       now lists the block's classes at each change and in the 10 frames after
       the glide: they show whether hiding came late or never. Delete that log
       once this is fixed.
-    - `note-links.spec.ts`'s "preview the linked note on mod-hover", on desktop,
-      in CI run 44383145164 only: no preview of "Book 1" showed within 15 s of
-      the hover with Ctrl or Cmd held. The retry showed it in 3 s.
 
 ## Test tooling
 

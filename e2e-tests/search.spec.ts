@@ -422,6 +422,13 @@ test.describe("search the stream", () => {
             path,
             `${"Filler.\n\n".repeat(30)}Hidden ${word} here.\n\n${"Filler.\n\n".repeat(40)}`
         );
+        // Auto full screen would hide the navbar as the test scrolls, and
+        // uncover the match (D-249).
+        const fullScreen = await page.evaluate(() => {
+            const was = window.app.vault.getConfig("autoFullScreen");
+            window.app.vault.setConfig("autoFullScreen", false);
+            return was;
+        });
         try {
             const container = await openStream(page);
             const bar = await openSearch(page);
@@ -443,6 +450,7 @@ test.describe("search the stream", () => {
             await expect(bar.locator(".document-search-count")).toHaveText("1 note");
             expect(await currentMatch(page)).toBeNull();
         } finally {
+            await page.evaluate((was) => window.app.vault.setConfig("autoFullScreen", was), fullScreen);
             await restoreScrollAnchoring(page);
             await restoreNote(page, path, before);
         }
