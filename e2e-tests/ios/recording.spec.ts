@@ -83,6 +83,11 @@ test("README recording on the phone", async ({ phone }) => {
     // scroll, as a thumb does.
     await phone.flick("up", 3, FLICK);
     await pause(300);
+    // Scrolling down hid the bars (D-249). A short swipe back up shows them,
+    // as it does for a reader.
+    await phone.flick("down", 1, { share: 0.15, ms: 220 });
+    await expect.poll(() => phone.run(() => document.body.classList.contains("is-hidden-nav"))).toBe(false);
+    await pause(300);
 
     // Search: typed on the phone's own keyboard, then moved from note to note.
     await phone.tapAt(at.search);

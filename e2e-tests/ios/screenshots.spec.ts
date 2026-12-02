@@ -30,13 +30,15 @@ const LISTING = resolve(import.meta.dirname, "..", "..", ".dev", "listing", "raw
 
 /**
  * Saves the whole screen as `docs/images/<name>-phone.webp`, and at full size
- * for the directory, with no keyboard and the stream still.
+ * for the directory, with no keyboard, the bars shown and the stream still.
  */
 async function capture(phone: Phone, name: string): Promise<void> {
     await phone.run(() => (document.activeElement as HTMLElement | null)?.blur());
     // A keyboard that closes while it is looked up fails the lookup: still
     // closing, so asked again.
     await expect.poll(() => phone.keyboardShown().catch(() => true)).toBe(false);
+    // A scene's scroll down hides the bars, as a reader's would (D-249).
+    await phone.showHeader();
     await phone.rest();
     // iOS's scroll bar fades a second after scrolling stops.
     await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -73,7 +75,10 @@ async function toTop(phone: Phone, selector: string, margin: number): Promise<vo
                 const pane = document.querySelector(s)!.parentElement!;
                 const leaf = pane.closest(".workspace-leaf-content")!;
                 const search = leaf.querySelector(`${bar}:not(.is-closed)`);
-                const above = (search ?? leaf.querySelector(".view-header")!).getBoundingClientRect().bottom;
+                // Where the header ends when shown: a scroll down slides it up.
+                const edge = search ?? leaf.querySelector(".view-header")!;
+                const slid = search ? 0 : new DOMMatrix(getComputedStyle(edge).transform).m42;
+                const above = edge.getBoundingClientRect().bottom - slid;
                 const off = document.querySelector(sel)!.getBoundingClientRect().top - (above + margin);
                 pane.scrollTop += off;
                 return off;
@@ -136,18 +141,27 @@ test.describe("README screenshots on the phone", () => {
     test.skip(drivesIPad(process.env), "the README shows an iPhone, not an iPad");
     test.describe.configure({ mode: "serial" });
 
-    // The phone's vault keeps folds between runs, and folded mentions show
-    // nothing.
+    const theme = (phone: Phone, name: string) => phone.run((t: string) => window.app.changeTheme(t), name);
+
+    // The phone's vault keeps its theme and folds between runs, and folded
+    // mentions show nothing.
     test.beforeEach(async ({ phone }) => {
+        await theme(phone, "moonstone");
+        await expect.poll(() => phone.has("body.theme-light")).toBe(true);
         await phone.openStream();
         await foldNewest(phone, false);
     });
 
     /**
-     * The boundary between 2026-09-23 and 2026-09-22 in the middle of the
-     * screen, as on desktop.
+     * 2026-09-22's title just below the header, which names it. With the
+     * boundary in the middle, as on desktop, the header named one note while
+     * the top of the screen showed the other (D-241).
      */
-    const showStream = (phone: Phone) => center(phone, note("Journal/2026-09-22.md"), ".daily-note-header");
+    async function showStream(phone: Phone): Promise<void> {
+        const day = note("Journal/2026-09-22.md");
+        await center(phone, day, ".daily-note-header");
+        await toTop(phone, `${day} .daily-note-header`, 16);
+    }
 
     test("the stream", async ({ phone }) => {
         await showStream(phone);
@@ -155,14 +169,13 @@ test.describe("README screenshots on the phone", () => {
     });
 
     test("the stream in dark mode", async ({ phone }) => {
-        const theme = (name: string) => phone.run((t: string) => window.app.changeTheme(t), name);
-        await theme("obsidian");
+        await theme(phone, "obsidian");
         try {
             await expect.poll(() => phone.has("body.theme-dark")).toBe(true);
             await showStream(phone);
             await capture(phone, "stream-dark");
         } finally {
-            await theme("moonstone");
+            await theme(phone, "moonstone");
         }
     });
 

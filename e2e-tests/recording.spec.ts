@@ -1,6 +1,6 @@
 import { test, expect, openStream } from "./obsidian";
 import { join } from "path";
-import { OUT, prepareDemo } from "./demo";
+import { DEMO, OUT, prepareDemo } from "./demo";
 import { recordingAsked } from "./recording-asked";
 import { clickAt, clickLikeAPerson, driftOff, flick, glideTo, record, restAt, typeLikeAPerson } from "./screencast";
 
@@ -25,6 +25,9 @@ test.describe("README recording", () => {
         const container = await openStream(page);
         const pause = (ms: number) => page.waitForTimeout(ms);
         const addition = " Strong coffee helped.";
+        // The newest note's morning line, which the editor shows without
+        // scrolling. The demo journal deals it, so it is read from there.
+        const morning = /## Morning\n\n(.+)/.exec(DEMO["Journal/2026-09-25.md"]!)![1]!;
 
         // The hand is already on the mouse, over the stream, from the first
         // frame. The stream is as tall as its notes. What shows is the pane
@@ -45,7 +48,7 @@ test.describe("README recording", () => {
             await pause(1500);
             // Just after the full stop, where a person clicks to add to the
             // sentence.
-            const end = await editor.locator(".cm-line", { hasText: "let the day start slowly." }).evaluate((line) => {
+            const end = await editor.locator(".cm-line", { hasText: morning }).evaluate((line) => {
                 const range = document.createRange();
                 range.selectNodeContents(line);
                 const rects = range.getClientRects();
@@ -57,7 +60,7 @@ test.describe("README recording", () => {
             await typeLikeAPerson(page, addition);
             // The stream draws the note again once Obsidian saves, about two
             // seconds after the last key.
-            await expect(container.getByText(`let the day start slowly.${addition}`)).toBeVisible({ timeout: 10_000 });
+            await expect(container.getByText(`${morning}${addition}`)).toBeVisible({ timeout: 10_000 });
             await pause(2000);
             const tab = page.locator(".workspace-tab-header", { hasText: "2026-09-25" });
             await clickLikeAPerson(page, tab.locator(".workspace-tab-header-inner-close-button"));
