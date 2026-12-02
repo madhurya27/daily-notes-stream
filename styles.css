@@ -999,6 +999,15 @@ body:not(.is-mobile) :is(.daily-note-content, .daily-note-mention-excerpt) :is(t
     border-radius: var(--view-header-action-radius);
 }
 
+/* Obsidian pushes the buttons right with an auto margin. Beside the title's
+   two, it would leave the title twice the space on its right. */
+.is-phone
+    .workspace-leaf-content[data-type="daily-notes-stream-view"]
+    .view-header-title-container.mod-raised
+    ~ .view-actions {
+    margin-inline-start: 0;
+}
+
 /* On a phone, Obsidian pads its search bar to make room for the floating
    header. While the bar is open, the stream starts below it, with no space of
    its own for the header. */

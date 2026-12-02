@@ -174,6 +174,22 @@ for (const os of ["ios", "android"] as const) {
             expect(title[0], "a background of its own").not.toBe("rgba(0, 0, 0, 0)");
         });
 
+        test("centers the title between the header's buttons", async ({ obsidian }) => {
+            const { page } = obsidian;
+            await openStream(page);
+            const header = page.locator(".workspace-leaf.mod-active .view-header");
+            const box = (selector: string) =>
+                header.locator(selector).evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect);
+            const left = await box(".view-header-left");
+            const title = await box(".view-header-title-container");
+            const actions = await box(".view-actions");
+
+            const before = title.left - left.right;
+            const after = actions.left - title.right;
+
+            expect(after - before).toBeCloseTo(0, 0);
+        });
+
         // The stream moves its own scroll as notes draw and load. A move it
         // makes itself must not bring the bars back while the reader scrolls
         // down.
