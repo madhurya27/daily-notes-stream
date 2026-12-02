@@ -2219,6 +2219,20 @@ describe("NoteWindowManager pins a rendered note", () => {
             expect(seen).toEqual(["told at 1243px", "read"]);
         });
 
+        // The anchor measures the reader's step from it, where the platform
+        // keeps the place (D-256): the block is found once per scroll.
+        it("hands the anchor the block it found", async () => {
+            const { manager, block } = await atTop(
+                () => 640,
+                () => 600
+            );
+            const read = vi.spyOn(ScrollAnchor.prototype, "onScroll");
+
+            manager.onScroll();
+
+            expect(read).toHaveBeenCalledExactlyOnceWith(block);
+        });
+
         it("reads nothing on a scroll that comes once it is detached", async () => {
             const { manager } = await atTop(
                 () => 640,
@@ -2704,6 +2718,18 @@ describe("NoteWindowManager hides a far note", () => {
 
         expect(isHidden(block)).toBe(true);
         expect(isRendered(block)).toBe(true);
+    });
+
+    // A jump renders its note, which may be hidden but still drawn.
+    it("shows it again when asked to render it, with the content it kept", async () => {
+        const { manager, renderer, block } = await rendered();
+        fire(observers.hide, block, false);
+        renderer.renderInto.mockClear();
+
+        manager.render(block);
+
+        expect(isHidden(block)).toBe(false);
+        expect(renderer.renderInto).not.toHaveBeenCalled();
     });
 
     it("keeps its content, its component and its pin", async () => {

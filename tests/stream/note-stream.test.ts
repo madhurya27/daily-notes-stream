@@ -2156,6 +2156,103 @@ describe("what a search moves through", () => {
 
         expect(stream.readingNote()).toBeNull();
     });
+
+    // A short note a jump goes to never reaches the reading line, but the
+    // reader asked for it (D-256).
+    describe("the note a jump goes to", () => {
+        /** Jumps to the fourth note, with the second under the line. */
+        async function jumped() {
+            HTMLElement.prototype.scrollIntoView = vi.fn();
+            await stream.loadMoreNotes();
+            pane.getBoundingClientRect = () => rect(0, 800);
+            Object.defineProperties(pane, { scrollHeight: { value: 20_000 }, clientHeight: { value: 800 } });
+            pane.scrollTop = 5000;
+            stack(-400);
+            await stream.show(notes[3]!);
+        }
+
+        it("is the note being read, whatever is under the line", async () => {
+            await jumped();
+
+            expect(stream.readingNote()).toBe(notes[3]);
+        });
+
+        it("is the note being read from the jump's first scroll", async () => {
+            HTMLElement.prototype.scrollIntoView = vi.fn(() => {
+                read = stream.readingNote();
+            });
+            let read: TFile | null = null;
+            await stream.loadMoreNotes();
+            stack(-400);
+
+            await stream.show(notes[3]!);
+
+            expect(read).toBe(notes[3]);
+        });
+
+        it("stays while the stream scrolls itself", async () => {
+            await jumped();
+
+            stream.onScroll();
+
+            expect(stream.readingNote()).toBe(notes[3]);
+        });
+
+        it("is let go once the reader scrolls", async () => {
+            await jumped();
+            noteWindow.readerStep.mockReturnValue(30);
+
+            stream.onScroll();
+
+            expect(stream.readingNote()).toBe(notes[1]);
+        });
+
+        it("is let go for Scroll to top", async () => {
+            await jumped();
+
+            stream.scrollToTop();
+
+            expect(stream.readingNote()).toBe(notes[1]);
+        });
+
+        it("is let go for a search step", async () => {
+            await jumped();
+
+            await stream.center(matchAt(5390));
+
+            expect(stream.readingNote()).toBe(notes[1]);
+        });
+
+        // It tells the reader so, and moves nothing.
+        it("stays for a jump that finds no note", async () => {
+            await jumped();
+
+            await stream.show(new TFile("Notes/2024-06-01.md"));
+
+            expect(stream.readingNote()).toBe(notes[3]);
+        });
+
+        it("is not taken from a jump the reader moved away from before it scrolled", async () => {
+            await jumped();
+            const jump = stream.show(notes[5]!);
+            stream.onWheel();
+            noteWindow.readerStep.mockReturnValue(30);
+            stream.onScroll();
+
+            await jump;
+
+            expect(stream.readingNote()).toBe(notes[1]);
+        });
+
+        it("is let go once the note leaves the stream", async () => {
+            await jumped();
+
+            stream.onFileDelete(notes[3]!);
+            await flushPromises();
+
+            expect(stream.readingNote()).toBe(notes[1]);
+        });
+    });
 });
 
 describe("the heights the stream reserves", () => {

@@ -384,8 +384,11 @@ export class NoteWindowManager {
     onScroll(): void {
         this.clock.moved();
         this.noteDirection();
-        this.repinAtTop();
-        this.anchor.onScroll();
+        // A scroll queued while the view closed arrives after detach.
+        const top = this.scrollRoot && blockAt(this.stream!, visibleRect(this.scrollRoot).top);
+        // Stryker disable next-line ConditionalExpression: no block has no pinned end, so nothing is re-pinned.
+        if (top) this.repinAtTop(top as HTMLElement);
+        this.anchor.onScroll(top);
         if (this.leaving.size > 0) this.unloadOnceStill();
         if (this.reservations.owed) this.reserveOnceStill();
     }
@@ -396,12 +399,9 @@ export class NoteWindowManager {
      * would come after this scroll, and the anchor would read its place in the
      * moved text first (D-145).
      */
-    private repinAtTop(): void {
-        // A scroll queued while the view closed arrives after detach.
-        if (!this.scrollRoot) return;
-        const block = blockAt(this.stream!, visibleRect(this.scrollRoot).top) as HTMLElement | null;
-        const end = block && this.pinnedEnds.get(block);
-        if (block && end !== undefined && end !== this.contentEnd(block)) this.repin(block);
+    private repinAtTop(block: HTMLElement): void {
+        const end = this.pinnedEnds.get(block);
+        if (end !== undefined && end !== this.contentEnd(block)) this.repin(block);
     }
 
     private noteDirection(): void {

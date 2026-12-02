@@ -85,6 +85,15 @@ export class ScrollAnchor {
     /** The reader's last step, as `readerStep` reports it. */
     private lastReaderStep = 0;
     /**
+     * Where the platform keeps the place: the block at the top of the pane, and
+     * its top on screen at the last scroll. A reader's step moves it on screen;
+     * the platform's own corrections fire scroll events too, but keep it still
+     * (D-256).
+     */
+    private stepMark: { block: Element; top: number } | null = null;
+    /** The stream's blocks, for `stepMark`. */
+    private markedStream: HTMLElement | null = null;
+    /**
      * The same, for the first element that starts inside the pane. This one is
      * kept instead once the pane's width changes (D-057).
      */
@@ -171,7 +180,10 @@ export class ScrollAnchor {
         this.stepFrom = this.stillAt = scrollRoot.scrollTop;
         // iOS's WebKit understands overflow-anchor, so CSS.supports says yes,
         // but it keeps no place. A trace on a phone showed it never turns on.
-        if (!Platform.isIosApp && CSS.supports("overflow-anchor", "auto")) return;
+        if (!Platform.isIosApp && CSS.supports("overflow-anchor", "auto")) {
+            this.markedStream = stream;
+            return this.markStep();
+        }
         this.scrollRoot = scrollRoot;
         this.stream = stream;
         this.placeWidth = scrollRoot.clientWidth;
@@ -234,6 +246,7 @@ export class ScrollAnchor {
      */
     streamScrolled(): void {
         if (this.pane) this.stepFrom = this.stillAt = this.pane.scrollTop;
+        this.markStep();
     }
 
     /**
@@ -368,10 +381,11 @@ export class ScrollAnchor {
      * the scroll position, including a bounce under a finger, which ends when
      * the finger lifts. If the stream is shifted, and a scroll is about to
      * bring the stream's top or end into the pane, the scroll is stopped there,
-     * before the empty space past it.
+     * before the empty space past it. `top` is the block at the pane's top,
+     * which the window finds once per scroll.
      */
-    onScroll(): void {
-        if (!this.scrollRoot) return this.stepUnanchored();
+    onScroll(top: Element | null = null): void {
+        if (!this.scrollRoot) return this.stepUnanchored(top);
         // When the browser pulls the scroll back to the stream's end, that is
         // not a step of a scroll.
         this.lastReaderStep = this.clamped(this.stepFrom) ? 0 : this.scrollRoot.scrollTop - this.stepFrom;
@@ -486,6 +500,7 @@ export class ScrollAnchor {
         this.carry?.cancel();
         this.readerScrolled = false;
         if (this.pane) this.stepFrom = this.stillAt = this.pane.scrollTop;
+        this.markStep();
         if (!this.scrollRoot) return;
         this.pick();
     }
@@ -503,6 +518,8 @@ export class ScrollAnchor {
         this.pastEnd = false;
         this.touching = false;
         this.readerScrolled = false;
+        this.markedStream = null;
+        this.stepMark = null;
         // Stryker disable next-line ArrayDeclaration: before the next pick, no element of an old place is in the pane.
         this.place = [];
         this.scrollRoot?.removeClass("is-scroll-anchored");
@@ -512,11 +529,29 @@ export class ScrollAnchor {
         this.unshift();
     }
 
-    /** Where the platform keeps the place, a scroll is only a reader's step. */
-    private stepUnanchored(): void {
-        if (!this.pane) return;
-        this.lastReaderStep = this.pane.scrollTop - this.stepFrom;
-        this.stepFrom = this.pane.scrollTop;
+    /**
+     * Where the platform keeps the place, the reader's step is how far the text
+     * moved on screen, as the block marked at the last scroll shows. In whole
+     * pixels: a correction leaves the text a fraction of a pixel off.
+     */
+    private stepUnanchored(top: Element | null): void {
+        const mark = this.stepMark;
+        const moved =
+            mark && this.markedStream!.contains(mark.block) ? mark.top - mark.block.getBoundingClientRect().top : 0;
+        this.lastReaderStep = Math.abs(moved) < 1 ? 0 : Math.trunc(moved);
+        this.mark(top);
+    }
+
+    /**
+     * Marks the block at the top of the pane after a scroll the stream set.
+     * On a scroll event, the window hands it over instead.
+     */
+    private markStep(): void {
+        if (this.markedStream) this.mark(blockAt(this.markedStream, visibleRect(this.pane!).top));
+    }
+
+    private mark(block: Element | null): void {
+        this.stepMark = block && { block, top: block.getBoundingClientRect().top };
     }
 
     /**

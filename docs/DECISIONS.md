@@ -4821,8 +4821,8 @@ a sub-bullet folded its parent.
   (`reportScroll` in [obsidian-internals.ts](../src/obsidian-internals.ts)), and
   the navbar sees only the step the scroll anchor counts as the reader's
   (`readerStep`). It counts them on every phone, also where the platform keeps
-  the place itself, as on Android. The anchor settling, a jump, a search match
-  and Back leave the bars as they are.
+  the place itself, as on Android (D-256). The anchor settling, a jump, a search
+  match and Back leave the bars as they are.
 - On a phone, the stream's pane starts under the floating header, as a note's
   text does. The header's space is a margin at the stream's top, and the pane's
   `scroll-padding-top`.
@@ -4989,3 +4989,36 @@ waits for the rest.
   advance, and they would show, then vanish under the reader.
 - Checking only the notes a load or a jump needs — every index read would have
   to check the notes before it first.
+
+## D-256 — A jump's note is the note being read until the reader scrolls (2026-12-02)
+
+**Decision:** changes D-241. A jump (Jump to date, Show in stream, a day
+Calendar shows) makes its note the note being read from its first scroll. The
+header and Calendar name it, even when the next note crosses the middle. It
+stays until the reader scrolls, by the step the scroll anchor counts as the
+reader's (`readerStep`, D-249). A tap that scrolls nothing keeps it. A new jump,
+a search step and Scroll to top end it, as does the note leaving the stream. A
+jump that finds no note moves nothing and keeps it. A search step needs no rule
+of its own: it centers its match, so its note crosses the middle.
+
+Where Chromium keeps the place (desktop, Android), `readerStep` is how far the
+block at the top of the pane moved on screen since the last scroll, not how far
+the scroll moved. A correction keeps that block still, so a step that mixes one
+with the reader's scrolling counts only the reader's part.
+
+**Why:** a short note at the top never reaches the middle, so after a jump to it
+the header named the note below, the one the reader did not ask for. Chromium's
+own corrections fire scroll events too: in 3 of 20 e2e jumps on desktop, steps
+of up to 2616 px came after the jump with no input. Counted as the reader's,
+they let the jump's note go, and on Android could show or hide the bars. Now 0
+in 30 runs.
+
+**Rejected:**
+
+- Counting a scroll only after the reader's input (touch, wheel, key) — a
+  correction after a tap that scrolls nothing still counted, and a correction
+  during the reader's scroll was added to their step.
+- Watching input in the stream for the jump alone — the bars would still count
+  Chromium's corrections.
+- Placing a jump's note at the middle — the note's start would not be at the
+  top, where every jump puts it.

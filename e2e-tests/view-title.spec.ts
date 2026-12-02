@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, openStream, restoreNote, untilSettled, writeNote } from "./obsidian";
+import { test, expect, clickInHeader, openStream, restoreNote, untilSettled, writeNote } from "./obsidian";
 
 // The stream's header shows the note being read; its tab keeps the stream's
 // name (D-254).
@@ -256,5 +256,55 @@ test.describe("opened at a place, names only the note in the middle", () => {
 
         expect(namedWrongly(frames)).toEqual([]);
         expect(frames.at(-1)!.title).toBe("2026-03-06");
+    });
+});
+
+// A short note never reaches the middle, but a jump or a search step asked for
+// it. It stays the note being read until the reader scrolls (D-256).
+test.describe("names the note a jump or a search step goes to", () => {
+    const short = "Notes/2026-03-08.md";
+    let before: string | null;
+
+    test.beforeEach(async ({ obsidian }) => {
+        before = await writeNote(obsidian.page, short, "A short day with a quagga in it.\n");
+    });
+    test.afterEach(async ({ obsidian }) => {
+        await restoreNote(obsidian.page, short, before);
+    });
+
+    test("from Jump to date, until the reader scrolls", async ({ obsidian }) => {
+        const { page } = obsidian;
+        await openStream(page);
+        await clickInHeader(page, page.locator('.view-action[aria-label="Jump to date"]'));
+        const prompt = page.locator(".prompt");
+        await prompt.locator("input.prompt-input").fill("2026-03-08");
+        await prompt.locator(".suggestion-item").first().click();
+
+        const jumped = await titleAndMiddle(page);
+        expect(jumped.title).toBe("2026-03-08");
+        expect(jumped.middle, "a short note, below the middle").not.toBe("2026-03-08");
+
+        const pane = page.locator(`${STREAM} .view-content`);
+        const scrollTop = () => pane.evaluate((el) => el.scrollTop);
+        const before = await scrollTop();
+        const box = (await pane.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.wheel(0, 40);
+        await expect.poll(scrollTop).not.toBe(before);
+        const scrolled = await titleAndMiddle(page);
+        expect(scrolled.title).toBe(scrolled.middle);
+    });
+
+    test("from a search step", async ({ obsidian }) => {
+        const { page } = obsidian;
+        await openStream(page);
+        await clickInHeader(page, page.locator('.view-action[aria-label="Search"]'));
+        const bar = page.locator(".daily-notes-search");
+        await bar.locator("input").fill("quagga");
+        await expect(bar.locator(".document-search-count")).toHaveText("1 note");
+        await page.keyboard.press("Enter");
+        await expect(bar.locator(".document-search-count")).toHaveText("1 / 1");
+
+        expect((await titleAndMiddle(page)).title).toBe("2026-03-08");
     });
 });

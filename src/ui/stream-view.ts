@@ -348,15 +348,23 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
 
     /** Asks for a date, then jumps to it. */
     promptJumpToDate(): void {
-        new JumpToDateModal(this.app, this.service, (target) => void this.stream.jumpToDate(target)).open();
+        new JumpToDateModal(this.app, this.service, (target) => void this.jumpToDate(target)).open();
+    }
+
+    private async jumpToDate(target: Moment): Promise<void> {
+        await this.stream.jumpToDate(target);
+        // A jump to a note already at the top scrolls nothing (D-256).
+        this.reading.recheckSoon();
     }
 
     /**
      * Scrolls to the note dated `day`, as a jump does. Returns false if there
      * is none.
      */
-    showDay(day: Moment): Promise<boolean> {
-        return this.stream.showDay(day);
+    async showDay(day: Moment): Promise<boolean> {
+        const shown = await this.stream.showDay(day);
+        this.reading.recheckSoon();
+        return shown;
     }
 
     scrollToTop(): void {

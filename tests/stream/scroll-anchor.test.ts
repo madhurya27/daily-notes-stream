@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Platform } from "obsidian";
 import { ScrollAnchor, SCROLL_IDLE_MS } from "../../src/stream/scroll-anchor";
 import { ViewTimers } from "../../src/stream/view-timers";
+import { blockAt } from "../../src/stream/stream-blocks";
 
 class FakeResizeObserver {
     static instances: FakeResizeObserver[] = [];
@@ -804,51 +805,137 @@ describe("ScrollAnchor", () => {
 
         // Android keeps the place itself, and its navbar hides the bars too.
         describe("where the platform keeps the place", () => {
+            let stream: HTMLElement;
             function attachUnanchored(scrollTop: number) {
                 vi.stubGlobal("CSS", { supports: () => true });
-                const layout = makePane([400, 400]);
+                const layout = makePane([400, 400, 400, 400]);
                 layout.pane.scrollTop = scrollTop;
                 anchor.attach(layout.pane, layout.content, moreBelow);
+                stream = layout.content;
                 return layout;
             }
+            /** A scroll, with the top block, as the window finds it. */
+            const scrolled = () => anchor.onScroll(blockAt(stream, 0));
 
             it("is how far the reader last moved the pane", () => {
-                const { pane } = attachUnanchored(100);
+                const { pane } = attachUnanchored(500);
 
                 pane.scrollTop += 50;
-                anchor.onScroll();
+                scrolled();
                 expect(anchor.readerStep()).toBe(50);
 
                 pane.scrollTop -= 30;
-                anchor.onScroll();
+                scrolled();
                 expect(anchor.readerStep()).toBe(-30);
             });
 
-            it("is 0 for a scroll the stream set", () => {
-                const { pane } = attachUnanchored(100);
+            it("measures from the block the scroll before handed it", () => {
+                const { blocks, resize } = attachUnanchored(500);
+                anchor.onScroll(blocks[2]);
 
-                anchor.moveScroll(() => (pane.scrollTop += 300));
-                anchor.onScroll();
+                resize(blocks[1]!, 500);
+                anchor.onScroll(blocks[2]);
+
+                expect(anchor.readerStep()).toBe(-100);
+            });
+
+            // Chromium moves the scroll itself to keep the place as a note
+            // above changes height, so the text on screen stays still (D-256).
+            it("is 0 for the platform's own correction", () => {
+                const { pane, blocks, resize } = attachUnanchored(500);
+
+                resize(blocks[0]!, 600);
+                pane.scrollTop += 200;
+                scrolled();
 
                 expect(anchor.readerStep()).toBe(0);
             });
 
+            // Chromium lays text out in fractions of a pixel, and a correction
+            // left it 0.15 px off on desktop.
+            it("is 0 for the fraction of a pixel a correction leaves", () => {
+                const { pane, blocks, resize } = attachUnanchored(500);
+
+                resize(blocks[0]!, 600.15);
+                pane.scrollTop += 200;
+                scrolled();
+
+                expect(anchor.readerStep()).toBe(0);
+            });
+
+            it("counts a step of a single pixel", () => {
+                const { pane } = attachUnanchored(500);
+
+                pane.scrollTop -= 1;
+                scrolled();
+
+                expect(anchor.readerStep()).toBe(-1);
+            });
+
+            it("is the reader's part of a step that also corrects", () => {
+                const { pane, blocks, resize } = attachUnanchored(500);
+
+                resize(blocks[0]!, 600);
+                pane.scrollTop += 250;
+                scrolled();
+
+                expect(anchor.readerStep()).toBe(50);
+            });
+
+            it("is 0 for a scroll the stream set, and counts the reader's after it", () => {
+                const { pane } = attachUnanchored(500);
+
+                anchor.moveScroll(() => (pane.scrollTop += 300));
+                scrolled();
+                expect(anchor.readerStep()).toBe(0);
+
+                pane.scrollTop += 50;
+                scrolled();
+                expect(anchor.readerStep()).toBe(50);
+            });
+
             it("is 0 for a scroll the stream made to keep something in place", () => {
-                const { pane } = attachUnanchored(100);
+                const { pane } = attachUnanchored(500);
 
                 pane.scrollTop += 50;
                 anchor.streamScrolled();
-                anchor.onScroll();
+                scrolled();
+
+                expect(anchor.readerStep()).toBe(0);
+            });
+
+            // Deleted, it has no place on screen to measure from.
+            it("is 0 when the note it measures from leaves the stream", () => {
+                const { pane, blocks } = attachUnanchored(500);
+
+                blocks[1]!.remove();
+                pane.scrollTop += 50;
+                scrolled();
+                expect(anchor.readerStep()).toBe(0);
+
+                pane.scrollTop += 50;
+                scrolled();
+                expect(anchor.readerStep()).toBe(50);
+            });
+
+            it("is 0 for an empty stream", () => {
+                vi.stubGlobal("CSS", { supports: () => true });
+                const { pane, content } = makePane([]);
+                anchor.attach(pane, content, moreBelow);
+                stream = content;
+
+                pane.scrollTop += 50;
+                scrolled();
 
                 expect(anchor.readerStep()).toBe(0);
             });
 
             it("is 0 once detached", () => {
-                const { pane } = attachUnanchored(100);
+                const { pane } = attachUnanchored(500);
                 anchor.detach();
 
                 pane.scrollTop += 50;
-                anchor.onScroll();
+                scrolled();
 
                 expect(anchor.readerStep()).toBe(0);
             });

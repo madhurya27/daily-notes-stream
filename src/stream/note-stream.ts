@@ -104,6 +104,11 @@ export class NoteStream {
      * scroll into place stops once it changes: the latest move wins.
      */
     private moves = 0;
+    /**
+     * The note a jump went to, which is the note being read until the reader
+     * scrolls (D-256). A short one never reaches the reading line.
+     */
+    private jumpedTo: string | null = null;
 
     /** Notes saved since the last flush, by path. */
     private readonly pendingModified = new Map<string, TFile>();
@@ -185,6 +190,7 @@ export class NoteStream {
     onScroll(): void {
         this.readerMoved();
         this.window.onScroll();
+        if (this.readerStep() !== 0) this.jumpedTo = null;
     }
 
     /**
@@ -213,6 +219,7 @@ export class NoteStream {
 
     /** Scrolls smoothly to the top, the newest note. */
     scrollToTop(): void {
+        this.jumpedTo = null;
         this.moveOn();
         this.window.scrollToTop();
     }
@@ -441,7 +448,10 @@ export class NoteStream {
     private async revealIndex(find: () => number): Promise<HTMLElement | null> {
         const superseded = this.moveOn();
         const block = await this.readyIndex(find);
-        if (block) await scrollIntoPlace(block, "start", this.scrollRoot, this.layout, superseded);
+        if (!block) return null;
+        // From the first scroll, so the jump's own scroll events name it.
+        if (!superseded()) this.jumpedTo = block.dataset.sourcePath!;
+        await scrollIntoPlace(block, "start", this.scrollRoot, this.layout, superseded);
         return block;
     }
 
@@ -482,6 +492,7 @@ export class NoteStream {
      * stream renders and, once centered, while the Bases around it fill in.
      */
     async center(range: Range): Promise<void> {
+        this.jumpedTo = null;
         const superseded = this.moveOn();
         // Stryker disable StringLiteral: any placement except "start" centers.
         // Held from the first scroll: a Base hidden far away lays out again a
@@ -530,9 +541,14 @@ export class NoteStream {
         return index === -1 ? null : this.service.getBatch(index, 1)[0]!;
     }
 
-    /** The note being read (D-220), or null in an empty stream. */
+    /**
+     * The note being read (D-220): the note a jump went to, until the reader
+     * scrolls (D-256). Null in an empty stream.
+     */
     readingNote(): TFile | null {
-        const path = readingPathAt(this.blocks.el, this.scrollRoot);
+        // Stryker disable next-line ConditionalExpression: indexOf(null) is -1, as for a note no longer listed.
+        const jumped = this.jumpedTo !== null && this.service.indexOf(this.jumpedTo) !== -1;
+        const path = jumped ? this.jumpedTo : readingPathAt(this.blocks.el, this.scrollRoot);
         // Stryker disable next-line ConditionalExpression: no listed note's path is null, so indexOf(null) is -1 too.
         const index = path === null ? -1 : this.service.indexOf(path);
         return index === -1 ? null : this.service.getBatch(index, 1)[0]!;

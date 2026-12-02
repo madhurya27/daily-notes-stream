@@ -4,6 +4,7 @@ import { makeApp, makeViewSetup } from "../stream-view-fixture";
 import { SCROLL_IDLE_MS } from "../../src/stream/scroll-anchor";
 import type { ReadingNote } from "../../src/stream/reading-notes";
 import { moment } from "../../src/notes/moment";
+import { JumpToDateModal } from "../../src/ui/jump-to-date-modal";
 
 // When the watch reports is tested in reading-note-watch.test.ts. This tests
 // what the view connects to it (ADR 0024).
@@ -203,6 +204,43 @@ describe("DailyNotesStreamView — the note being read", () => {
         await vi.advanceTimersByTimeAsync(SCROLL_IDLE_MS);
 
         expect(heard).toHaveLength(opened);
+    });
+
+    // A jump to a note already at the top scrolls nothing (D-256).
+    describe("checks the note again once a jump arrives", () => {
+        const jumpedTo = new TFile("Notes/2026-03-10.md");
+
+        async function stillOnNote() {
+            const opened = await openView();
+            vi.advanceTimersByTime(SCROLL_IDLE_MS);
+            vi.mocked(opened.view["stream"].readingNote).mockReturnValue(jumpedTo);
+            return opened;
+        }
+
+        it("from Jump to date", async () => {
+            const { view, titleEl } = await stillOnNote();
+            vi.spyOn(view["stream"], "jumpToDate").mockResolvedValue();
+            const opened: JumpToDateModal[] = [];
+            vi.spyOn(JumpToDateModal.prototype, "open").mockImplementation(function (this: JumpToDateModal) {
+                opened.push(this);
+            });
+
+            view.promptJumpToDate();
+            opened[0]!["onSubmit"](moment("2026-03-10", "YYYY-MM-DD", true));
+            await vi.advanceTimersByTimeAsync(SCROLL_IDLE_MS);
+
+            expect(titleEl.textContent).toBe("2026-03-10");
+        });
+
+        it("from a day Calendar shows", async () => {
+            const { view, titleEl } = await stillOnNote();
+            vi.spyOn(view["stream"], "showDay").mockResolvedValue(true);
+
+            await view.showDay(moment("2026-03-10", "YYYY-MM-DD", true));
+            vi.advanceTimersByTime(SCROLL_IDLE_MS);
+
+            expect(titleEl.textContent).toBe("2026-03-10");
+        });
     });
 
     it("shows a renamed note's new name", async () => {
