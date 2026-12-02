@@ -257,7 +257,10 @@ describe("DailyNotesStreamPlugin — empty notes", () => {
     async function listed(plugin: DailyNotesStreamPlugin, app: ReturnType<typeof makeApp>) {
         const view = plugin.views[VIEW_TYPE_DAILY_NOTES_STREAM]!(new WorkspaceLeaf(asApp(app)));
         const service = (view as DailyNotesStreamView)["service"];
-        await service.initialize();
+        // As a view lists them: the newest checked first, then the rest
+        // (D-255).
+        await service.initialize(1);
+        await service.settle();
         return service.getBatch(0, service.length).map((file) => file.path);
     }
 
@@ -301,8 +304,8 @@ describe("DailyNotesStreamPlugin — empty notes", () => {
             EMPTY_NOTES_KEY,
             expect.objectContaining({
                 empty: [
-                    ["Notes/2025-01-01.md", 0],
                     ["Notes/2025-01-02.md", 0],
+                    ["Notes/2025-01-01.md", 0],
                 ],
             })
         );

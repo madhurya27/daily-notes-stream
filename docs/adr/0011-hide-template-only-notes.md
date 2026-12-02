@@ -19,11 +19,12 @@ line, Templater's `<% … %>` blocks match any text across lines, and whitespace
 at the ends of lines is ignored. An added or changed property counts as writing,
 so the note is shown.
 
-Each view's service lists notes through this filter, before the first batch.
-Today's note is always shown, and so is a note that another note links to, while
-linked mentions are shown, because those are content under it. A setting, on by
-default, turns hiding off. D-072 describes how results are kept between
-sessions, and D-073 how link changes reach the views.
+Each view's service lists notes through this filter: the first batch's notes
+before it loads, the rest in the background (D-255). Today's note is always
+shown, and so is a note that another note links to, while linked mentions are
+shown, because those are content under it. A setting, off by default (D-156),
+turns hiding on. D-072 describes how results are kept between sessions, and
+D-073 how link changes reach the views.
 
 ## Consequences
 

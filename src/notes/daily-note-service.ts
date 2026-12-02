@@ -12,6 +12,11 @@ export interface NoteFilter {
      */
     prepare(files: TFile[]): Promise<void>;
     /**
+     * Brings `isHidden` up to date for `files`, some of the daily notes, ahead
+     * of `prepare`.
+     */
+    check(files: TFile[]): Promise<void>;
+    /**
      * Brings `isHidden` up to date for `file` only, because it, or a link to
      * it, changed.
      */
@@ -27,6 +32,7 @@ export interface NoteFilter {
 /** Hides nothing. */
 const SHOW_ALL: NoteFilter = {
     prepare: () => Promise.resolve(),
+    check: () => Promise.resolve(),
     recheck: () => Promise.resolve(),
     isHidden: () => false,
     // Stryker disable next-line StringLiteral: a signature that never changes only needs to stay the same.
@@ -64,6 +70,17 @@ export class DailyNoteService {
      * "today".
      */
     private seenDay: Moment = moment();
+    /**
+     * Listed notes the filter has not checked yet, by path. `settle` leaves out
+     * those it hides (D-255).
+     */
+    private unchecked = new Set<string>();
+    /**
+     * The filter's check of every note, which `settle` waits for. False if it
+     * failed.
+     */
+    // Stryker disable next-line BooleanLiteral: with no note unchecked, settle leaves none out either way.
+    private rest = Promise.resolve(true);
 
     /**
      * `markdownFiles`: the vault's Markdown files, including the daily notes.
@@ -78,16 +95,72 @@ export class DailyNoteService {
     ) {}
 
     /**
-     * Call once for each view, when it opens. If it fails, the list is empty,
-     * instead of the view being left blank, and the next refresh tries again.
+     * Call once for each view, when it opens. Checks the newest notes until
+     * `firstShown` of them are shown, and the rest in the background, so the
+     * first notes show sooner (D-255). If it fails, the list is empty, instead
+     * of the view being left blank, and the next refresh tries again.
      */
-    async initialize(): Promise<void> {
+    async initialize(firstShown = Infinity): Promise<void> {
         const format = this.readFormat();
         try {
-            this.rebuilt(await this.buildSorted(format), format);
+            const notes = this.newestFirst(format);
+            const checked = await this.checkNewest(notes, firstShown);
+            this.rebuilt(
+                notes.filter((note, i) => i >= checked || !this.filter.isHidden(note.file, note.date)),
+                format
+            );
+            this.unchecked = new Set(notes.slice(checked).map((note) => note.file.path));
+            this.rest = this.filter.prepare(notes.map((note) => note.file)).then(
+                () => true,
+                (error) => {
+                    console.error("DailyNotesStream: Failed to check the daily notes; hiding no more", error);
+                    return false;
+                }
+            );
         } catch (error) {
             console.error("DailyNotesStream: Failed to list the daily notes", error);
         }
+    }
+
+    /**
+     * Checks `notes` from the newest, a chunk at a time, until `shown` of them
+     * are shown. Returns how many it checked.
+     */
+    private async checkNewest(notes: DatedNote[], shown: number): Promise<number> {
+        let checked = 0;
+        let found = 0;
+        while (found < shown && checked < notes.length) {
+            const chunk = notes.slice(checked, checked + shown - found);
+            await this.filter.check(chunk.map((note) => note.file));
+            found += chunk.filter((note) => !this.filter.isHidden(note.file, note.date)).length;
+            checked += chunk.length;
+        }
+        return checked;
+    }
+
+    /**
+     * Waits for the check of every note, then leaves out the notes it hides
+     * that were listed unchecked. Returns whether it left any out. A note
+     * loaded into the stream was checked, so only notes past it are left out.
+     * Call it in the view's queue before reading an index past `isChecked`.
+     * The list is only built again in that queue, so not while this waits.
+     */
+    async settle(): Promise<boolean> {
+        const checked = await this.rest;
+        const before = this.sorted.length;
+        const unchecked = this.unchecked;
+        // A note that could not be checked is shown, as `prepare` shows it.
+        if (checked)
+            this.sorted = this.sorted.filter(
+                (note) => !unchecked.has(note.file.path) || !this.filter.isHidden(note.file, note.date)
+            );
+        this.unchecked = new Set();
+        return this.sorted.length < before;
+    }
+
+    /** Whether the first `count` listed notes are checked. */
+    isChecked(count: number): boolean {
+        return this.sorted.slice(0, count).every((note) => !this.unchecked.has(note.file.path));
     }
 
     /**
@@ -128,6 +201,9 @@ export class DailyNoteService {
     /** A new list starts a new stream. */
     private rebuilt(sorted: DatedNote[], format: DateFormat): void {
         this.sorted = sorted;
+        this.unchecked = new Set();
+        // Stryker disable next-line BooleanLiteral: with no note unchecked, settle leaves none out either way.
+        this.rest = Promise.resolve(true);
         this._streamLength = 0;
         this.builtFrom = this.signature(format);
         this.builtWith = format;
@@ -315,12 +391,15 @@ export class DailyNoteService {
     }
 
     private async buildSorted(format: DateFormat): Promise<DatedNote[]> {
-        const notes = this.datedNotes(format);
-        this.seenDay = moment();
+        const notes = this.newestFirst(format);
         await this.filter.prepare(notes.map((note) => note.file));
-        return notes
-            .filter((note) => !this.filter.isHidden(note.file, note.date))
-            .sort((a, b) => b.date.valueOf() - a.date.valueOf());
+        return notes.filter((note) => !this.filter.isHidden(note.file, note.date));
+    }
+
+    /** Every daily note, newest first. The list starts from it. */
+    private newestFirst(format: DateFormat): DatedNote[] {
+        this.seenDay = moment();
+        return this.datedNotes(format).sort((a, b) => b.date.valueOf() - a.date.valueOf());
     }
 
     /** Every daily note in the vault, in no particular order. */

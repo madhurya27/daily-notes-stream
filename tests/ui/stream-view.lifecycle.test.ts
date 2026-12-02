@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { DailyNotesStreamView } from "../../src/ui/stream-view";
 import { BASE_RESIZED } from "../../src/render/bases/note-bases";
+import { BATCH_SIZE } from "../../src/stream/note-stream";
 import { ItemView, Platform, TFile, WorkspaceLeaf } from "../mocks/obsidian";
 import {
     asApp,
@@ -359,6 +360,15 @@ describe("DailyNotesStreamView — onOpen", () => {
         listed();
         await opened;
         expect(view["stream"]["scroll"].attach).toHaveBeenCalled();
+    });
+
+    // The rest are checked in the background (D-255).
+    it("has the service check notes until the first batch is known", async () => {
+        const { view, service } = makeStubbedView();
+
+        await view.onOpen();
+
+        expect(service.initialize).toHaveBeenCalledExactlyOnceWith(BATCH_SIZE);
     });
 
     // Obsidian restores the pane before the vault is indexed. Closing it then

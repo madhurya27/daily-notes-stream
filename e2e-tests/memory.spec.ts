@@ -1,4 +1,4 @@
-import { test, expect, openStream, emulatePhoneCpu, seededDate, SEEDED_DAYS } from "./obsidian";
+import { test, expect, openStream, emulatePhoneCpu, seededDate, setHideEmptyNotes, SEEDED_DAYS } from "./obsidian";
 
 /**
  * The limit ADR 0006 exists to remove: a vault of several years, scrolled to
@@ -231,13 +231,18 @@ test.describe("opening a multi-year vault", () => {
         // openStream's own waits would be much longer.
         await page.evaluate(() => window.app.workspace.detachLeavesOfType("daily-notes-stream-view"));
         await page.waitForTimeout(1000);
-        // No note has been read, as on the first open in a session. Each test
-        // note is small enough to read (ADR 0011).
+        // Off by default, and then no note is read (D-156).
+        await setHideEmptyNotes(page, true);
+        // No note has been read, as on the first open in a session, and nothing
+        // is kept from an earlier one: another window on this vault may have
+        // saved its results. Each test note is small enough to read (ADR 0011).
         await page.evaluate(() => {
             const notes = window.app.plugins.plugins["daily-notes-stream"].emptyNotes;
             notes.template = null;
+            notes.saved = null;
             notes.reads = 0;
             const { read } = notes.reader;
+            notes.uncountedRead = read;
             notes.reader.read = (file: unknown) => (notes.reads++, read(file));
         });
         const open = await page.evaluate(async () => {
@@ -248,9 +253,11 @@ test.describe("opening a multi-year vault", () => {
             const ms = Math.round(performance.now() - start);
             return { ms, reads: window.app.plugins.plugins["daily-notes-stream"].emptyNotes.reads as number };
         });
-        // A later session: what this one saved, restored into a new index.
+        // A later session: what this one saved, restored into a new index. This
+        // one saves once its check of every note ends (D-255).
         const later = await page.evaluate(async () => {
             const { app } = window;
+            await app.workspace.getLeavesOfType("daily-notes-stream-view")[0].view.service.settle();
             const notes = app.plugins.plugins["daily-notes-stream"].emptyNotes;
             notes.flush();
             const fresh = new notes.constructor(notes.reader, notes.store, notes.dailyNoteSettings);
@@ -260,7 +267,10 @@ test.describe("opening a multi-year vault", () => {
             notes.reads = 0;
             const start = performance.now();
             await fresh.checkAll(daily);
-            return { ms: Math.round(performance.now() - start), reads: notes.reads as number };
+            const ms = Math.round(performance.now() - start);
+            // A later test in this window would count each read twice.
+            notes.reader.read = notes.uncountedRead;
+            return { ms, reads: notes.reads as number };
         });
         await restoreCpu();
 

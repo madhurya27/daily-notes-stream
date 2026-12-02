@@ -263,6 +263,7 @@ export function hideEmptyNotes(
     const hasMentions = (file: TFile) => settings().showLinkedMentions && backlinks.sourcesOf(file.path).length > 0;
     return {
         prepare: (files) => (settings().hideEmptyNotes ? notes.checkAll(files) : Promise.resolve()),
+        check: (files) => (settings().hideEmptyNotes ? notes.refresh(files) : Promise.resolve()),
         recheck: (file) => (settings().hideEmptyNotes ? notes.refresh([file]) : Promise.resolve()),
         isHidden: (file: TFile, date: Moment) =>
             settings().hideEmptyNotes && notes.isEmpty(file) && !date.isSame(Date.now(), "day") && !hasMentions(file),

@@ -282,6 +282,26 @@ describe("hideEmptyNotes", () => {
         expect(refresh.mock.calls.at(-1)).toEqual([[files[0]]]);
     });
 
+    it("checks some notes, ahead of every note, without counting them as every note", async () => {
+        const { vault, filter, files } = await filterOver();
+        const checkAll = vi.spyOn(vault.notes, "checkAll");
+        const refresh = vi.spyOn(vault.notes, "refresh");
+
+        await filter.check([files[1]]);
+
+        expect(refresh).toHaveBeenCalledExactlyOnceWith([files[1]]);
+        expect(checkAll).not.toHaveBeenCalled();
+    });
+
+    it("checks nothing ahead when turned off", async () => {
+        settings.hideEmptyNotes = false;
+        const { vault, filter, files } = await filterOver();
+
+        await filter.check([...files]);
+
+        expect(vault.read).not.toHaveBeenCalled();
+    });
+
     it("rechecks nothing when turned off", async () => {
         settings.hideEmptyNotes = false;
         const { vault, filter, files } = await filterOver();

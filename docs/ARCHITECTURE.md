@@ -57,9 +57,10 @@ So when a view's own handler runs, the shared indexes are already up to date.
 1. **Open.** The view starts listening for vault changes. Then it waits for
    `service.initialize()`, which lists the vault's daily notes, named as the
    daily notes settings say (`daily-note-format.ts`), and leaves out the empty
-   ones ([ADR 0011](adr/0011-hide-template-only-notes.md)). Then it waits for
-   `stream.open()`. Vault events that arrive in the meantime wait in the view's
-   queue until then.
+   ones ([ADR 0011](adr/0011-hide-template-only-notes.md)): the newest first,
+   the rest in the background, left out by `settle` in the view's queue (D-255).
+   Then it waits for `stream.open()`. Vault events that arrive in the meantime
+   wait in the view's queue until then.
 2. **Load.** A sentinel (`infinite-scroll.ts`) comes within three pane heights
    of the screen (D-229). `NoteStream` then adds the next batch of 10 notes as
    empty blocks. `stream-blocks.ts` places them and indexes them by path. The

@@ -36,7 +36,8 @@ const MODIFY_DEBOUNCE_MS = 300;
  */
 const CONFIG_DEBOUNCE_MS = 1000;
 
-const BATCH_SIZE = 10;
+/** How many notes a batch adds to the stream. */
+export const BATCH_SIZE = 10;
 
 /**
  * How long after midnight to wait, so a timer that fires early still finds the
@@ -363,6 +364,8 @@ export class NoteStream {
     }
 
     private async loadBatch(): Promise<void> {
+        // A batch holds only checked notes (D-255).
+        if (!this.service.isChecked(this.service.streamLength + BATCH_SIZE)) await this.settle();
         const batch = this.service.extendStream(BATCH_SIZE);
         if (batch.length === 0) {
             // No recheck: checking again after an empty batch would loop
@@ -380,6 +383,14 @@ export class NoteStream {
         this.scroll.recheck();
     }
 
+    /**
+     * Waits until every note is checked, and leaves out the notes past the
+     * stream that the check hides (D-255).
+     */
+    private async settle(): Promise<void> {
+        if (await this.service.settle()) this.notesChanged();
+    }
+
     private showEmptyState(): void {
         this.blocks.showEmptyState(this.service.hidesAny() ? ALL_HIDDEN : NO_NOTES);
     }
@@ -389,12 +400,12 @@ export class NoteStream {
      * until it is in the stream.
      */
     jumpToDate(target: Moment): Promise<void> {
-        return this.revealOrTell(this.service.indexForDate(target), NO_NOTE_FOR_DATE);
+        return this.revealOrTell(() => this.service.indexForDate(target), NO_NOTE_FOR_DATE);
     }
 
     /** Scrolls to `file` as a jump does, loading batches until it is in. */
     show(file: TFile): Promise<void> {
-        return this.revealOrTell(this.service.indexOf(file.path), NOT_IN_STREAM);
+        return this.revealOrTell(() => this.service.indexOf(file.path), NOT_IN_STREAM);
     }
 
     /**
@@ -402,13 +413,17 @@ export class NoteStream {
      * false, with no notice, if the stream has no note that day.
      */
     async showDay(day: Moment): Promise<boolean> {
-        const index = this.service.indexOnDay(day);
-        return index !== -1 && (await this.revealIndex(index)) !== null;
+        const find = () => this.service.indexOnDay(day);
+        return find() !== -1 && (await this.revealIndex(find)) !== null;
     }
 
-    /** Scrolls to the note at `index`, or shows `notice` if there is none. */
-    private async revealOrTell(index: number, notice: string): Promise<void> {
-        const block = index === -1 ? null : await this.revealIndex(index);
+    /**
+     * Scrolls to the note at the index `find` gives, or shows `notice` if there
+     * is none. A note not found now is not found later either: settling only
+     * leaves notes out.
+     */
+    private async revealOrTell(find: () => number, notice: string): Promise<void> {
+        const block = find() === -1 ? null : await this.revealIndex(find);
         if (!block) new Notice(notice);
     }
 
@@ -420,12 +435,12 @@ export class NoteStream {
         const index = this.service.indexOf(file.path);
         if (index === -1) return Promise.resolve(null);
         this.moveOn();
-        return this.readyIndex(index);
+        return this.readyIndex(() => this.service.indexOf(file.path));
     }
 
-    private async revealIndex(index: number): Promise<HTMLElement | null> {
+    private async revealIndex(find: () => number): Promise<HTMLElement | null> {
         const superseded = this.moveOn();
-        const block = await this.readyIndex(index);
+        const block = await this.readyIndex(find);
         if (block) await scrollIntoPlace(block, "start", this.scrollRoot, this.layout, superseded);
         return block;
     }
@@ -434,12 +449,15 @@ export class NoteStream {
      * Renders the note before scrolling to it, and waits for its Bases. If it
      * were scrolled to first, each Base would show empty, then fill in. Loading
      * is one queued task: mixing with a load started by scrolling would put the
-     * blocks out of step with the service's list.
+     * blocks out of step with the service's list. `find` gives the note's
+     * index in that task, once every note is checked: an index read earlier
+     * could name another note by then (D-255).
      */
-    private async readyIndex(index: number): Promise<HTMLElement | null> {
+    private async readyIndex(find: () => number): Promise<HTMLElement | null> {
         let file: TFile | undefined;
         await this.enqueue(async () => {
-            file = await this.loadThrough(index);
+            await this.settle();
+            file = await this.loadThrough(find());
         });
         const path = file?.path;
         const block = path ? this.blocks.get(path) : null;
@@ -539,6 +557,8 @@ export class NoteStream {
     }
 
     private async returnTo(place: StreamPlace): Promise<void> {
+        // Its loads could leave out notes above the place's index (D-255).
+        await this.settle();
         const index = this.service.indexOf(place.path);
         // Stryker disable next-line ConditionalExpression: -1 is not a note's index, and loadThrough finds no note there either.
         const file = index === -1 ? undefined : await this.loadThrough(index);

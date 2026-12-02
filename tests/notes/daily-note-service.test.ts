@@ -781,9 +781,14 @@ describe("DailyNoteService: hidden notes", () => {
     /** A filter that hides `hidden`, and records what it was prepared with. */
     function filterHiding(hidden: string[]) {
         const prepared: string[][] = [];
+        const checked: string[][] = [];
         const rechecked: string[] = [];
         let signature = "a";
         const filter: NoteFilter = {
+            check: (files) => {
+                checked.push(files.map((file) => file.path));
+                return Promise.resolve();
+            },
             recheck: (file) => {
                 rechecked.push(file.path);
                 return Promise.resolve();
@@ -795,7 +800,7 @@ describe("DailyNoteService: hidden notes", () => {
             isHidden: (file) => hidden.includes(file.path),
             signature: () => signature,
         };
-        return { filter, prepared, rechecked, hidden, resign: (next: string) => (signature = next) };
+        return { filter, prepared, checked, rechecked, hidden, resign: (next: string) => (signature = next) };
     }
 
     beforeEach(() => {
@@ -811,22 +816,153 @@ describe("DailyNoteService: hidden notes", () => {
 
         await svc.initialize();
 
-        expect(prepared).toEqual([["Notes/2025-01-01.md", "Notes/2025-01-02.md", "Notes/2025-01-03.md"]]);
+        expect(prepared).toEqual([["Notes/2025-01-03.md", "Notes/2025-01-02.md", "Notes/2025-01-01.md"]]);
         expect(paths(svc)).toEqual(["Notes/2025-01-03.md", "Notes/2025-01-01.md"]);
+    });
+
+    describe("the newest notes checked first", () => {
+        /** `filterHiding`, whose `prepare` waits until `finish` is called. */
+        function slowFilterHiding(hidden: string[]) {
+            const hiding = filterHiding(hidden);
+            let finish!: () => void;
+            let fail!: (error: Error) => void;
+            hiding.filter.prepare = (files) => {
+                hiding.prepared.push(files.map((file) => file.path));
+                return new Promise<void>((resolve, reject) => ((finish = resolve), (fail = reject)));
+            };
+            return { ...hiding, finish: () => finish(), fail: (error: Error) => fail(error) };
+        }
+
+        it("lists the notes before the rest are checked, checking the newest until enough are shown", async () => {
+            // The oldest is hidden, but not yet checked.
+            const { filter, checked, prepared } = slowFilterHiding(["Notes/2025-01-03.md", "Notes/2025-01-01.md"]);
+            const svc = new DailyNoteService(__mockMarkdownFiles, __mockSettings, new ParsedDates(), filter);
+
+            await svc.initialize(1);
+
+            expect(checked).toEqual([["Notes/2025-01-03.md"], ["Notes/2025-01-02.md"]]);
+            expect(prepared).toEqual([["Notes/2025-01-03.md", "Notes/2025-01-02.md", "Notes/2025-01-01.md"]]);
+            expect(paths(svc)).toEqual(["Notes/2025-01-02.md", "Notes/2025-01-01.md"]);
+        });
+
+        it("checks, after a chunk, only as many more as are still needed", async () => {
+            __setMockNotes([
+                "Notes/2024-12-31.md",
+                "Notes/2025-01-01.md",
+                "Notes/2025-01-02.md",
+                "Notes/2025-01-03.md",
+            ]);
+            const { filter, checked } = slowFilterHiding(["Notes/2025-01-03.md"]);
+            const svc = new DailyNoteService(__mockMarkdownFiles, __mockSettings, new ParsedDates(), filter);
+
+            await svc.initialize(2);
+
+            expect(checked).toEqual([["Notes/2025-01-03.md", "Notes/2025-01-02.md"], ["Notes/2025-01-01.md"]]);
+        });
+
+        it("says how many of the newest notes are checked", async () => {
+            const { filter, finish } = slowFilterHiding(["Notes/2025-01-03.md"]);
+            const svc = new DailyNoteService(__mockMarkdownFiles, __mockSettings, new ParsedDates(), filter);
+            await svc.initialize(1);
+
+            expect(svc.isChecked(1)).toBe(true);
+            expect(svc.isChecked(2)).toBe(false);
+
+            finish();
+            await svc.settle();
+
+            expect(svc.isChecked(2)).toBe(true);
+        });
+
+        it("on settling, waits for the rest, leaves out what it hides, and says whether it did", async () => {
+            const { filter, hidden, finish } = slowFilterHiding([]);
+            const svc = new DailyNoteService(__mockMarkdownFiles, __mockSettings, new ParsedDates(), filter);
+            await svc.initialize(1);
+            hidden.push("Notes/2025-01-01.md");
+
+            const settled = svc.settle();
+            expect(paths(svc)).toHaveLength(3);
+            finish();
+
+            expect(await settled).toBe(true);
+            expect(paths(svc)).toEqual(["Notes/2025-01-03.md", "Notes/2025-01-02.md"]);
+            expect(await svc.settle()).toBe(false);
+        });
+
+        it("on settling, keeps a checked note even if it is now hidden: only a change rechecks it", async () => {
+            const { filter, hidden, finish } = slowFilterHiding([]);
+            const svc = new DailyNoteService(__mockMarkdownFiles, __mockSettings, new ParsedDates(), filter);
+            await svc.initialize(1);
+            hidden.push("Notes/2025-01-03.md");
+            finish();
+
+            expect(await svc.settle()).toBe(false);
+            expect(paths(svc)).toHaveLength(3);
+        });
+
+        it("on settling, keeps a note added since, which was checked as it came", async () => {
+            const { filter, hidden, finish } = slowFilterHiding([]);
+            const svc = new DailyNoteService(__mockMarkdownFiles, __mockSettings, new ParsedDates(), filter);
+            await svc.initialize(1);
+            svc.insertSorted(new TFile("Notes/2024-12-31.md"));
+            hidden.push("Notes/2024-12-31.md");
+            finish();
+
+            await svc.settle();
+
+            expect(paths(svc)).toContain("Notes/2024-12-31.md");
+        });
+
+        it("if the rest cannot be checked, shows every note and says so", async () => {
+            const error = vi.spyOn(console, "error").mockImplementation(() => {});
+            const { filter, hidden, fail } = slowFilterHiding([]);
+            const svc = new DailyNoteService(__mockMarkdownFiles, __mockSettings, new ParsedDates(), filter);
+            await svc.initialize(1);
+            hidden.push("Notes/2025-01-01.md");
+            fail(new Error("ENOENT"));
+
+            expect(await svc.settle()).toBe(false);
+            expect(paths(svc)).toHaveLength(3);
+            expect(svc.isChecked(3)).toBe(true);
+            expect(error).toHaveBeenCalledExactlyOnceWith(
+                "DailyNotesStream: Failed to check the daily notes; hiding no more",
+                expect.any(Error)
+            );
+            error.mockRestore();
+        });
+
+        it("a list built again is checked whole, and drops what an earlier build left to settle", async () => {
+            const { filter, hidden, resign, finish } = slowFilterHiding([]);
+            const svc = new DailyNoteService(__mockMarkdownFiles, __mockSettings, new ParsedDates(), filter);
+            await svc.initialize(1);
+            filter.prepare = () => Promise.resolve();
+            hidden.push("Notes/2025-01-01.md");
+            resign("b");
+
+            expect(await svc.refreshIfSettingsChanged()).toBe(true);
+            expect(svc.isChecked(2)).toBe(true);
+            hidden.length = 0;
+            finish();
+
+            expect(await svc.settle()).toBe(false);
+            expect(paths(svc)).toEqual(["Notes/2025-01-03.md", "Notes/2025-01-02.md"]);
+        });
     });
 
     it("lists nothing when listing fails, and lists again on the next refresh", async () => {
         const error = vi.spyOn(console, "error").mockImplementation(() => {});
         const { filter } = filterHiding([]);
-        const prepare = vi.spyOn(filter, "prepare").mockRejectedValueOnce(new Error("ENOENT"));
+        vi.spyOn(filter, "check").mockRejectedValueOnce(new Error("ENOENT"));
+        const prepare = vi.spyOn(filter, "prepare");
         const svc = new DailyNoteService(__mockMarkdownFiles, __mockSettings, new ParsedDates(), filter);
 
         await svc.initialize();
         expect(svc.length).toBe(0);
+        expect(prepare).not.toHaveBeenCalled();
         expect(error).toHaveBeenCalledOnce();
 
         expect(await svc.refreshIfSettingsChanged()).toBe(true);
-        expect(prepare).toHaveBeenCalledTimes(2);
+        expect(prepare).toHaveBeenCalledOnce();
         expect(svc.length).toBe(3);
         error.mockRestore();
     });

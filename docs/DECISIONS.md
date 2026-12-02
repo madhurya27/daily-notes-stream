@@ -1293,9 +1293,9 @@ hides anything written.
 ## D-072 — Whether a note is empty is cached on each device, and trusted by its change time (2026-09-28)
 
 **Decision:** `EmptyNotes`, of which the plugin has one, keeps each path's
-result together with its change time. It is filled before the first batch and
-updated on the `metadataCache` `changed` event. Only notes no bigger than the
-template plus 1 KB are read. It saves, in the vault's localStorage on this
+result together with its change time. It is filled as the list is built (D-255)
+and updated on the `metadataCache` `changed` event. Only notes no bigger than
+the template plus 1 KB are read. It saves, in the vault's localStorage on this
 device, the template it checked against, when its last check of every note
 started, and each empty note's change time. The next session trusts any note not
 changed since that check: empty if it was saved with that change time, and
@@ -2695,7 +2695,9 @@ can tell it apart from the real code, a Stryker directive where it is, with the
 reason: `// Stryker disable next-line <mutator>: <why>`. A mutant that only a
 real layout shows says so, and names the e2e test that covers it (ADR 0002).
 Directives attach to the next node's leading comment, so a `catch` block needs a
-`disable` and `restore` pair around its `try`.
+`disable` and `restore` pair around its `try`. A mutant that crashes the test
+runner counts as caught when the crash comes from the mutant itself, such as a
+`TypeError` in the mutated code; any other crash is run again.
 
 **Why:** after a clean run, a new survivor is the only one, so it gets read.
 
@@ -4952,3 +4954,29 @@ desktop and iPad the tab sits right above it, and the same date twice is noise.
 - A `ResizeObserver` on the stream and the pane, to hear a moved layout — one
   more observer firing for every note drawn while scrolling; the stream already
   knows each change.
+
+## D-255 — The first batch is checked for empty notes before the rest (2026-12-02)
+
+**Decision:** on opening, `DailyNoteService.initialize` checks the newest notes,
+a batch at a time, until the first batch's notes are known, and lists the rest
+unchecked. The filter checks every note in the background. In the view's queue,
+`settle` waits for it and leaves out the unchecked notes it hides. A batch that
+would reach past the checked notes settles first. Jumps, Back, Calendar and
+search steps settle before they read a note's index, which a settle could
+change. Vault changes don't wait: they find notes by path, and a settle removes
+only notes past the loaded ones. A list built again on a settings change is
+checked whole. If the background check fails, every unchecked note shows.
+
+**Why:** with "Hide empty notes" on, a device's first open read every small note
+before the first one showed. On 1,825 notes at phone speed, that took 545–645
+ms, against about 50 ms with the notes already in memory. Reading the newest few
+takes a few milliseconds. A scroll past the first batch, or a jump, in that time
+waits for the rest.
+
+**Rejected:**
+
+- Showing every note first and hiding the empty ones after — the newest notes
+  are the likely empty ones, such as yesterday's template or a note made in
+  advance, and they would show, then vanish under the reader.
+- Checking only the notes a load or a jump needs — every index read would have
+  to check the notes before it first.

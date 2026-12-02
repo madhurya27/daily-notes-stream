@@ -172,6 +172,8 @@ let vault: TFile[];
  * another path lists the notes again.
  */
 let hidden: Set<string>;
+/** What the filter's check of every note returns. */
+let rest: Promise<void>;
 let service: DailyNoteService;
 let stream: NoteStream;
 let pane: HTMLElement;
@@ -189,8 +191,10 @@ beforeEach(() => {
     __setMockSettings({ format: "YYYY-MM-DD", folder: "Notes" });
     vault = [];
     hidden = new Set();
+    rest = Promise.resolve();
     const filter: NoteFilter = {
-        prepare: () => Promise.resolve(),
+        prepare: () => rest,
+        check: () => Promise.resolve(),
         recheck: () => Promise.resolve(),
         isHidden: (file, date) => hidden.has(file.path) && !date.isSame(Date.now(), "day"),
         signature: () => [...hidden].join("\n"),
@@ -226,6 +230,15 @@ async function load(...files: TFile[]) {
     await listed(...files);
     await stream.loadMoreNotes();
     vi.clearAllMocks();
+}
+
+/**
+ * The filter's check of every note waits until the returned function is called.
+ */
+function holdRest(): () => void {
+    let release!: () => void;
+    rest = new Promise((resolve) => (release = resolve));
+    return release;
 }
 
 /** The filter hides `files` from now on. */
@@ -352,6 +365,117 @@ describe("loading a batch", () => {
         const [, , onTrigger] = infiniteScroll.attach.mock.calls.at(-1)!;
         await onTrigger();
         expect(shown()).toEqual(["Notes/2025-01-01.md"]);
+    });
+});
+
+// D-255
+describe("notes checked after the first batch", () => {
+    let notes: TFile[];
+    let release: () => void;
+
+    beforeEach(async () => {
+        HTMLElement.prototype.scrollIntoView = vi.fn();
+        notes = makeNotes(15);
+        hide(notes[11]!);
+        release = holdRest();
+        vault = notes;
+        await service.initialize(10);
+    });
+
+    /** `notes` as the stream lists them once every note is checked. */
+    const checked = () => notes.filter((_, i) => i !== 11).map((file) => file.path);
+
+    /** Gives `file` a block whose scrolls are recorded. */
+    function target(file: TFile): HTMLElement {
+        const block = placeholder(file.path);
+        block.scrollIntoView = vi.fn();
+        noteWindow.add.mockImplementation((f: TFile) => (f === file ? block : placeholder(f.path)));
+        return block;
+    }
+
+    it("loads the first batch while the rest are checked", async () => {
+        await stream.loadMoreNotes();
+
+        expect(shown()).toEqual(checked().slice(0, 10));
+    });
+
+    it("loads the next batch once every note is checked, without the notes it hides", async () => {
+        await stream.loadMoreNotes();
+        notesChanged.mockClear();
+
+        const next = stream.loadMoreNotes();
+        await flushPromises();
+        expect(shown()).toHaveLength(10);
+        release();
+        await next;
+
+        expect(shown()).toEqual(checked());
+        expect(notesChanged).toHaveBeenCalled();
+    });
+
+    it("applies a vault change at once, without waiting for the check", async () => {
+        await stream.loadMoreNotes();
+
+        stream.onFileCreate(note("2025-01-31"));
+        await flushPromises();
+
+        expect(shown()[0]).toBe("Notes/2025-01-31.md");
+    });
+
+    it("jumps, once every note is checked, to the note the date names", async () => {
+        const block = target(notes[13]!);
+
+        const jumped = stream.jumpToDate(moment(notes[13]!.basename, "YYYY-MM-DD", true));
+        await flushPromises();
+        release();
+        await jumped;
+
+        expect(block.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    });
+
+    it("shows a note, once every note is checked", async () => {
+        const block = target(notes[13]!);
+
+        const showing = stream.show(notes[13]!);
+        await flushPromises();
+        release();
+        await showing;
+
+        expect(block.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    });
+
+    it("shows a day, once every note is checked", async () => {
+        const block = target(notes[13]!);
+
+        const showing = stream.showDay(moment(notes[13]!.basename, "YYYY-MM-DD", true));
+        await flushPromises();
+        release();
+
+        expect(await showing).toBe(true);
+        expect(block.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    });
+
+    it("shows no day the check hides", async () => {
+        const showing = stream.showDay(moment(notes[11]!.basename, "YYYY-MM-DD", true));
+        await flushPromises();
+        release();
+
+        expect(await showing).toBe(false);
+    });
+
+    it("returns to a place, once every note is checked", async () => {
+        const block = target(notes[13]!);
+        block.getBoundingClientRect = () => ({ top: 10, bottom: 600 }) as DOMRect;
+        Object.defineProperty(pane, "scrollHeight", { value: 20000, configurable: true });
+        pane.getBoundingClientRect = () => ({ top: 100, bottom: 900 }) as DOMRect;
+        pane.scrollTop = 1000;
+
+        const returning = stream.restorePlace({ path: notes[13]!.path, offset: -150 });
+        await flushPromises();
+        release();
+        await returning;
+
+        expect(pane.scrollTop).toBe(1060);
     });
 });
 

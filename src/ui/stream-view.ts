@@ -12,7 +12,7 @@ import type DailyNotesStreamPlugin from "../main";
 import { JumpToDateModal } from "./jump-to-date-modal";
 import { NoteRenderer } from "../render/note-renderer";
 import { CollapsibleManager } from "../render/collapsible";
-import { NoteStream } from "../stream/note-stream";
+import { BATCH_SIZE, NoteStream } from "../stream/note-stream";
 import { ViewTimers } from "../stream/view-timers";
 import type { DailyNoteService } from "../notes/daily-note-service";
 import { StreamSearch } from "../stream/stream-search";
@@ -220,8 +220,8 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
 
         // Not in onload(), because the vault may not have indexed its files
         // yet. It is awaited because the first batch must already leave out
-        // hidden notes (ADR 0011).
-        await this.service.initialize();
+        // hidden notes (ADR 0011). Only that batch is checked first (D-255).
+        await this.service.initialize(BATCH_SIZE);
         if (this.lifecycle === "closed") return;
 
         this.collapsible.delegate(this, streamContainerEl);
