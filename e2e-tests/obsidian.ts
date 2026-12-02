@@ -732,6 +732,19 @@ interface WorkerFixtures {
  * order is not fixed. That includes its notices: on a phone they cover the
  * first note, and a click under one retries, scrolling the stream each time.
  */
+/**
+ * Defines `window.visibleTop`: the top of what shows of a pane. Before each
+ * test, as tests share a window, and on opening a stream, as a test may have
+ * reloaded Obsidian.
+ */
+async function defineVisibleTop(page: Page): Promise<void> {
+    await page.evaluate(() => {
+        // "auto" where nothing covers the pane's top.
+        window.visibleTop = (pane) =>
+            pane.getBoundingClientRect().top + (parseFloat(getComputedStyle(pane).scrollPaddingTop) || 0);
+    });
+}
+
 async function resetPluginState(page: Page): Promise<void> {
     await page.evaluate(async (pluginId) => {
         const plugin = window.app.plugins.plugins[pluginId];
@@ -759,6 +772,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     freshPluginState: [
         async ({ obsidian }, use, testInfo) => {
             await resetPluginState(obsidian.page);
+            await defineVisibleTop(obsidian.page);
             const stopWatching = await watchForFreeze(obsidian.page, (text) => console.log(text));
             await use();
             await stopWatching();
@@ -862,11 +876,7 @@ export async function openStream(page: Page) {
         }
         throw new Error("stream view never opened");
     });
-    await page.evaluate(() => {
-        // "auto" where nothing covers the pane's top.
-        window.visibleTop = (pane) =>
-            pane.getBoundingClientRect().top + (parseFloat(getComputedStyle(pane).scrollPaddingTop) || 0);
-    });
+    await defineVisibleTop(page);
     const container = page.locator(STREAM);
     await expect(container).toBeVisible();
     await expect(container.locator(".daily-note-block").first()).toBeVisible();

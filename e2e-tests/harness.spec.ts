@@ -75,6 +75,20 @@ test("lays the page out at a normal size despite the small window", async ({ obs
     expect(inner).toEqual({ w: expected.width, h: expected.height });
 });
 
+// Tests share a window. A test that measures the pane before it opens a stream
+// passed only after another test had opened one.
+test.describe("after a test without the pane's top", () => {
+    test.describe.configure({ mode: "serial" });
+
+    test("a test leaves the window without it", async ({ obsidian }) => {
+        await obsidian.page.evaluate(() => delete (window as Partial<Window>).visibleTop);
+    });
+
+    test("the next test has it before opening a stream", async ({ obsidian }) => {
+        expect(await obsidian.page.evaluate(() => typeof window.visibleTop)).toBe("function");
+    });
+});
+
 // When a session is detached, its viewport setting goes with it, and the page
 // uses the 300x200 window the next time it lays out, for example when the
 // settings open.
