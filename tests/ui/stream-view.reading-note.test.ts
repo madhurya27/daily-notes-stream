@@ -13,16 +13,19 @@ describe("DailyNotesStreamView — the note being read", () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());
 
-    async function openView() {
+    async function openView(reading: TFile | null = note) {
         const app = makeApp();
         const setup = await makeViewSetup(app);
         const { view, plugin } = setup;
-        vi.spyOn(view["stream"], "readingNote").mockReturnValue(note);
+        // The title Obsidian draws in the view's header.
+        const titleEl = document.createElement("div");
+        Object.assign(view, { titleEl });
+        vi.spyOn(view["stream"], "readingNote").mockReturnValue(reading);
         const heard: ReadingNote[] = [];
         plugin.readingNotes.subscribe((r) => heard.push(r));
         const on = (name: string) =>
             [...app.workspace.on.mock.calls, ...app.vault.on.mock.calls].find(([n]) => n === name)![1];
-        return { view, heard, on, service: setup.service };
+        return { view, heard, on, titleEl, service: setup.service };
     }
 
     it("is a file view that has no file, so Obsidian sees no open file (D-029)", async () => {
@@ -97,5 +100,88 @@ describe("DailyNotesStreamView — the note being read", () => {
         vi.advanceTimersByTime(SCROLL_IDLE_MS);
 
         expect(heard).toHaveLength(2);
+    });
+
+    it("shows the note being read in the header, and keeps the tab's title", async () => {
+        const { view, titleEl } = await openView();
+
+        view.contentEl.dispatchEvent(new Event("scroll"));
+
+        expect(titleEl.textContent).toBe("2026-03-11");
+        expect(view.getDisplayText()).toBe("Daily Notes Stream");
+    });
+
+    it("still reports the note once Obsidian removes the header title", async () => {
+        const { view, heard } = await openView();
+        Object.assign(view, { titleEl: undefined });
+
+        view.contentEl.dispatchEvent(new Event("scroll"));
+
+        expect(heard).toHaveLength(1);
+    });
+
+    it("shows the stream's name, and tells Calendar nothing, once no note is left", async () => {
+        const { view, heard, on, titleEl } = await openView();
+        view.contentEl.dispatchEvent(new Event("scroll"));
+        vi.advanceTimersByTime(SCROLL_IDLE_MS);
+        vi.mocked(view["stream"].readingNote).mockReturnValue(null);
+
+        on("delete")(note);
+        vi.advanceTimersByTime(SCROLL_IDLE_MS);
+
+        expect(titleEl.textContent).toBe("Daily Notes Stream");
+        expect(heard.map((r) => r.note)).toEqual([note, note]);
+    });
+
+    describe("checks the note again when the layout moves without a scroll", () => {
+        /** Opens on `note`, then puts `later` in the middle with no scroll. */
+        async function movedUnder() {
+            const opened = await openView();
+            opened.view.contentEl.dispatchEvent(new Event("scroll"));
+            vi.advanceTimersByTime(SCROLL_IDLE_MS);
+            vi.mocked(opened.view["stream"].readingNote).mockReturnValue(later);
+            return opened;
+        }
+        const later = new TFile("Notes/2026-03-10.md");
+
+        it("when a note's height changes", async () => {
+            const { view, titleEl } = await movedUnder();
+
+            vi.mocked(view["stream"].window.onLayoutMoved).mock.calls[0]![0]();
+            vi.advanceTimersByTime(SCROLL_IDLE_MS);
+
+            expect(titleEl.textContent).toBe("2026-03-10");
+        });
+
+        it("when a note is added, removed or saved", async () => {
+            const { view, titleEl } = await movedUnder();
+
+            view["stream"]["notesChanged"]();
+            vi.advanceTimersByTime(SCROLL_IDLE_MS);
+
+            expect(titleEl.textContent).toBe("2026-03-10");
+        });
+
+        it("when the pane is resized", async () => {
+            const { view, titleEl } = await movedUnder();
+
+            view.onResize();
+            vi.advanceTimersByTime(SCROLL_IDLE_MS);
+
+            expect(titleEl.textContent).toBe("2026-03-10");
+        });
+    });
+
+    it("shows a renamed note's new name", async () => {
+        // Obsidian renames a file by changing its TFile in place.
+        const renamed = new TFile("Notes/2026-03-11.md");
+        const { view, on, titleEl } = await openView(renamed);
+        view.contentEl.dispatchEvent(new Event("scroll"));
+
+        renamed.basename = "2026-03-12";
+        on("rename")(renamed, "Notes/2026-03-11.md");
+        vi.advanceTimersByTime(SCROLL_IDLE_MS);
+
+        expect(titleEl.textContent).toBe("2026-03-12");
     });
 });

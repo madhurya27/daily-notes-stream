@@ -107,6 +107,19 @@ How the checks run, not the plugin.
       log adds the build and type check before it, and a run stopped before its
       report. Not on CI.
 
+## To measure
+
+Changes worth making only if a measurement shows a cost.
+
+- [ ] One `ResizeObserver` for all of a view's Bases, instead of one each
+      (`BaseSlot` in `note-bases.ts`). A tab would have at most six observers,
+      however many Bases its drawn notes hold. Measure first with `test:memory`
+      and `SCROLL_COST=1 EMBEDS=1` on a note with many Bases: the browser's work
+      follows the elements watched, which stay the same. If it shows a gain, map
+      each watched element to its Base, tell a Base once per callback, and
+      unwatch its elements when its note unloads. Check that a Base still holds
+      its height in the round it grows (ADR 0013, D-108), on the iPhone.
+
 ## Waiting on others
 
 Each starts when another project ships what it needs.
@@ -189,6 +202,10 @@ complexity. Most important first.
       unfold wins.
 - [ ] Fold a whole note to its title, with an arrow on the note's header, kept
       the same way as a section's fold (`CollapsibleManager`).
+- [ ] Obsidian's fold commands ("Fold all headings and lists", "Unfold all
+      headings and lists") in the stream, as in a note's reading view. Decide
+      first whether they act on the note being read (D-220) or on every note,
+      and save the result through `CollapsibleManager` like a reader's own fold.
 - [ ] Make each note an `article` landmark, labeled with its date, so a screen
       reader can move from note to note.
 - [ ] Keyboard navigation: `j` and `k` to move between notes, `g` and `G` to go

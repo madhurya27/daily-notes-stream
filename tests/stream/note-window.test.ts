@@ -1294,6 +1294,24 @@ describe("NoteWindowManager after the pane's width changes", () => {
         expect(placeholderHeight(block)).toBe("900px");
     });
 
+    it("tells its listener whenever it tells the anchor that heights moved", async () => {
+        let estimated = 900;
+        const { manager, learn } = makeResizable({ estimate: () => estimated });
+        document.body.appendChild(manager.add(new TFile("b.md")));
+        const told = vi.spyOn(ScrollAnchor.prototype, "resized");
+        onTestFinished(() => told.mockRestore());
+        const listener = vi.fn();
+        manager.onLayoutMoved(listener);
+
+        estimated = 1100;
+        learn();
+        manager.onScroll();
+        await still();
+
+        expect(told).toHaveBeenCalledTimes(1);
+        expect(listener).toHaveBeenCalledTimes(1);
+    });
+
     it("tells nobody when what it learned moves no placeholder, and waits for the next lesson", async () => {
         const { manager, learn } = makeResizable({ estimate: () => 900 });
         document.body.appendChild(manager.add(new TFile("b.md")));

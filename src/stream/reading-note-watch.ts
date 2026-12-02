@@ -6,7 +6,8 @@ import type { ViewTimers } from "./view-timers";
  * When to report a view's note being read (D-220). While scrolling, at once
  * whenever it changes, so a visible calendar keeps up. Once scrolling stops,
  * again if it changed since the last stop, so a hidden one catches up (ADR
- * 0024).
+ * 0024). A stop with no note left reports null, so the header can say so
+ * (D-254).
  */
 export class ReadingNoteWatch {
     private lastScrolled: TFile | null = null;
@@ -18,7 +19,7 @@ export class ReadingNoteWatch {
 
     constructor(
         private readonly read: () => TFile | null,
-        private readonly report: (note: TFile, scrolling: boolean) => void,
+        private readonly report: (note: TFile | null, scrolling: boolean) => void,
         timers: ViewTimers
     ) {
         this.stopped = timers.debounce(() => this.onStop(), SCROLL_IDLE_MS, true);
@@ -43,9 +44,16 @@ export class ReadingNoteWatch {
         this.stopped();
     }
 
+    /**
+     * The layout moved without a scroll, so another note may be under the
+     * line. Checks once things are still, and reports only a changed note.
+     */
+    recheckSoon(): void {
+        this.stopped();
+    }
+
     private onStop(): void {
         const note = this.read();
-        if (!note) return;
         this.lastScrolled = note;
         if (note === this.lastStopped && !this.announce) return;
         this.announce = false;

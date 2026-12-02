@@ -36,6 +36,7 @@ import type { Moment } from "../notes/moment";
 export const VIEW_TYPE_DAILY_NOTES_STREAM = "daily-notes-stream-view";
 // A stack of cards (D-041).
 export const STREAM_ICON = "gallery-vertical-end";
+const STREAM_NAME = "Daily Notes Stream";
 
 /**
  * A change to the notes makes an open search read every note again. Several
@@ -101,19 +102,24 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
             plugin.backlinks,
             (file) => this.service.isToday(file.path)
         );
-        this.stream = new NoteStream(this.service, this.renderer, plugin.layoutMemory, this.timers, () =>
-            this.refreshSearch()
-        );
+        this.stream = new NoteStream(this.service, this.renderer, plugin.layoutMemory, this.timers, () => {
+            this.refreshSearch();
+            this.reading.recheckSoon();
+        });
 
         this.reading = new ReadingNoteWatch(
             () => this.stream.readingNote(),
-            (note, scrolling) =>
+            (note, scrolling) => {
+                // The tab keeps the stream's name (D-254).
+                getViewTitle(this)?.setText(note?.basename ?? STREAM_NAME);
+                if (!note) return;
                 plugin.readingNotes.report({
                     view: this,
                     note,
                     date: this.service.parseNoteDate(note.basename),
                     scrolling,
-                }),
+                });
+            },
             this.timers
         );
 
@@ -144,7 +150,7 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         return VIEW_TYPE_DAILY_NOTES_STREAM;
     }
     getDisplayText(): string {
-        return "Daily Notes Stream";
+        return STREAM_NAME;
     }
     getIcon(): string {
         return STREAM_ICON;
@@ -248,6 +254,9 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         this.registerDomEvent(this.contentEl, "touchstart", () => this.stream.window.onFingerDown(), { passive: true });
         for (const lift of ["touchend", "touchcancel"] as const)
             this.registerDomEvent(this.contentEl, lift, () => this.stream.window.onFingerUp(), { passive: true });
+        // A note above may change height with no scroll, moving another note
+        // under the line (D-254).
+        this.stream.window.onLayoutMoved(() => this.reading.recheckSoon());
         this.stream.open(this.contentEl, streamContainerEl);
         this.lifecycle = "open";
         this.reading.announceSoon();
@@ -283,7 +292,9 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
      * to lay out in yet.
      */
     onResize(): void {
-        if (this.lifecycle === "open") this.stream.window.onResize();
+        if (this.lifecycle !== "open") return;
+        this.stream.window.onResize();
+        this.reading.recheckSoon();
     }
 
     async onClose() {

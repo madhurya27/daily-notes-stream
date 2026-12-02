@@ -4930,3 +4930,25 @@ second or two, after a hard flick up while notes above still draw.
 
 - Keeping that test — the tests cannot drive a trackpad, so it needs a person,
   for a difference too small to see.
+
+## D-254 — The header shows the note being read; the tab keeps the stream's name (2026-12-01)
+
+**Decision:** the view's header title shows the name of the note being read
+(D-220), set on the title element (`getViewTitle`) each time the note being read
+is reported. `getDisplayText()` stays "Daily Notes Stream", so the tab, the Back
+menu and the saved layout keep that name. The header shows it too before the
+first note is read, and once no note is left, after scrolling stops. A layout
+that moves without a scroll is checked again once still: a note's height
+changing (the note window tells the view where it tells the anchor), a note
+added, removed or saved, and a resize.
+
+**Why:** the header says where the reader is, as a note's own header does. On
+desktop and iPad the tab sits right above it, and the same date twice is noise.
+
+**Rejected:**
+
+- `getDisplayText()` returning the note's name, with the private
+  `leaf.updateHeader()` — puts the date in the tab and the Back menu too.
+- A `ResizeObserver` on the stream and the pane, to hear a moved layout — one
+  more observer firing for every note drawn while scrolling; the stream already
+  knows each change.

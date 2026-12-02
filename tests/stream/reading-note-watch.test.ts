@@ -8,7 +8,7 @@ describe("ReadingNoteWatch", () => {
     const a = new TFile("Notes/2026-03-12.md");
     const b = new TFile("Notes/2026-03-11.md");
     let under: TFile | null;
-    let reports: [path: string, scrolling: boolean][];
+    let reports: [path: string | null, scrolling: boolean][];
     let watch: ReadingNoteWatch;
 
     beforeEach(() => {
@@ -17,7 +17,7 @@ describe("ReadingNoteWatch", () => {
         reports = [];
         watch = new ReadingNoteWatch(
             () => under,
-            (note, scrolling) => reports.push([note.path, scrolling]),
+            (note, scrolling) => reports.push([note?.path ?? null, scrolling]),
             new ViewTimers()
         );
     });
@@ -94,12 +94,64 @@ describe("ReadingNoteWatch", () => {
         ]);
     });
 
-    it("reports nothing while no note is under the line", () => {
+    it("checks again once things are still when the layout moves, and reports a changed note", () => {
+        watch.onScroll();
+        vi.advanceTimersByTime(SCROLL_IDLE_MS);
+        under = b;
+        watch.recheckSoon();
+        vi.advanceTimersByTime(SCROLL_IDLE_MS);
+
+        expect(reports).toEqual([
+            [a.path, true],
+            [a.path, false],
+            [b.path, false],
+        ]);
+    });
+
+    it("reports nothing when a moved layout leaves the same note under the line", () => {
+        watch.onScroll();
+        vi.advanceTimersByTime(SCROLL_IDLE_MS);
+        watch.recheckSoon();
+        vi.advanceTimersByTime(SCROLL_IDLE_MS);
+
+        expect(reports).toEqual([
+            [a.path, true],
+            [a.path, false],
+        ]);
+    });
+
+    it("reports nothing while scrolling with no note under the line", () => {
         under = null;
         watch.onScroll();
+
+        expect(reports).toEqual([]);
+    });
+
+    it("reports no note once scrolling stops after the last note is gone", () => {
+        watch.onScroll();
+        vi.advanceTimersByTime(SCROLL_IDLE_MS);
+        under = null;
         watch.announceSoon();
         vi.advanceTimersByTime(SCROLL_IDLE_MS);
 
-        expect(reports).toEqual([]);
+        expect(reports).toEqual([
+            [a.path, true],
+            [a.path, false],
+            [null, false],
+        ]);
+    });
+
+    it("reports a note again when one is back under the line", () => {
+        under = null;
+        watch.announceSoon();
+        vi.advanceTimersByTime(SCROLL_IDLE_MS);
+        under = a;
+        watch.announceSoon();
+        vi.advanceTimersByTime(SCROLL_IDLE_MS);
+
+        expect(reports).toEqual([
+            [null, false],
+            [a.path, false],
+        ]);
     });
 });

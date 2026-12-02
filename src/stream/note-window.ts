@@ -147,6 +147,8 @@ export class NoteWindowManager {
      * that would move the reader's place.
      */
     private readonly anchor = new ScrollAnchor(this.timers);
+    /** Told whenever the anchor is told that heights moved. */
+    private layoutListener: () => void = () => {};
     private scrollRoot: HTMLElement | null = null;
     private stream: HTMLElement | null = null;
     /** The scroll position last heard, and which way it last moved. */
@@ -263,7 +265,7 @@ export class NoteWindowManager {
         // re-pin, the anchor would read the note already grown.
         this.resizes = new ResizeObserver((entries) => {
             const { heard, told } = this.contentResized(entries.map(({ target }) => target));
-            if (heard && !told) this.anchor.resized();
+            if (heard && !told) this.heightsMoved();
         });
         this.anchor.attach(scrollRoot, stream, loadedToEnd);
 
@@ -427,7 +429,7 @@ export class NoteWindowManager {
         const { heard, told } = this.contentResized([target]);
         // Held at its remembered height, the note kept its height, but what is
         // below the Base moved in this task (ADR 0013).
-        if (heard && !told) this.anchor.resized();
+        if (heard && !told) this.heightsMoved();
     }
 
     /**
@@ -493,6 +495,19 @@ export class NoteWindowManager {
             queueMicrotask(() => (this.currentLayout = null));
         }
         return this.currentLayout;
+    }
+
+    /**
+     * `listener` hears each change in a note's height, in the task the anchor
+     * hears it. Replaces the last listener.
+     */
+    onLayoutMoved(listener: () => void): void {
+        this.layoutListener = listener;
+    }
+
+    private heightsMoved(): void {
+        this.anchor.resized();
+        this.layoutListener();
     }
 
     get layoutChanges(): number {
@@ -1002,7 +1017,7 @@ export class NoteWindowManager {
         this.anchor.anticipate(plan.movedAbove);
         for (const [block, window] of plan.changed) this.markUnloaded(block, window.height);
         this.changes++;
-        this.anchor.resized();
+        this.heightsMoved();
         // This only runs once scrolling has stopped. If it waited longer, a
         // scroll started in the meantime would carry the shift to the top (ADR
         // 0015).
@@ -1135,7 +1150,7 @@ export class NoteWindowManager {
         }
         block.toggleClass("is-pinned", height > 0);
         const changed = block.style.getPropertyValue("--daily-note-pinned-height") !== before;
-        if (changed) this.anchor.resized();
+        if (changed) this.heightsMoved();
         return changed;
     }
 
