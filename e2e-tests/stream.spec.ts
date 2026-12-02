@@ -339,6 +339,44 @@ test.describe("daily notes stream in real Obsidian", () => {
         await expect(blocks).toHaveCount(SEEDED_DAYS);
     });
 
+    // As a window is maximized. Only a desktop window grows this way.
+    test("draws and loads the notes a taller window shows", async ({ obsidian, mobileLayout }) => {
+        test.skip(mobileLayout, "a phone's pane grows only as its keyboard hides");
+        const { page } = obsidian;
+        const cdp = await page.context().newCDPSession(page);
+        const size = (height: number) =>
+            cdp.send("Emulation.setDeviceMetricsOverride", {
+                width: LAYOUT_VIEWPORT.desktop.width,
+                height,
+                deviceScaleFactor: 1,
+                mobile: false,
+            });
+        await size(300);
+        const blocks = (await openStream(page)).locator(".daily-note-block");
+        await expect(blocks).toHaveCount(10); // BATCH_SIZE
+
+        await size(4000);
+
+        await expect(blocks).toHaveCount(SEEDED_DAYS);
+        // Every note in the pane is drawn, not left as an empty block.
+        await expect
+            .poll(() =>
+                blocks.evaluateAll((all) => {
+                    const pane = all[0]!.closest(".daily-notes-stream-container")!.parentElement!;
+                    const { top, bottom } = pane.getBoundingClientRect();
+                    return all
+                        .filter((b) => {
+                            const r = b.getBoundingClientRect();
+                            return r.bottom > top && r.top < bottom;
+                        })
+                        .filter((b) => b.classList.contains("is-unloaded") || !b.querySelector(".daily-note-content"))
+                        .map((b) => (b as HTMLElement).dataset.sourcePath);
+                })
+            )
+            .toEqual([]);
+        await cdp.detach();
+    });
+
     test("draws an embedded image", async ({ obsidian }) => {
         const { page } = obsidian;
         const svg =
