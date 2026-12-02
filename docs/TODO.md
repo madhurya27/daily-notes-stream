@@ -20,6 +20,13 @@ there is a screen recording of them (D-099).
 - [ ] Remove the outline Obsidian draws around a property under the pointer: it
       suggests the property can be edited, which the read-only stream doesn't
       allow. Check desktop and the phone layout.
+- [ ] Show in stream draws the top of the stream for about 4 frames before it
+      jumps to the note: the view opens at the top, and the jump scrolls only
+      once the note is drawn. Seen in the desktop and phone runs in Chromium;
+      check whether it shows on a device.
+- [ ] Back sometimes shows the note above the place in the middle for one frame,
+      before the restored notes settle their heights: 4 runs in 10 on the phone
+      runs in Chromium, none on desktop. Seen only in tests.
 
 ## Flaky tests
 

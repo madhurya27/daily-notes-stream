@@ -308,18 +308,19 @@ export default class DailyNotesStreamPlugin extends Plugin {
             new Notice(HIDDEN_NOTE);
             return;
         }
-        const leaf = await this.activateView(pane);
-        if (leaf.view instanceof DailyNotesStreamView) await leaf.view.showNote(file);
+        await this.activateView(pane, { note: file.path });
     }
 
     /**
      * Opens the stream the way the graph opens: in the current tab, or in the
-     * pane a Ctrl/Cmd-click asks for.
+     * pane a Ctrl/Cmd-click asks for. `place` is handed to the view as it
+     * opens, as Back hands it a place, so the header knows of the move before
+     * the notes at the top are measured (D-254).
      */
-    async activateView(pane: PaneType | boolean = false): Promise<WorkspaceLeaf> {
+    async activateView(pane: PaneType | boolean = false, place?: Record<string, unknown>): Promise<WorkspaceLeaf> {
         const { workspace } = this.app;
         const leaf = workspace.getLeaf(pane);
-        await leaf.setViewState({ type: VIEW_TYPE_DAILY_NOTES_STREAM, active: true });
+        await leaf.setViewState({ type: VIEW_TYPE_DAILY_NOTES_STREAM, active: true }, place);
         await workspace.revealLeaf(leaf);
         return leaf;
     }

@@ -26,11 +26,7 @@ export class ReadingNoteWatch {
     }
 
     onScroll(): void {
-        const note = this.read();
-        if (note && note !== this.lastScrolled) {
-            this.lastScrolled = note;
-            this.report(note, true);
-        }
+        this.reportIfChanged();
         this.stopped();
     }
 
@@ -41,6 +37,7 @@ export class ReadingNoteWatch {
      */
     announceSoon(): void {
         this.announce = true;
+        this.reportFirst();
         this.stopped();
     }
 
@@ -49,7 +46,25 @@ export class ReadingNoteWatch {
      * line. Checks once things are still, and reports only a changed note.
      */
     recheckSoon(): void {
+        this.reportFirst();
         this.stopped();
+    }
+
+    /**
+     * Until things have been still with a note, a change is reported at once:
+     * notes settle for about a second after opening on a phone, moving the
+     * note in the middle (D-254).
+     */
+    private reportFirst(): void {
+        if (!this.lastStopped) this.reportIfChanged();
+    }
+
+    private reportIfChanged(): void {
+        const note = this.read();
+        if (note && note !== this.lastScrolled) {
+            this.lastScrolled = note;
+            this.report(note, true);
+        }
     }
 
     private onStop(): void {

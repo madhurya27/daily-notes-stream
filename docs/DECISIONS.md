@@ -4942,7 +4942,12 @@ menu and the saved layout keep that name. The header shows it too before the
 first note is read, and once no note is left, after scrolling stops. A layout
 that moves without a scroll is checked again once still: a note's height
 changing (the note window tells the view where it tells the anchor), a note
-added, removed or saved, and a resize.
+added, removed or saved, and a resize. Until things have been still with a note,
+a change is shown at once: on a phone, notes settle for about a second after
+opening. While the stream moves to a place it was handed on opening, by Back or
+by Show in stream, the header names no note; it names the note there once it
+arrives. Show in stream hands its note over as the view opens, as Back does, so
+the move is known before the notes at the top are measured.
 
 **Why:** the header says where the reader is, as a note's own header does. On
 desktop and iPad the tab sits right above it, and the same date twice is noise.
@@ -4954,6 +4959,10 @@ desktop and iPad the tab sits right above it, and the same date twice is noise.
 - A `ResizeObserver` on the stream and the pane, to hear a moved layout — one
   more observer firing for every note drawn while scrolling; the stream already
   knows each change.
+- Reading the note at the next frame (`requestAnimationFrame`) — a jump sets its
+  scroll from a later frame callback, so the header read the notes it left.
+- Showing the first note on the first height change — the notes at the top are
+  measured before a jump moves, and the header named the newest note.
 
 ## D-255 — The first batch is checked for empty notes before the rest (2026-12-02)
 

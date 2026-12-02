@@ -1,13 +1,4 @@
-import {
-    FileView,
-    Platform,
-    Scope,
-    WorkspaceLeaf,
-    type Hotkey,
-    type HoverParent,
-    type HoverPopover,
-    type TFile,
-} from "obsidian";
+import { FileView, Platform, Scope, WorkspaceLeaf, type Hotkey, type HoverParent, type HoverPopover } from "obsidian";
 import type DailyNotesStreamPlugin from "../main";
 import { JumpToDateModal } from "./jump-to-date-modal";
 import { NoteRenderer } from "../render/note-renderer";
@@ -79,6 +70,14 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
      */
     // Stryker disable next-line StringLiteral: only "open" and "closed" are ever compared.
     private lifecycle: "opening" | "open" | "closed" = "opening";
+    /** Whether the stream opened: false once closed before it could. */
+    private readonly opened: Promise<boolean>;
+    private settleOpening!: (opened: boolean) => void;
+    /**
+     * How many moves to a place handed over on opening are still on their way.
+     * The notes they pass are not the reader's (D-254).
+     */
+    private placing = 0;
 
     /** `service` belongs to this view only (.claude/rules/invariants.md). */
     constructor(
@@ -87,6 +86,7 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         private readonly service: DailyNoteService
     ) {
         super(leaf);
+        this.opened = new Promise((resolve) => (this.settleOpening = resolve));
         this.plugin = plugin;
         this.collapsible = new CollapsibleManager(plugin.collapseStore);
         const highlighter = new SearchHighlighter();
@@ -108,7 +108,8 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         });
 
         this.reading = new ReadingNoteWatch(
-            () => this.stream.readingNote(),
+            // A delete or rename can be heard while the notes are still listed.
+            () => (this.lifecycle === "open" && !this.placing ? this.stream.readingNote() : null),
             (note, scrolling) => {
                 // The tab keeps the stream's name (D-254).
                 getViewTitle(this)?.setText(note?.basename ?? STREAM_NAME);
@@ -259,6 +260,7 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         this.stream.window.onLayoutMoved(() => this.reading.recheckSoon());
         this.stream.open(this.contentEl, streamContainerEl);
         this.lifecycle = "open";
+        this.settleOpening(true);
         this.reading.announceSoon();
     }
 
@@ -280,10 +282,34 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         return place ? { ...super.getEphemeralState(), place } : super.getEphemeralState();
     }
 
+    /**
+     * Back hands over a place, and Show in stream a note's path, as the view
+     * opens.
+     */
     setEphemeralState(state: unknown): void {
         super.setEphemeralState(state);
-        const place = (state as { place?: unknown } | null | undefined)?.place;
-        if (isStreamPlace(place)) void this.stream.restorePlace(place);
+        const { place, note } = (state ?? {}) as { place?: unknown; note?: unknown };
+        if (isStreamPlace(place)) this.moveTo(() => this.stream.restorePlace(place));
+        else if (typeof note === "string") this.moveTo(() => this.showOnceOpen(note));
+    }
+
+    private async showOnceOpen(path: string): Promise<void> {
+        const file = this.app.vault.getFileByPath(path);
+        if (file && (await this.opened)) await this.stream.show(file);
+    }
+
+    /**
+     * Names no note in the header until `move` arrives, then names the note
+     * there at once (D-254).
+     */
+    private moveTo(move: () => Promise<void>): void {
+        this.placing++;
+        void move()
+            .catch((e) => console.error("DailyNotesStream: Failed to move to a place", e))
+            .finally(() => {
+                this.placing--;
+                this.reading.announceSoon();
+            });
     }
 
     /**
@@ -299,6 +325,7 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
 
     async onClose() {
         this.lifecycle = "closed";
+        this.settleOpening(false);
         this.stream.close();
     }
 
@@ -322,11 +349,6 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
     /** Asks for a date, then jumps to it. */
     promptJumpToDate(): void {
         new JumpToDateModal(this.app, this.service, (target) => void this.stream.jumpToDate(target)).open();
-    }
-
-    /** Scrolls to `file`, as a jump does. */
-    showNote(file: TFile): Promise<void> {
-        return this.stream.show(file);
     }
 
     /**

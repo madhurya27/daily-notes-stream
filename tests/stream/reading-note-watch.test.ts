@@ -151,6 +151,54 @@ describe("ReadingNoteWatch", () => {
 
         expect(reports).toEqual([
             [null, false],
+            [a.path, true],
+            [a.path, false],
+        ]);
+    });
+
+    // The header shows the note as soon as there is one, and follows it while
+    // the notes settle (D-254).
+    it("reports the first note at once when announcing, and again once still", () => {
+        watch.announceSoon();
+        expect(reports).toEqual([[a.path, true]]);
+
+        vi.advanceTimersByTime(SCROLL_IDLE_MS);
+        expect(reports).toEqual([
+            [a.path, true],
+            [a.path, false],
+        ]);
+    });
+
+    it("reports the first note at once when the layout moves it under the line", () => {
+        under = null;
+        watch.announceSoon();
+        under = a;
+        watch.recheckSoon();
+
+        expect(reports).toEqual([[a.path, true]]);
+    });
+
+    // Notes settle their heights after opening, moving another note into the
+    // middle with no scroll.
+    it("follows a moved layout at once until things have been still with a note", () => {
+        watch.announceSoon();
+        under = b;
+        watch.recheckSoon();
+
+        expect(reports).toEqual([
+            [a.path, true],
+            [b.path, true],
+        ]);
+    });
+
+    it("waits for things to be still once they have been still with a note", () => {
+        watch.announceSoon();
+        vi.advanceTimersByTime(SCROLL_IDLE_MS);
+        under = b;
+        watch.recheckSoon();
+
+        expect(reports).toEqual([
+            [a.path, true],
             [a.path, false],
         ]);
     });

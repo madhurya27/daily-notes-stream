@@ -166,3 +166,95 @@ test("follows a new note added above at the top of the stream", async ({ obsidia
         await restoreNote(page, path, before);
     }
 });
+
+/** One frame: the header's title, and the note under the pane's middle. */
+interface Frame {
+    title: string;
+    middle: string;
+}
+
+/**
+ * Every frame from running `command` until nothing has changed for 60 frames.
+ * The middle is found as `titleAndMiddle` finds it.
+ */
+function framesAfter(page: Page, command: string): Promise<Frame[]> {
+    return page.evaluate(async (command) => {
+        const frames: Frame[] = [];
+        const read = (): Frame => {
+            const leaf = document.querySelector(".workspace-leaf.mod-active")!;
+            const title = leaf.querySelector(".view-header-title")?.textContent ?? "";
+            const pane = leaf.querySelector(".daily-notes-stream-container")?.parentElement;
+            const blocks = pane ? [...pane.querySelectorAll<HTMLElement>(".daily-note-block")] : [];
+            if (!pane || blocks.length === 0) return { title, middle: "" };
+            // As `window.visibleTop`, which only `openStream` defines.
+            const { top: paneTop, bottom } = pane.getBoundingClientRect();
+            const middle = (paneTop + (parseFloat(getComputedStyle(pane).scrollPaddingTop) || 0) + bottom) / 2;
+            const top = (b: HTMLElement) => (b.querySelector(".daily-note-header") ?? b).getBoundingClientRect().top;
+            const under =
+                pane.scrollTop === 0 ? blocks[0]! : (blocks.filter((b) => top(b) <= middle).pop() ?? blocks[0]!);
+            return { title, middle: under.dataset.sourcePath!.split("/").pop()!.replace(/\.md$/, "") };
+        };
+        window.app.commands.executeCommandById(command);
+        for (let quiet = 0; quiet < 60; quiet++) {
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            const frame = read();
+            const last = frames.at(-1);
+            if (last?.title !== frame.title || last.middle !== frame.middle) quiet = 0;
+            frames.push(frame);
+        }
+        return frames;
+    }, command);
+}
+
+/**
+ * The frames whose header names a note other than the one in the middle. A
+ * frame is read before its layout, so the header may name the last frame's.
+ */
+function namedWrongly(frames: Frame[]): Frame[] {
+    return frames.filter(
+        ({ title }, i) =>
+            title !== "" &&
+            title !== "Daily Notes Stream" &&
+            title !== frames[i]!.middle &&
+            title !== frames[i - 1]?.middle
+    );
+}
+
+// The stream starts at the top, then moves to its place, and its notes settle.
+// The header names only a note a frame shows in the middle, and ends on the
+// place's note.
+test.describe("opened at a place, names only the note in the middle", () => {
+    const note = "Notes/2026-03-06.md";
+
+    test.afterEach(async ({ obsidian }) => {
+        await obsidian.page.evaluate(() => window.app.workspace.detachLeavesOfType("markdown"));
+    });
+
+    test("from Show in stream", async ({ obsidian }) => {
+        const { page } = obsidian;
+        await page.evaluate(async (path) => {
+            await window.app.workspace.getLeaf(false).openFile(window.app.vault.getFileByPath(path)!);
+        }, note);
+
+        const frames = await framesAfter(page, "daily-notes-stream:show-in-stream");
+
+        expect(namedWrongly(frames)).toEqual([]);
+        expect(frames.at(-1)!.title).toBe("2026-03-06");
+    });
+
+    test("from Back", async ({ obsidian }) => {
+        const { page } = obsidian;
+        const container = await openStream(page);
+        await scrollToNote(container, note);
+        await expect(page.locator(`${STREAM} .view-header-title`)).toHaveText("2026-03-06");
+        await page.evaluate(async () => {
+            await window.app.workspace.getLeaf(false).openFile(window.app.vault.getFileByPath("Reading list.md")!);
+        });
+        await expect(container).toHaveCount(0);
+
+        const frames = await framesAfter(page, "app:go-back");
+
+        expect(namedWrongly(frames)).toEqual([]);
+        expect(frames.at(-1)!.title).toBe("2026-03-06");
+    });
+});

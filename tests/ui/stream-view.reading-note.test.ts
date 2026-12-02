@@ -15,6 +15,7 @@ describe("DailyNotesStreamView — the note being read", () => {
 
     async function openView(reading: TFile | null = note) {
         const app = makeApp();
+        app.vault.getFileByPath.mockImplementation((path) => (path === note.path ? note : null));
         const setup = await makeViewSetup(app);
         const { view, plugin } = setup;
         // The title Obsidian draws in the view's header.
@@ -170,6 +171,38 @@ describe("DailyNotesStreamView — the note being read", () => {
 
             expect(titleEl.textContent).toBe("2026-03-10");
         });
+    });
+
+    // The stream starts at the top, then moves to the place it was handed. The
+    // notes it passes on the way are not the reader's (D-254).
+    it.each([
+        ["Back's place", { place: { path: note.path, offset: 0 } }, "restorePlace"],
+        ["Show in stream's note", { note: note.path }, "show"],
+    ] as const)("names no note while moving to %s, then names it at once", async (_, state, move) => {
+        const { view, titleEl } = await openView();
+        let arrive!: () => void;
+        vi.spyOn(view["stream"], move).mockReturnValue(new Promise<void>((resolve) => (arrive = resolve)));
+
+        view.setEphemeralState(state);
+        await vi.advanceTimersByTimeAsync(0);
+        vi.mocked(view["stream"].window.onLayoutMoved).mock.calls[0]![0]();
+        vi.advanceTimersByTime(SCROLL_IDLE_MS);
+        expect(titleEl.textContent).toBe("Daily Notes Stream");
+
+        arrive();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(titleEl.textContent).toBe("2026-03-11");
+    });
+
+    it.each([{}, { note: 3 }])("starts no move for a state that hands over nothing: %o", async (state) => {
+        const { view, heard } = await openView();
+        vi.advanceTimersByTime(SCROLL_IDLE_MS);
+        const opened = heard.length;
+
+        view.setEphemeralState(state);
+        await vi.advanceTimersByTimeAsync(SCROLL_IDLE_MS);
+
+        expect(heard).toHaveLength(opened);
     });
 
     it("shows a renamed note's new name", async () => {

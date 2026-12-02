@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { TFile, moment } from "../mocks/obsidian";
 import { JumpToDateModal } from "../../src/ui/jump-to-date-modal";
-import { makeViewSetup } from "../stream-view-fixture";
+import { flushPromises, makeApp, makeStubbedView, makeViewSetup } from "../stream-view-fixture";
 
 describe("DailyNotesStreamView — the jump action", () => {
     it("carries the date the modal returns into a jump", async () => {
@@ -19,14 +19,79 @@ describe("DailyNotesStreamView — the jump action", () => {
     });
 });
 
-describe("DailyNotesStreamView — showing a note", () => {
+// Show in stream hands the view its note as it opens, as Back hands it a place.
+describe("DailyNotesStreamView — opening at a note", () => {
+    const file = new TFile("Notes/2025-01-05.md");
+
+    function appWithNote() {
+        const app = makeApp();
+        app.vault.getFileByPath.mockImplementation((path) => (path === file.path ? file : null));
+        return app;
+    }
+
     it("looks the note up in this view's own list", async () => {
-        const { view, service } = await makeViewSetup();
-        const file = new TFile("Notes/2025-01-05.md");
+        const { view, service } = await makeViewSetup(appWithNote());
 
-        await view.showNote(file);
+        view.setEphemeralState({ note: file.path });
+        await flushPromises();
 
-        expect(service.indexOf).toHaveBeenCalledWith("Notes/2025-01-05.md");
+        expect(service.indexOf).toHaveBeenCalledWith(file.path);
+    });
+
+    it("waits until the notes are listed", async () => {
+        const { view, service } = makeStubbedView(appWithNote());
+        let listed!: () => void;
+        vi.mocked(service.initialize).mockReturnValue(new Promise<void>((resolve) => (listed = resolve)));
+        const opening = view.onOpen();
+        const show = vi.spyOn(view["stream"], "show").mockResolvedValue();
+
+        view.setEphemeralState({ note: file.path });
+        await flushPromises();
+        expect(show).not.toHaveBeenCalled();
+
+        listed();
+        await opening;
+        await flushPromises();
+        expect(show).toHaveBeenCalledWith(file);
+    });
+
+    it("shows nothing once closed before the notes were listed", async () => {
+        const { view, service } = makeStubbedView(appWithNote());
+        let listed!: () => void;
+        vi.mocked(service.initialize).mockReturnValue(new Promise<void>((resolve) => (listed = resolve)));
+        const opening = view.onOpen();
+        const show = vi.spyOn(view["stream"], "show").mockResolvedValue();
+        view.setEphemeralState({ note: file.path });
+
+        await view.onClose();
+        listed();
+        await opening;
+        await flushPromises();
+
+        expect(show).not.toHaveBeenCalled();
+    });
+
+    it.each([{ note: "Notes/gone.md" }, { note: 3 }])("shows nothing for %o", async (state) => {
+        const { view } = await makeViewSetup(appWithNote());
+        const show = vi.spyOn(view["stream"], "show").mockResolvedValue();
+
+        view.setEphemeralState(state);
+        await flushPromises();
+
+        expect(show).not.toHaveBeenCalled();
+    });
+
+    it("logs a note it could not show", async () => {
+        const { view } = await makeViewSetup(appWithNote());
+        const failure = new Error("gone");
+        vi.spyOn(view["stream"], "show").mockRejectedValue(failure);
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        view.setEphemeralState({ note: file.path });
+        await flushPromises();
+
+        expect(logged).toHaveBeenCalledWith("DailyNotesStream: Failed to move to a place", failure);
+        logged.mockRestore();
     });
 });
 

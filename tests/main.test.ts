@@ -757,13 +757,6 @@ describe("DailyNotesStreamPlugin — jump-to-date command", () => {
 describe("DailyNotesStreamPlugin — show in stream", () => {
     const shown = "Notes/2025-01-02.md";
 
-    /** A leaf holding a stream view, without creating the real one. */
-    function makeViewLeaf() {
-        const view = Object.create(DailyNotesStreamView.prototype) as DailyNotesStreamView;
-        view.showNote = vi.fn().mockResolvedValue(undefined);
-        return { leaf: { view } as unknown as Leaf, view };
-    }
-
     const command = (p: DailyNotesStreamPlugin) => p.commands.find((c) => c.id === "show-in-stream")!;
 
     /** The items the plugin adds to the menu of `file`. */
@@ -822,18 +815,17 @@ describe("DailyNotesStreamPlugin — show in stream", () => {
         expect(activate).not.toHaveBeenCalled();
     });
 
-    it("opens the stream in the current tab, at the active file", async () => {
+    // Handed over as it opens, so it starts moving before any note is drawn
+    // (D-254).
+    it("opens the stream in the current tab, handing it the active file", async () => {
         const { plugin, app } = await loadPlugin();
-        const { leaf, view } = makeViewLeaf();
-        const activate = vi.spyOn(plugin, "activateView").mockResolvedValue(leaf);
-        const file = new TFile(shown);
-        app.workspace.getActiveFile.mockReturnValue(file);
+        const activate = vi.spyOn(plugin, "activateView").mockResolvedValue(leafWithoutStream);
+        app.workspace.getActiveFile.mockReturnValue(new TFile(shown));
 
         command(plugin).checkCallback!(false);
         await flushPromises();
 
-        expect(activate).toHaveBeenCalledWith(false);
-        expect(view.showNote).toHaveBeenCalledWith(file);
+        expect(activate).toHaveBeenCalledWith(false, { note: shown });
     });
 
     it("adds an item to the menu of a daily note, and none to other notes", async () => {
@@ -856,30 +848,16 @@ describe("DailyNotesStreamPlugin — show in stream", () => {
 
     it("opens the stream at the menu's note, in the pane a Ctrl/Cmd-click asks for", async () => {
         const { plugin, app } = await loadPlugin();
-        const { leaf, view } = makeViewLeaf();
-        const activate = vi.spyOn(plugin, "activateView").mockResolvedValue(leaf);
-        const file = new TFile(shown);
-        const [item] = fileMenu(app, file);
+        const activate = vi.spyOn(plugin, "activateView").mockResolvedValue(leafWithoutStream);
+        const [item] = fileMenu(app, new TFile(shown));
 
         item!.click();
         await flushPromises();
-        expect(activate).toHaveBeenLastCalledWith(false);
-        expect(view.showNote).toHaveBeenCalledWith(file);
+        expect(activate).toHaveBeenLastCalledWith(false, { note: shown });
 
         item!.click(new MouseEvent("click", { metaKey: true }));
         await flushPromises();
-        expect(activate).toHaveBeenLastCalledWith("tab");
-    });
-
-    it("shows nothing when the leaf holds no stream view", async () => {
-        const { plugin, app } = await loadPlugin();
-        vi.spyOn(plugin, "activateView").mockResolvedValue(leafWithoutStream);
-        app.workspace.getActiveFile.mockReturnValue(new TFile(shown));
-
-        command(plugin).checkCallback!(false);
-        await flushPromises();
-
-        expect(errorSpy).not.toHaveBeenCalled();
+        expect(activate).toHaveBeenLastCalledWith("tab", { note: shown });
     });
 
     it("logs when activation fails instead of leaving an unhandled rejection", async () => {
@@ -911,11 +889,18 @@ describe("DailyNotesStreamPlugin — activateView", () => {
         await plugin.activateView();
 
         expect(app.workspace.getLeaf).toHaveBeenCalledWith(false);
-        expect(leaf.setViewState).toHaveBeenCalledWith({
-            type: VIEW_TYPE_DAILY_NOTES_STREAM,
-            active: true,
-        });
+        expect(leaf.setViewState).toHaveBeenCalledWith({ type: VIEW_TYPE_DAILY_NOTES_STREAM, active: true }, undefined);
         expect(app.workspace.revealLeaf).toHaveBeenCalledWith(leaf);
+    });
+
+    it("hands the view a place to open at, as Back does", async () => {
+        const { plugin, app } = await loadPlugin();
+        const leaf = makeLeaf(app);
+        app.workspace.getLeaf.mockReturnValue(leaf);
+
+        await plugin.activateView(false, { note: "Notes/2025-01-02.md" });
+
+        expect(leaf.setViewState).toHaveBeenCalledWith(expect.anything(), { note: "Notes/2025-01-02.md" });
     });
 
     it("opens in the pane it is asked for", async () => {
