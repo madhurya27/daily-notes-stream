@@ -135,7 +135,7 @@ describe("DailyNotesStreamView — the note being read", () => {
         expect(heard.map((r) => r.note)).toEqual([note, note]);
     });
 
-    describe("checks the note again when the layout moves without a scroll", () => {
+    describe("when the layout moves without a scroll", () => {
         /** Opens on `note`, then puts `later` in the middle with no scroll. */
         async function movedUnder() {
             const opened = await openView();
@@ -146,7 +146,7 @@ describe("DailyNotesStreamView — the note being read", () => {
         }
         const later = new TFile("Notes/2026-03-10.md");
 
-        it("when a note's height changes", async () => {
+        it("checks the note again when a note's height changes", async () => {
             const { view, titleEl } = await movedUnder();
 
             vi.mocked(view["stream"].window.onLayoutMoved).mock.calls[0]![0]();
@@ -155,7 +155,7 @@ describe("DailyNotesStreamView — the note being read", () => {
             expect(titleEl.textContent).toBe("2026-03-10");
         });
 
-        it("when a note is added, removed or saved", async () => {
+        it("checks the note again when a note is added, removed or saved", async () => {
             const { view, titleEl } = await movedUnder();
 
             view["stream"]["notesChanged"]();
@@ -164,13 +164,15 @@ describe("DailyNotesStreamView — the note being read", () => {
             expect(titleEl.textContent).toBe("2026-03-10");
         });
 
-        it("when the pane is resized", async () => {
+        // A phone's keyboard shortens the pane, which moves its middle. A
+        // resize that reflows the notes is heard as their heights change.
+        it("keeps the note when only the pane is resized", async () => {
             const { view, titleEl } = await movedUnder();
 
             view.onResize();
             vi.advanceTimersByTime(SCROLL_IDLE_MS);
 
-            expect(titleEl.textContent).toBe("2026-03-10");
+            expect(titleEl.textContent).toBe("2026-03-11");
         });
     });
 

@@ -4942,12 +4942,13 @@ menu and the saved layout keep that name. The header shows it too before the
 first note is read, and once no note is left, after scrolling stops. A layout
 that moves without a scroll is checked again once still: a note's height
 changing (the note window tells the view where it tells the anchor), a note
-added, removed or saved, and a resize. Until things have been still with a note,
-a change is shown at once: on a phone, notes settle for about a second after
-opening. While the stream moves to a place it was handed on opening, by Back or
-by Show in stream, the header names no note; it names the note there once it
-arrives. Show in stream hands its note over as the view opens, as Back does, so
-the move is known before the notes at the top are measured.
+added, removed or saved, and a resize (changed by D-257). Until things have been
+still with a note, a change is shown at once: on a phone, notes settle for about
+a second after opening. While the stream moves to a place it was handed on
+opening, by Back or by Show in stream, the header names no note; it names the
+note there once it arrives. Show in stream hands its note over as the view
+opens, as Back does, so the move is known before the notes at the top are
+measured.
 
 **Why:** the header says where the reader is, as a note's own header does. On
 desktop and iPad the tab sits right above it, and the same date twice is noise.
@@ -5022,3 +5023,19 @@ in 30 runs.
   Chromium's corrections.
 - Placing a jump's note at the middle — the note's start would not be at the
   top, where every jump puts it.
+
+## D-257 — Resizing the pane alone keeps the note being read (2026-12-02)
+
+**Decision:** changes D-254. A resize no longer checks the note being read
+again. A resize that changes the width reflows the notes, and their new heights
+are checked as before.
+
+**Why:** on iOS, opening search brings up the keyboard, which shortens the pane
+by 328 px on an iPhone. Its middle rose by 130 px, past a title, and the header
+named the note above, though the reader had not moved.
+
+**Rejected:**
+
+- Measuring the middle as if the keyboard were not there — the line would follow
+  something the reader can't see, and the pane's top still moves with the search
+  bar.

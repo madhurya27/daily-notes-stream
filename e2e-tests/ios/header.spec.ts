@@ -82,6 +82,23 @@ for (const [action, opened] of [
         await expect.poll(() => phone.has(opened)).toBe(false);
     });
 
+// The keyboard shortens the pane, which moves its middle up past this title.
+// The header named the note above, though the reader had not moved (D-257).
+test("opening search keeps the note the header names", async ({ phone }) => {
+    await phone.openStream();
+    await phone.placeAt(`.daily-note-block[data-source-path="Journal/${OLD}.md"]`, -300);
+    const title = () =>
+        phone.run((s: string) => document.querySelector(s)!.textContent, `${HEADER} .view-header-title`);
+    await expect.poll(title).toBe(OLD);
+
+    await phone.tapInHeader(`${HEADER} .view-action[aria-label="Search"]`);
+    await expect.poll(() => phone.keyboardShown()).toBe(true);
+    await phone.rest();
+
+    expect(await title()).toBe(OLD);
+    await phone.escape(".daily-notes-search:not(.is-closed) input");
+});
+
 /**
  * A day's entries, `lines` long: headings, prose, lists, tasks, code and a
  * table.

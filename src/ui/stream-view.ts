@@ -315,12 +315,12 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
     /**
      * Obsidian calls this when a pane is resized, including at startup, while
      * `onOpen` is still waiting for the notes. Then the stream has no container
-     * to lay out in yet.
+     * to lay out in yet. The note being read stays: a phone's keyboard
+     * shortens the pane without the reader moving (D-257).
      */
     onResize(): void {
         if (this.lifecycle !== "open") return;
         this.stream.window.onResize();
-        this.reading.recheckSoon();
     }
 
     async onClose() {
