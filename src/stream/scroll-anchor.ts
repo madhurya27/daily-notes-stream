@@ -618,6 +618,7 @@ export class ScrollAnchor {
      * Base, because a Base reflows and is re-rendered as a whole.
      */
     private pick(): void {
+        const base = this.baseStillAt(visibleRect(this.scrollRoot!).top);
         this.place = [];
         // Stryker disable next-line ArrayDeclaration: only read while the text reflows, and no element of an old one is in the pane.
         this.reflowPlace = [];
@@ -630,7 +631,7 @@ export class ScrollAnchor {
         );
         const hit = drawn ?? blockAt(stream, pane.top);
         if (!hit) return;
-        const crossing = this.belowGap(hit, pane.top);
+        const crossing = base ?? this.belowGap(hit, pane.top);
 
         this.place = this.placeOf(stream, crossing);
         this.watchBase();
@@ -643,6 +644,19 @@ export class ScrollAnchor {
         const starting = this.startingIn(pane, stream, crossing);
         // Stryker disable next-line ConditionalExpression: reading it again gives the same place.
         this.reflowPlace = starting === crossing ? this.place : this.placeOf(stream, starting);
+    }
+
+    /**
+     * The Base the place is in, if what it draws still crosses `paneTop`.
+     * Bases draws new rows before the note re-pins the box taller, so for that
+     * moment the rows reach below the box. Read from the box, the place would
+     * be what follows the Base, which then moves by the same growth again.
+     */
+    private baseStillAt(paneTop: number): Element | undefined {
+        const base = this.place.find(({ el }) => el.hasClass(BASE_SLOT_CLASS))?.el;
+        const drawn = base?.lastElementChild?.getBoundingClientRect();
+        // Stryker disable next-line EqualityOperator: a Base starting at the pane's top is hit 1 px below it, inside the Base, so it is the place either way.
+        return drawn && drawn.top <= paneTop && drawn.bottom > paneTop ? base : undefined;
     }
 
     /**

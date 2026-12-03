@@ -33,6 +33,13 @@ there is a screen recording of them (D-099).
 Seen only in tests or on CI. Most important first; removing the retry comes
 last, once the others are fixed.
 
+- [ ] Find why `stream.spec.ts`'s "a swipe that starts on a link in a Base
+      scrolls the stream" sometimes barely scrolls on an iPad in landscape. On
+      2026-12-02 it failed twice in about 70 runs: 0 px on `main`, the first run
+      after a new build, and 31 px in a full suite. 40 runs right after setup,
+      20 on each, never failed, and before the touch none had a shift or a
+      running animation. 0 px is D-167's symptom, so something may still start
+      compositing at the touch. Try it after the tests that run before it.
 - [ ] Find why Back sometimes lands off when no heights are remembered, outside
       iOS. Seen only in tests so far, but a reader could meet it.
       `history.spec.ts`'s test of it lands 233 px off about 1 time in 15, only
@@ -113,6 +120,35 @@ How the checks run, not the plugin.
       log. Playwright already keeps each run's report and artifacts apart; the
       log adds the build and type check before it, and a run stopped before its
       report. Not on CI.
+- [ ] Sweep the pane's top across each other edge where `ScrollAnchor` picks its
+      place differently, as `scroll-anchor.test.ts` now does across a Base's
+      held box: a pixel's move of the reader must change the result by at most a
+      pixel. Each test now tries one spot, and the Base's edge hid a jump of the
+      new rows' height. The edges, one at a time:
+    - a note's end, and the gap before the next note (`endsAbove`, `partBelow`);
+    - a gap inside a note's content (`belowGap`), and the next element starting
+      inside the pane (`startingIn`);
+    - an element whose height is held (`placeOf`);
+    - a note drawn from its end, its top in the upper half of the pane or not
+      (`pickIn`);
+    - a Base's top at the pane's top (`movedSince`'s `crossed`).
+- [ ] Check the fake layout in `scroll-anchor.test.ts` against `styles.css`. It
+      made a held Base's height a minimum, where the CSS fixes it, so no unit
+      test could draw rows past the box, and nothing noticed.
+
+## Code
+
+Changes to how the code is built, not to what it does.
+
+- [ ] Measure how far an element reaches with one function everywhere
+      `ScrollAnchor` measures. A Base was measured by what it draws when kept,
+      and by its box when picked, and the two disagreed until the note re-pinned
+      it.
+- [ ] Split `ScrollAnchor` (about 900 lines) so each part can be read on its
+      own: one part picks the place, another keeps it still. It also tracks what
+      is owed, shifts the stream, settles, and follows turns, Bases, fingers and
+      the wheel, and its bugs come from these meeting. After the sweeps above,
+      which show that the split changes nothing.
 
 ## To measure
 

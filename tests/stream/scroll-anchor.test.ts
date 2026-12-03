@@ -81,14 +81,20 @@ function makePane(layout: (number | number[])[]) {
     Object.defineProperty(pane, "clientHeight", { configurable: true, get: () => paneHeight });
     Object.defineProperty(pane, "scrollHeight", { configurable: true, get: () => heightOf(content) });
 
-    /** A parent is as tall as its children, or the height it is held at. */
+    /**
+     * A parent is as tall as its children, or the height it is held at. A
+     * Base's box is exactly its held height, as styles.css sets it, and clips
+     * what is drawn past it.
+     */
     const heightOf = (el: Element): number =>
-        el.children.length > 0
-            ? Math.max(
-                  Array.from(el.children).reduce((sum, child) => sum + heightOf(child), 0),
-                  Number((el as HTMLElement).dataset.heldAt ?? 0)
-              )
-            : Number((el as HTMLElement).dataset.height ?? (el as HTMLElement).dataset.heldAt);
+        el.hasClass("daily-note-base") && (el as HTMLElement).dataset.heldAt !== undefined
+            ? Number((el as HTMLElement).dataset.heldAt)
+            : el.children.length > 0
+              ? Math.max(
+                    Array.from(el.children).reduce((sum, child) => sum + heightOf(child), 0),
+                    Number((el as HTMLElement).dataset.heldAt ?? 0)
+                )
+              : Number((el as HTMLElement).dataset.height ?? (el as HTMLElement).dataset.heldAt);
     const topOf = (el: Element): number => {
         if (el === content) return paneTop + margin - scrollTop + shift(content);
         const parent = el.parentElement!;
@@ -1631,6 +1637,108 @@ describe("ScrollAnchor", () => {
             add(drawn, 300);
             observer().resized(drawn);
             expect(base.getBoundingClientRect().top).toBe(-200);
+        });
+
+        // Bases draws a new row before the note re-pins it taller, and the
+        // anchor reads its place in between. Read at the box's end, the place
+        // was what follows the Base, which then moved by the same growth again.
+        // The box's end is reached from 833 px into this Base, so the pane's
+        // top is tried on both sides of it: a pixel's difference in where the
+        // reader is must not change the result by more than a pixel.
+        it.each(Array.from({ length: 14 }, (_, i) => 820 + i * 2))(
+            "keeps the place in a Base whose new rows reach past its box, the pane's top %i px into it",
+            (into) => {
+                const { pane, content, blocks, add, addBase } = makePane([[], 400]);
+                const note = blocks[0]!;
+                const { draw, holdAt } = addBase(note);
+                add(note, 100);
+                const drawn = draw(...Array<number>(10).fill(100));
+                holdAt(1000);
+                anchor.attach(pane, content, moreBelow);
+                for (const block of blocks) anchor.observe(block);
+                observer().resized(...blocks);
+                pane.scrollTop = into;
+                anchor.onScroll();
+
+                add(drawn, 200);
+                observer().resized(drawn);
+                anchor.onScroll();
+                holdAt(1200);
+                observer().resized(note);
+
+                // As far through the Base as before: into / 1000 of its growth.
+                expect(Math.abs(shift(content) + into * 0.2)).toBeLessThanOrEqual(1);
+            }
+        );
+
+        // The same moment, read from the text below the Base: the Base's new
+        // rows reach under the pane's top, but the reader was below them.
+        it.each([1002, 1050, 1098])(
+            "keeps the text below a Base whose new rows reach under the pane's top, %i px down",
+            (at) => {
+                const { pane, content, blocks, add, addBase } = makePane([[], 400]);
+                const note = blocks[0]!;
+                const { draw, holdAt } = addBase(note);
+                add(note, 100);
+                const drawn = draw(...Array<number>(10).fill(100));
+                holdAt(1000);
+                anchor.attach(pane, content, moreBelow);
+                for (const block of blocks) anchor.observe(block);
+                observer().resized(...blocks);
+                pane.scrollTop = at;
+                anchor.onScroll();
+
+                add(drawn, 200);
+                observer().resized(drawn);
+                anchor.onScroll();
+                holdAt(1200);
+                observer().resized(note);
+
+                expect(shift(content)).toBe(-200);
+            }
+        );
+
+        it("leaves a Base as the place once the reader scrolls up above it", () => {
+            const { pane, content, blocks, resize, addBase } = makePane([[200, 200], []]);
+            const { draw, holdAt } = addBase(blocks[1]!);
+            draw(...Array<number>(10).fill(100));
+            holdAt(1000);
+            anchor.attach(pane, content, moreBelow);
+            for (const block of blocks) anchor.observe(block);
+            observer().resized(...blocks);
+            pane.scrollTop = 900;
+            anchor.onScroll();
+            pane.scrollTop = 100;
+            anchor.onScroll();
+
+            resize(blocks[0]!.children[1]!, 300);
+            observer().resized(blocks[0]!);
+
+            expect(shift(content)).toBe(0);
+        });
+
+        // A Base that ends at the pane's top, as rows are added to it, is not
+        // what the reader is reading: the text after it is.
+        it("keeps the text after a Base that ends at the pane's top as the Base grows", () => {
+            const { pane, content, blocks, add, addBase } = makePane([[], 400]);
+            const note = blocks[0]!;
+            const { draw, holdAt } = addBase(note);
+            add(note, 100);
+            const drawn = draw(...Array<number>(10).fill(100));
+            holdAt(1000);
+            anchor.attach(pane, content, moreBelow);
+            for (const block of blocks) anchor.observe(block);
+            observer().resized(...blocks);
+            pane.scrollTop = 900;
+            anchor.onScroll();
+            pane.scrollTop = 1000;
+            anchor.onScroll();
+
+            add(drawn, 200);
+            holdAt(1200);
+            observer().resized(note);
+
+            expect(shift(content)).toBe(-200);
         });
 
         // Between emptying a Base and Bases drawing into it, only the held box
