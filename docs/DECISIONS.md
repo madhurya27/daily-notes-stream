@@ -224,6 +224,8 @@ ends when it ends in the middle of a thought.
 measured from the padded scroll area, so it sticks too low on desktop and in
 mid-air on mobile, and would need a position read from Obsidian's own interface.
 
+Changed by D-258: the line is 1 px on every device.
+
 ## D-013 — A click on a tag opens the search pane (2026-09-21)
 
 **Decision:** clicking a tag in the stream, in the note's text or as a pill in
@@ -5039,3 +5041,26 @@ named the note above, though the reader had not moved.
 - Measuring the middle as if the keyboard were not there — the line would follow
   something the reader can't see, and the pane's top still moves with the search
   bar.
+
+## D-258 — The line between notes is 1 px on every device (2026-12-02)
+
+**Decision:** changes D-012. The line between notes is `1px`, not Obsidian's
+`--border-width`, in the same border gray.
+
+**Why:** on an iPhone, `--border-width` is one device pixel (0.33 px), against 1
+px elsewhere. Next to a note's `---` divider, 2 px on every device, the line was
+hard to find, and a divider could be read as a note's end. WebKit also stores
+0.33 px as 0.328 px, so where a note ends just past the middle of a device
+pixel, the line is not drawn at all.
+
+**Rejected:**
+
+- The accent color, at full strength or 60% — easy to find, and kept as an
+  option if gray proves too faint. Gray was enough once the line was 1 px.
+- 0.5 px on an iPhone — always drawn, but 1 or 2 device pixels by position.
+- A thicker gray line, 2 or 3 px — heavier than needed on the Mac and iPad.
+- A shaded band across the pane — faint in light themes, and heavier.
+- A gray line with an accent star at its center — drawn with positioned
+  pseudo-elements on every note. On an iPad, a glide then failed to hand over
+  what it owed in 2 of 17 runs, against 0 of 16 without them.
+- An accent bar at the line's center, or faint dots — less clear.

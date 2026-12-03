@@ -309,6 +309,19 @@ test.describe("daily notes stream in real Obsidian", () => {
         });
     });
 
+    // On an iPhone, Obsidian's borders are one device pixel, which WebKit can
+    // round away where a note ends between device pixels (D-258).
+    test("draws the line between notes 1 px thick where Obsidian's borders are thinner", async ({ obsidian }) => {
+        const block = (await openStream(obsidian.page)).locator(".daily-note-block").first();
+        const width = await block.evaluate((el) => {
+            document.body.style.setProperty("--border-width", "0.333333px");
+            const found = getComputedStyle(el).borderBottomWidth;
+            document.body.style.removeProperty("--border-width");
+            return found;
+        });
+        expect(width).toBe("1px");
+    });
+
     test("toggles a heading from the keyboard", async ({ obsidian }) => {
         const { page } = obsidian;
         const container = await openStream(page);

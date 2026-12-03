@@ -25,8 +25,11 @@
     margin-inline: var(--content-margin, auto);
 }
 
+/* The line between notes is 1px, not Obsidian's border width: on an iPhone
+   that is one device pixel, which is hard to see and which WebKit can round
+   away (D-258). */
 .daily-note-block {
-    border-bottom: var(--border-width) solid var(--background-modifier-border);
+    border-bottom: 1px solid var(--background-modifier-border);
     padding-bottom: var(--size-4-16, 4rem);
 }
 
