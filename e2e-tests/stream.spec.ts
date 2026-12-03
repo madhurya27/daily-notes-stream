@@ -13,6 +13,9 @@ import {
     DAILY_NOTES_CONFIG,
     LAYOUT_VIEWPORT,
     untilSettled,
+    todayNote,
+    writeNote,
+    restoreNote,
 } from "./obsidian";
 
 test.describe("daily notes stream in real Obsidian", () => {
@@ -307,6 +310,83 @@ test.describe("daily notes stream in real Obsidian", () => {
             });
             expect(Math.abs(chevron - line)).toBeLessThanOrEqual(1);
         });
+    });
+
+    // A note's own `---` divider is a gray line, which could be read as the
+    // note's end. The line between notes is in a softened accent color (D-258).
+    test("draws the line between notes in the accent color, unlike a note's divider", async ({ obsidian }) => {
+        const block = (await openStream(obsidian.page)).locator(".daily-note-block").first();
+        const { line, divider, accent } = await block.evaluate((el) => {
+            const hr = el.querySelector(".daily-note-content")!.appendChild(document.createElement("hr"));
+            const probe = document.body.appendChild(document.createElement("div"));
+            probe.style.color = "color-mix(in srgb, var(--text-accent) 60%, transparent)";
+            const colors = {
+                line: getComputedStyle(el).borderBottomColor,
+                divider: getComputedStyle(hr).borderTopColor,
+                accent: getComputedStyle(probe).color,
+            };
+            hr.remove();
+            probe.remove();
+            return colors;
+        });
+        expect(line).toBe(accent);
+        expect(line).not.toBe(divider);
+    });
+
+    // Closer to the next note's date than to the note it ends, the line reads
+    // as the top of the next day (D-012).
+    test("leaves less space below the line between notes than above it", async ({ obsidian }) => {
+        const block = (await openStream(obsidian.page)).locator(".daily-note-block").first();
+        const { above, below } = await block.evaluate((el) => ({
+            above: parseFloat(getComputedStyle(el).paddingBottom),
+            below: el.nextElementSibling!.getBoundingClientRect().top - el.getBoundingClientRect().bottom,
+        }));
+        expect(below).toBeLessThan(above);
+    });
+
+    // Twice the space below a note's properties, so the date starts a new note
+    // and does not read as one more line of the header (D-012).
+    test("leaves twice the space below the properties between the line and the date", async ({ obsidian }) => {
+        const container = await openStream(obsidian.page);
+        await expect(container.locator(".daily-note-block .metadata-container").first()).toBeVisible();
+        const { belowProperties, belowLine } = await container.evaluate((stream) => {
+            const block = stream.querySelector(".daily-note-block")!;
+            const panel = stream.querySelector(".daily-note-block .metadata-container")!;
+            return {
+                belowProperties: parseFloat(getComputedStyle(panel).marginBlockEnd),
+                belowLine: block.nextElementSibling!.getBoundingClientRect().top - block.getBoundingClientRect().bottom,
+            };
+        });
+        expect(belowLine).toBe(2 * belowProperties);
+    });
+
+    // Off a phone, Obsidian pads the properties panel, which would set
+    // "Properties" further below a note's date than its text (D-012). 1rem on
+    // every device.
+    test("leaves the same space below each note's date, with or without properties", async ({ obsidian }) => {
+        const { page } = obsidian;
+        const path = await todayNote(page);
+        const before = await writeNote(page, path, "## Morning\n\nNo properties today.");
+        try {
+            const container = await openStream(page);
+            await expect(container.locator(".daily-note-block .metadata-container").first()).toBeVisible();
+            const spaces = await container.evaluate((stream) =>
+                Array.from(stream.querySelectorAll(".daily-note-header")).map((header) => {
+                    const next = header.nextElementSibling!;
+                    const panel = next.classList.contains("metadata-container");
+                    return {
+                        panel,
+                        space:
+                            parseFloat(getComputedStyle(header).marginBottom) +
+                            (panel ? parseFloat(getComputedStyle(next).paddingTop) : 0),
+                    };
+                })
+            );
+            expect(new Set(spaces.map(({ panel }) => panel))).toEqual(new Set([true, false]));
+            expect(new Set(spaces.map(({ space }) => space))).toEqual(new Set([16]));
+        } finally {
+            await restoreNote(page, path, before);
+        }
     });
 
     // On an iPhone, Obsidian's borders are one device pixel, which WebKit can
@@ -1582,9 +1662,13 @@ test.describe("daily notes stream in real Obsidian", () => {
     });
 
     // The panel is part of the note's header, so the text starts as far below
-    // it as below the title.
+    // it as it starts below the title. The title's large text leaves 0.5rem of
+    // its own space below its letters, so the margin below it is 0.5rem less
+    // (D-232).
     for (const first of ["## Heading", "Text."]) {
-        test(`starts the text as far below the properties as below the title: ${first}`, async ({ obsidian }) => {
+        test(`starts the text as far below the properties as below the title's letters: ${first}`, async ({
+            obsidian,
+        }) => {
             const { page } = obsidian;
             const note = "Notes/2026-09-25.md";
             await page.evaluate(async (text) => {
@@ -1603,7 +1687,7 @@ test.describe("daily notes stream in real Obsidian", () => {
                     const text = box(".daily-note-content > :first-child");
                     return [panel.top - box(".daily-note-header").bottom, text.top - panel.bottom];
                 });
-                expect(belowProperties).toBeCloseTo(aboveProperties, 0);
+                expect(belowProperties - aboveProperties).toBeCloseTo(8, 0);
             } finally {
                 await page.evaluate(async (path) => {
                     const file = window.app.vault.getFileByPath(path);

@@ -206,25 +206,47 @@ already in Obsidian's stylesheet, and setting one again could end up different.
 Splitting `tags: a, b` into two pills — Obsidian never splits a single value, so
 the stream would show tags that the vault's own panel calls not valid.
 
-## D-012 — More space around the line between notes (2026-09-21)
+## D-012 — More space above the line between notes than below it (2026-09-21)
 
-**Decision:** 4rem above and below the line between notes (`--size-4-16`), up
-from 3rem.
+**Decision:** 4rem above the line between notes (`--size-4-16`), and 3rem below
+it (`--size-4-12`), on every screen.
 
-**Why:** at 3rem the stream looked like a pile, not a series of days. 4rem is
-the widest spacing that still fits two notes on a phone screen.
+Below the date, 1rem to "Properties" or to the note's text, and 1.5rem below the
+properties panel (D-232), on every screen. Off a phone, the panel has 8 px of
+padding above and below, which the stream removes, as Obsidian does on a phone.
+
+**Why:** at 3rem above the line, the stream looked like a pile, not a series of
+days. Closer to the next note's date than to the note it ends, the line reads as
+the top of the next day. Below the line is twice the space below the properties,
+so the date starts a new note and does not read as one more line of the header.
+Off a phone, the panel's padding set "Properties" 1.5rem below the date, but a
+note's text 1rem below it. On a phone, both were 1rem. Measured between the
+letters, 1rem below the date looks as far as 1.5rem below the panel, because the
+date's large text leaves space below its letters.
 
 **Rejected:** space alone, with no line — the line is what marks where a note
 ends when it ends in the middle of a thought.
 
-**Rejected:** 4rem above and 6rem below, better on desktop — on a phone, the
-6rem pushes the next note under the floating navigation bar.
+**Rejected:** 4rem below — the line belonged to neither note. 2rem below — on a
+phone, the date was about halfway between the line and its properties. 2.5rem
+below — barely more than below the properties, so the header looked evenly
+spaced.
+
+**Rejected:** 1rem below the panel — too close to the note's text. 1.5rem and
+1.25rem below the date — the date looked further from "Properties" than the
+panel from the text. 0.5rem below every date — a note without properties had its
+first heading 9 px below the date. Pulling the panel up by its padding — the
+note's text then started further below the panel than the panel below the date
+(D-232).
+
+**Rejected:** 6rem below — on a phone, it pushes the next note under the
+floating navigation bar.
 
 **Rejected:** a date header that stays at the top — sticky positions are
 measured from the padded scroll area, so it sticks too low on desktop and in
 mid-air on mobile, and would need a position read from Obsidian's own interface.
 
-Changed by D-258: the line is 1 px on every device.
+Changed by D-258: the line is 1 px, in a softened accent color.
 
 ## D-013 — A click on a tag opens the search pane (2026-09-21)
 
@@ -4470,8 +4492,9 @@ moved the text when drawing finished.
 
 ## D-232 — The text starts as far below the properties as below the title (2026-11-15)
 
-**Decision:** the properties panel's bottom margin is the header's, `--size-4-4`
-(16 px), not Obsidian's `2rem`.
+**Decision:** the properties panel's bottom margin is `--size-4-6` (24 px), not
+Obsidian's `2rem`. That is 0.5rem more than below the date (D-012), so the text
+starts as far below the panel's edge as "Properties" below the date's letters.
 
 **Why:** the panel is part of the note's header, so turning properties on should
 not push the text further down. Since D-231 the stream is tighter around
@@ -5042,21 +5065,24 @@ named the note above, though the reader had not moved.
   something the reader can't see, and the pane's top still moves with the search
   bar.
 
-## D-258 — The line between notes is 1 px on every device (2026-12-02)
+## D-258 — The line between notes is 1 px, in a softened accent color (2026-12-02)
 
 **Decision:** changes D-012. The line between notes is `1px`, not Obsidian's
-`--border-width`, in the same border gray.
+`--border-width`, in the accent color (`--text-accent`) at 60%, mixed with
+`transparent`, on every device.
 
-**Why:** on an iPhone, `--border-width` is one device pixel (0.33 px), against 1
-px elsewhere. Next to a note's `---` divider, 2 px on every device, the line was
-hard to find, and a divider could be read as a note's end. WebKit also stores
-0.33 px as 0.328 px, so where a note ends just past the middle of a device
-pixel, the line is not drawn at all.
+**Why:** the gray line was hard to find, and a note's `---` divider, 2 px and
+the same gray, could be read as a note's end. On an iPhone, `--border-width` is
+one device pixel (0.33 px), against 1 px elsewhere. WebKit stores 0.33 px as
+0.328 px, so where a note ends just past the middle of a device pixel, the line
+is not drawn at all. At 1 px alone, desktop and iPad were unchanged. Links and
+dates use the accent, so themes keep it readable.
 
 **Rejected:**
 
-- The accent color, at full strength or 60% — easy to find, and kept as an
-  option if gray proves too faint. Gray was enough once the line was 1 px.
+- Gray at 1 px — fixed the iPhone, but left desktop and iPad as before.
+- Full accent — drew the eye on a page of short notes.
+- Accent at 40% — close to the old gray in light themes.
 - 0.5 px on an iPhone — always drawn, but 1 or 2 device pixels by position.
 - A thicker gray line, 2 or 3 px — heavier than needed on the Mac and iPad.
 - A shaded band across the pane — faint in light themes, and heavier.

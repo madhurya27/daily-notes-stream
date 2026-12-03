@@ -13,7 +13,9 @@
 .daily-notes-stream-container {
     display: flex;
     flex-direction: column;
-    gap: var(--size-4-16, 4rem);
+    /* Less than the note's own space above the line, so the line reads as the
+       top of the next day, and twice the space below the properties (D-012). */
+    gap: var(--size-4-12, 3rem);
     -webkit-user-select: text;
     user-select: text;
     cursor: auto;
@@ -27,9 +29,10 @@
 
 /* The line between notes is 1px, not Obsidian's border width: on an iPhone
    that is one device pixel, which is hard to see and which WebKit can round
-   away (D-258). */
+   away. It is in the accent color, softened, as a note's own divider is not
+   (D-258). */
 .daily-note-block {
-    border-bottom: 1px solid var(--background-modifier-border);
+    border-bottom: 1px solid color-mix(in srgb, var(--text-accent) 60%, transparent);
     padding-bottom: var(--size-4-16, 4rem);
 }
 
@@ -143,7 +146,8 @@
 }
 
 /* The title is the note's inline title. Obsidian sizes its em values from the
-   note's text size, not the interface's. */
+   note's text size, not the interface's. Its large text leaves its own space
+   below its letters, so its margin is 0.5rem less than the panel's (D-232). */
 .daily-note-header {
     margin-bottom: var(--size-4-4, 1rem);
     font-size: var(--font-adaptive-normal, var(--font-preferred-size));
@@ -201,11 +205,14 @@
 
 /* The panel is part of the note, so it uses the note's text size, which is what
    Obsidian's own panel gets from the editor around it. It is part of the
-   note's header too, so the text starts as far below it as below the title,
-   not Obsidian's 2rem (D-232). */
+   note's header too, so the text starts as far below it as below the title's
+   letters, not Obsidian's 2rem (D-232). Off a phone, Obsidian pads the panel,
+   which would set "Properties" further below the date than a note's text
+   (D-012). */
 .daily-notes-stream-container .metadata-container {
+    --metadata-padding: 0;
     font-size: var(--font-adaptive-normal, var(--font-preferred-size));
-    margin-block-end: var(--size-4-4, 1rem);
+    margin-block-end: var(--size-4-6, 1.5rem);
 }
 
 /* Obsidian styles a key and a value with `input.metadata-property-key-input`
@@ -373,13 +380,6 @@
 
 .daily-note-mention-excerpt > :last-child {
     margin-bottom: 0;
-}
-
-/* Tablet width and below. */
-@media (max-width: 768px) {
-    .daily-notes-stream-container {
-        gap: var(--size-4-8, 2rem);
-    }
 }
 
 /* Bigger tap areas on touch devices. Making the box itself bigger would push
