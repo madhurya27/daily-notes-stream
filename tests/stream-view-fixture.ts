@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { afterEach, vi } from "vitest";
 import { DailyNotesStreamView } from "../src/ui/stream-view";
 import type DailyNotesStreamPlugin from "../src/main";
 import type { DailyNoteService } from "../src/notes/daily-note-service";
@@ -13,6 +13,21 @@ import { BacklinkIndex } from "../src/notes/backlink-index";
 import { LinkChanges } from "../src/notes/link-changes";
 import { ReadingNotes } from "../src/stream/reading-notes";
 import { LayoutMemory } from "../src/stream/layout-memory";
+
+/** Every view the fixture made in this test. */
+const made: DailyNotesStreamView[] = [];
+
+/**
+ * Closes each view the test made, as Obsidian does. A view left with a timer
+ * waiting would run it after its test, and maybe after the file's jsdom is
+ * gone, which fails the run (D-199).
+ */
+afterEach(async () => {
+    for (const view of made.splice(0)) {
+        await view.onClose();
+        view.unload();
+    }
+});
 
 /** A fake `T`, holding only the members a test uses. */
 export function fake<T>(members: Partial<T>): T {
@@ -109,6 +124,21 @@ export function flushPromises(): Promise<void> {
 }
 
 /**
+ * A view with its real parts, loaded as Obsidian loads it and closed after the
+ * test. Make every stream view with this or the helpers below.
+ */
+export function makeView(
+    app: object = makeApp(),
+    plugin: DailyNotesStreamPlugin = makePlugin(),
+    service: DailyNoteService = makeService()
+) {
+    const view = new DailyNotesStreamView(new WorkspaceLeaf(asApp(app)), plugin, service);
+    view.load();
+    made.push(view);
+    return view;
+}
+
+/**
  * A view whose renderer, scroll controller and DOM lookups are fakes, not yet
  * opened. For tests that must do something between creating the view and
  * onOpen.
@@ -117,7 +147,7 @@ export function makeStubbedView(app: object = makeApp()) {
     __setMockNotes([]);
     const plugin = makePlugin();
     const service = makeService();
-    const view = new DailyNotesStreamView(new WorkspaceLeaf(asApp(app)), plugin, service);
+    const view = makeView(app, plugin, service);
     view["renderer"] = fake<NoteRenderer>({
         createBlock: vi.fn(() => document.createElement("div")),
         renderInto: vi.fn().mockResolvedValue({ component: new Component(), footer: Promise.resolve() }),

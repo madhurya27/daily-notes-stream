@@ -2,14 +2,14 @@ import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { DailyNotesStreamView } from "../../src/ui/stream-view";
 import { BASE_RESIZED } from "../../src/render/bases/note-bases";
 import { BATCH_SIZE } from "../../src/stream/note-stream";
-import { ItemView, Platform, TFile, WorkspaceLeaf } from "../mocks/obsidian";
+import { ItemView, Platform, TFile } from "../mocks/obsidian";
 import {
-    asApp,
     flushPromises,
     makeApp,
     makePlugin,
     makeService,
     makeStubbedView,
+    makeView,
     makeViewSetup,
 } from "../stream-view-fixture";
 
@@ -84,7 +84,7 @@ describe("DailyNotesStreamView — view API", () => {
     // than the view.
     it("draws Bases from the measurements the plugin keeps for every view", () => {
         const plugin = makePlugin();
-        const freshView = new DailyNotesStreamView(new WorkspaceLeaf(asApp(makeApp())), plugin, makeService());
+        const freshView = makeView(makeApp(), plugin, makeService());
 
         expect(freshView["renderer"]["bases"]["measured"]).toBe(plugin.layoutMemory.bases);
     });
@@ -93,7 +93,7 @@ describe("DailyNotesStreamView — view API", () => {
     // must last through both.
     it("reserves the heights the plugin keeps for every view", () => {
         const plugin = makePlugin();
-        const freshView = new DailyNotesStreamView(new WorkspaceLeaf(asApp(makeApp())), plugin, makeService());
+        const freshView = makeView(makeApp(), plugin, makeService());
 
         expect(freshView["stream"]["window"]["heights"]).toBe(plugin.layoutMemory.notes);
     });
@@ -102,7 +102,7 @@ describe("DailyNotesStreamView — view API", () => {
         const plugin = makePlugin();
         const app = makeApp();
         app.metadataCache.getFileCache = vi.fn().mockReturnValue({ frontmatter: { mood: "happy" } });
-        const freshView = new DailyNotesStreamView(new WorkspaceLeaf(asApp(app)), plugin, makeService());
+        const freshView = makeView(app, plugin, makeService());
 
         plugin.settings = {
             showProperties: true,
@@ -127,7 +127,7 @@ describe("DailyNotesStreamView — today's note", () => {
     it("asks the service whether a note it renders is today's", async () => {
         const plugin = makePlugin();
         const service = makeService();
-        const view = new DailyNotesStreamView(new WorkspaceLeaf(asApp(makeApp())), plugin, service);
+        const view = makeView(makeApp(), plugin, service);
         const file = new TFile("Notes/2025-01-01.md");
         const renderer = view["renderer"];
 

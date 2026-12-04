@@ -25,3 +25,7 @@ paths:
   reason is true.
 - **Each test checks one thing, as fast as it can.** It sets up and crosses only
   what that thing needs, so a failure names its cause (D-190).
+- **Make a stream view with `makeView`, `makeStubbedView` or `makeViewSetup`**
+  in `tests/stream-view-fixture.ts`, never with `new DailyNotesStreamView`. The
+  fixture closes each view after its test. An open view keeps its timers
+  waiting, and one that fires after the file's jsdom is gone fails the run.

@@ -17,7 +17,7 @@ import {
     type PluginManifest,
     type WorkspaceLeaf as Leaf,
 } from "./mocks/obsidian";
-import { asApp, fake, makeService } from "./stream-view-fixture";
+import { asApp, fake, makeService, makeView } from "./stream-view-fixture";
 import { __mockSettings, __mockMarkdownFiles, __setMockNotes, __setMockSettings } from "./mocks/daily-notes";
 
 function makeApp() {
@@ -939,7 +939,7 @@ describe("DailyNotesStreamPlugin — saveSettings", () => {
 
     it("refreshes every open stream view", async () => {
         const { plugin, app } = await loadPlugin();
-        const view = new DailyNotesStreamView(new WorkspaceLeaf(asApp(app)), plugin, makeService());
+        const view = makeView(app, plugin, makeService());
         const refresh = vi.spyOn(view, "refresh").mockResolvedValue(undefined);
         app.workspace.getLeavesOfType.mockReturnValue([{ view }]);
 
@@ -960,7 +960,7 @@ describe("DailyNotesStreamPlugin — saveSettings", () => {
 
     it("logs when a refresh fails", async () => {
         const { plugin, app } = await loadPlugin();
-        const view = new DailyNotesStreamView(new WorkspaceLeaf(asApp(app)), plugin, makeService());
+        const view = makeView(app, plugin, makeService());
         vi.spyOn(view, "refresh").mockRejectedValue(new Error("render blew up"));
         app.workspace.getLeavesOfType.mockReturnValue([{ view }]);
 
@@ -1082,7 +1082,7 @@ describe("DailyNotesStreamPlugin — forget-note-heights command", () => {
     it("empties the layout memory and re-estimates every open stream", async () => {
         vi.stubGlobal("BUILD_LABEL", "amber otter");
         const { plugin, app } = await loadPlugin();
-        const view = new DailyNotesStreamView(new WorkspaceLeaf(asApp(app)), plugin, makeService());
+        const view = makeView(app, plugin, makeService());
         const forgetHeights = vi.spyOn(view, "forgetHeights").mockImplementation(() => {});
         const other = { forgetHeights: vi.fn() };
         app.workspace.getLeavesOfType.mockReturnValue([{ view }, { view: other }]);
@@ -1143,7 +1143,7 @@ describe("DailyNotesStreamPlugin — forget-collapse-state command", () => {
     it("redraws every open stream, so what was folded shows open", async () => {
         vi.stubGlobal("BUILD_LABEL", "amber otter");
         const { plugin, app } = await loadPlugin();
-        const view = new DailyNotesStreamView(new WorkspaceLeaf(asApp(app)), plugin, makeService());
+        const view = makeView(app, plugin, makeService());
         const refresh = vi.spyOn(view, "refresh").mockResolvedValue();
         const other = { refresh: vi.fn() };
         app.workspace.getLeavesOfType.mockReturnValue([{ view }, { view: other }]);
@@ -1156,7 +1156,7 @@ describe("DailyNotesStreamPlugin — forget-collapse-state command", () => {
     it("logs a stream that fails to redraw", async () => {
         vi.stubGlobal("BUILD_LABEL", "amber otter");
         const { plugin, app } = await loadPlugin();
-        const view = new DailyNotesStreamView(new WorkspaceLeaf(asApp(app)), plugin, makeService());
+        const view = makeView(app, plugin, makeService());
         vi.spyOn(view, "refresh").mockRejectedValue(new Error("gone"));
         const error = vi.spyOn(console, "error").mockImplementation(() => {});
         app.workspace.getLeavesOfType.mockReturnValue([{ view }]);
