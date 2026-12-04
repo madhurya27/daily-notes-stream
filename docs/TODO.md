@@ -17,6 +17,15 @@ there is a screen recording of them (D-099).
       Obsidian's reading view of a long note had 0 in 48
       (`.dev/zcontrol.spec.ts`), but it is not a fair control: a single note
       loads, hides and adds nothing during a glide. Probe: `.dev/zcut.spec.ts`.
+      In 2,046 recorded glides (2026-11-13 to 12-03), 0.7% were cut short over
+      plain text, 4% over a Base, and 6–12% as math, Bases, a table and code
+      render ahead; owing made no difference. A third or more of a run's glides
+      may be cut short, and then none for hours: on 2026-12-03 evening, 0 in
+      225, including a `GLIDE_SWEEP` of every kind. So sweep only while it is
+      happening. 20% were cut short after 3 or more frames over 50 ms in the 5 s
+      before the flick, against 5% after fewer. A cut-short glide that stops
+      before its day draws fails `stream.spec.ts`'s "glides on as math, Bases, a
+      wide table and code render ahead" (D-191).
 - [ ] Remove the outline Obsidian draws around a property under the pointer: it
       suggests the property can be edited, which the read-only stream doesn't
       allow. Check desktop and the phone layout.
@@ -40,6 +49,13 @@ last, once the others are fixed.
       20 on each, never failed, and before the touch none had a shift or a
       running animation. 0 px is D-167's symptom, so something may still start
       compositing at the touch. Try it after the tests that run before it.
+- [ ] Find why `jump.spec.ts`'s "a hard flick stopped while owing carries on
+      with no finger on it" once moved the stream 0 px on its first flick, on an
+      iPad in landscape, 65th in a full suite. It did not fail again in 160
+      runs: the file 10 times in order, and its flick alone 150 times. Every
+      touch there starts on the note's header, beside its date link. A flick
+      that moves nothing now attaches what took the touch and what the page
+      heard; read that the next time it fails.
 - [ ] Find why Back sometimes lands off when no heights are remembered, outside
       iOS. Seen only in tests so far, but a reader could meet it.
       `history.spec.ts`'s test of it lands 233 px off about 1 time in 15, only

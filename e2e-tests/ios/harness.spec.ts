@@ -59,6 +59,33 @@ test("rest fails a stream that never stops moving", async ({ phone }) => {
     }
 });
 
+// A flick that moved nothing once failed with no clue why. Whatever takes the
+// touch, such as a notice over the stream, must show in the report.
+test("a flick that moves nothing reports what took the touch", async ({ phone }) => {
+    await phone.openStream();
+    await phone.jumpTo("2026-09-12");
+    await phone.run(() => {
+        const cover = document.body.appendChild(document.createElement("div"));
+        cover.className = "test-cover";
+        Object.assign(cover.style, { position: "fixed", inset: "0", zIndex: "9999" });
+    });
+    try {
+        await expect(phone.flick("down")).rejects.toThrow(/attached as "flick that moved nothing"/);
+
+        const attached = test.info().attachments.find(({ name }) => name === "flick that moved nothing");
+        const record = JSON.parse(attached!.body!.toString()) as {
+            under: string;
+            touches: { type: string; target: string }[];
+            scrolls: number;
+        };
+        expect(record.under).toContain("test-cover");
+        expect(record.touches[0]).toMatchObject({ type: "touchstart", target: expect.stringContaining("test-cover") });
+        expect(record.scrolls).toBe(0);
+    } finally {
+        await phone.run(() => document.querySelector(".test-cover")?.remove());
+    }
+});
+
 // The status bar's clock changes, so two screenshots of a screen that is not
 // moving would differ.
 test("a screenshot leaves out the status bar", async ({ phone }) => {

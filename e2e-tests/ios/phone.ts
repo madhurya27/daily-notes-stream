@@ -16,6 +16,14 @@ import {
 /**
  * How a glide ended, and what the stream did that can end one (`glideFaults`).
  */
+/** The note at the pane's top, by its index, and how far into it the top is. */
+type ReaderAt = { note: number; into: number };
+/** What the page heard during a flick (`readerAtFlickEnd`). */
+type FlickHeard = {
+    under: string | null;
+    touches: { type: string; target: string | null; x: number; y: number }[];
+    scrolls: number;
+};
 export type Glide = { ending: GlideEnding; faults: string[]; changes: GlideChange[] };
 import { keyboardAfterRun } from "./keyboard";
 import { connect, OBSIDIAN } from "./session";
@@ -177,6 +185,8 @@ export class Phone {
      * kept.
      */
     private sent: SentTouch[] | null = null;
+    /** Where the last stroke put the finger down, in the screen's points. */
+    private strokeStart = { x: 0, y: 0 };
     /**
      * Where the keyboard's keys are, for each layout. It only changes when the
      * screen turns.
@@ -1073,22 +1083,29 @@ export class Phone {
      * Quick thumb strokes, `up` to move down the stream, each one caught while
      * the last is still scrolling, as a reader's are. Returns once the last
      * scroll stops. Each stroke is `share` of the screen tall and takes `ms`;
-     * by default, a hard flick.
+     * by default, a hard flick. A flick that moved nothing fails, and attaches
+     * what the page heard (`readerAtFlickEnd`).
      */
     async flick(direction: "up" | "down", strokes = 1, { share = 0.7, ms = 60 } = {}): Promise<void> {
-        const before = await this.readerAt();
+        const before = await this.readerAtFlickStart();
         for (let i = 0; i < strokes; i++) await this.stroke(direction, share, ms);
         await this.rest();
-        const after = await this.readerAt();
+        const { after, heard } = await this.readerAtFlickEnd();
         const down = after.note > before.note || (after.note === before.note && after.into > before.into);
         const up = after.note < before.note || (after.note === before.note && after.into < before.into);
         const atTop = before.note === 0 && before.into <= 0;
         const blocked = direction === "up" ? !down && !(await this.atEnd()) : !up && !atTop;
-        if (blocked)
+        if (blocked) {
+            await base.info().attach("flick that moved nothing", {
+                body: JSON.stringify(heard),
+                contentType: "application/json",
+            });
             throw new Error(
                 `A flick ended no further than ${before.into} px into note ${before.note}, at ${after.into} px into note ${after.note}: the stream moved itself back, ` +
-                    "or something is in front of Obsidian, such as its Face ID lock."
+                    "or something is in front of Obsidian, such as its Face ID lock. " +
+                    'What the page heard is attached as "flick that moved nothing".'
             );
+        }
     }
 
     /** What the screen holds now, as a flick starts. */
@@ -1450,6 +1467,7 @@ export class Phone {
             { x, y: Math.round(height * from + below) },
             { x, y: Math.round(height * to + below) },
         ];
+        this.strokeStart = start;
         // One command for each stroke. Within one command, WebDriverAgent drags
         // the finger back to the start between strokes, which scrolls the
         // stream back.
@@ -1737,18 +1755,77 @@ export class Phone {
 
     /**
      * The note at the pane's top, by its index in the stream, and how far into
-     * it the top is. Not the scroll position: when empty blocks above get new
-     * heights after scrolling stops, the scroll position moves by as much as
-     * they change (ADR 0014), but the reader does not move at all.
+     * it the top is, as a flick starts. Not the scroll position: when empty
+     * blocks above get new heights after scrolling stops, the scroll position
+     * moves by as much as they change (ADR 0014), but the reader does not move
+     * at all. From then on, keeps each touch event the page gets and counts the
+     * pane's scroll events, until `readerAtFlickEnd`. In the same call, so a
+     * flick starts as soon after it as before there was a record, because what
+     * a record would catch may be a race.
      */
-    private readerAt(): Promise<{ note: number; into: number }> {
+    private readerAtFlickStart(): Promise<ReaderAt> {
         return this.run((s: string) => {
             const pane = document.querySelector(s)!.parentElement!;
+            const describe = (el: Element | null) => (el ? `${el.tagName}.${el.className}`.slice(0, 80) : null);
+            const heard: FlickHeard = { under: null, touches: [], scrolls: 0 };
+            const touch = (e: Event) => {
+                const { clientX, clientY } = (e as TouchEvent).changedTouches[0]!;
+                const target = describe(e.target as Element);
+                heard.touches.push({ type: e.type, target, x: Math.round(clientX), y: Math.round(clientY) });
+            };
+            const scroll = () => heard.scrolls++;
+            const kinds = ["touchstart", "touchend", "touchcancel"];
+            for (const kind of kinds) document.addEventListener(kind, touch, { capture: true, passive: true });
+            pane.addEventListener("scroll", scroll, { passive: true });
+            (window as unknown as { flickHeard: unknown }).flickHeard = {
+                heard,
+                describe,
+                stop: () => {
+                    for (const kind of kinds) document.removeEventListener(kind, touch, { capture: true });
+                    pane.removeEventListener("scroll", scroll);
+                },
+            };
             const paneTop = window.visibleTop(pane);
             const blocks = [...pane.querySelectorAll<HTMLElement>(".daily-note-block")];
             const note = blocks.findIndex((block) => block.getBoundingClientRect().bottom > paneTop);
             return { note, into: Math.round(paneTop - blocks[note]!.getBoundingClientRect().top) };
         }, STREAM);
+    }
+
+    /**
+     * Where the reader is once a flick has ended, as `readerAtFlickStart`
+     * reads it, and what the page heard since: each touch's start and end, with
+     * the element it landed on, how many scroll events the pane got, and what
+     * is now under the point where the strokes started. A touch that never
+     * reached the page, as with a lock screen in front, leaves no events.
+     */
+    private async readerAtFlickEnd(): Promise<{ after: ReaderAt; heard: FlickHeard }> {
+        const { width } = await this.windowSize();
+        return this.run(
+            (s: string, start: { x: number; y: number }, screenWidth: number) => {
+                const { heard, describe, stop } = (
+                    window as unknown as {
+                        flickHeard: {
+                            heard: FlickHeard;
+                            describe: (el: Element | null) => string | null;
+                            stop: () => void;
+                        };
+                    }
+                ).flickHeard;
+                stop();
+                const scale = window.innerWidth / screenWidth;
+                heard.under = describe(document.elementFromPoint(start.x * scale, start.y * scale));
+                const pane = document.querySelector(s)!.parentElement!;
+                const paneTop = window.visibleTop(pane);
+                const blocks = [...pane.querySelectorAll<HTMLElement>(".daily-note-block")];
+                const note = blocks.findIndex((block) => block.getBoundingClientRect().bottom > paneTop);
+                const after = { note, into: Math.round(paneTop - blocks[note]!.getBoundingClientRect().top) };
+                return { after, heard };
+            },
+            STREAM,
+            this.strokeStart,
+            width
+        );
     }
 
     scrollTop(): Promise<number> {

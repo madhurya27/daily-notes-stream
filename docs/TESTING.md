@@ -114,10 +114,11 @@ Appium's log is `.dev/appium.log`. WebDriverAgent's build log is
 A free account's profile lasts 7 days. Each run renews it, as long as Xcode
 still has the account. When a run fails:
 
-| Error                                                                   | Fix                                                                                    |
-| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `xcodebuild build-for-testing` failed; the build log says "No Accounts" | Xcode → Settings → Accounts: sign in to the Apple ID again                             |
-| Every test fails at once, "Unable to launch WebDriverAgent", code 65    | On the phone: Settings → General → VPN & Device Management → Apple Development → Trust |
+| Error                                                                          | Fix                                                                                                                                         |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `xcodebuild build-for-testing` failed; the build log says "No Accounts"        | Xcode → Settings → Accounts: sign in to the Apple ID again                                                                                  |
+| Every test fails at once, "Unable to launch WebDriverAgent", code 65           | On the phone: Settings → General → VPN & Device Management → Apple Development → Trust                                                      |
+| Code 65, and `.dev/appium.log` says "Timed out while enabling automation mode" | Run again, and watch the device as the run starts: approve automation when it asks, with Touch ID on the iPad or the passcode on the iPhone |
 
 ## Verification
 
@@ -284,4 +285,6 @@ not set up, or no file matches.
 An e2e failure is recorded in `test-results/runs/<start time>.json`, and its
 traces in `test-results/artifacts/<start time>/`. Each run has its own, and they
 are kept until deleted. The iPhone and iPad tests use `ios-runs/` and
-`ios-artifacts/`.
+`ios-artifacts/`. A test's records, such as a glide's or a flick's that moved
+nothing, are in the run's JSON under its `attachments`, base64-encoded in
+`body`.
