@@ -3032,6 +3032,12 @@ ships, because the plugin bundles no dependencies.
 - Deleting the lockfile — resolves every package again, to fix a dozen.
 - Forcing `esbuild` 0.28 — outside the range vite 7 asks for, for a low-severity
   warning.
+- Forcing `minimatch` 11 on the packages that ask for 9 or 10 (such as
+  `eslint-plugin-n` and Stryker) and `glob` 14 on `@appium/support` 7 (it asks
+  for 13.0.6) — a major version past what each was tested with. The `minimatch`
+  warning is in `escape()`, which nothing on an old `minimatch` calls. The
+  `glob` one can only slow our own tests. Both warnings are dismissed instead;
+  appium 4 drops `glob`.
 
 ## D-167 — Nothing in the stream fades on mobile (2026-10-20)
 
