@@ -11,6 +11,7 @@ import { recordingAsked, screenshotsAsked } from "../recording-asked";
 import { writeWebp } from "../../scripts/recording.mjs";
 import { FRAMES, startScreenCapture, type Scene } from "./screen-capture";
 import { APPIUM_PORT } from "./session";
+import { buildPointingAtLog } from "./wda-build";
 
 /**
  * Gets an iPhone or iPad connected by USB ready for `phone.ts`: the XCUITest
@@ -74,17 +75,20 @@ function installDriver(env: NodeJS.ProcessEnv): void {
  */
 function buildWebDriverAgent(env: NodeJS.ProcessEnv): void {
     const project = join(env.APPIUM_HOME!, "node_modules/appium-xcuitest-driver/node_modules/appium-webdriveragent");
-    execFileSync(
-        "xcodebuild",
-        [
-            "build-for-testing",
-            ...["-project", join(project, "WebDriverAgent.xcodeproj"), "-scheme", "WebDriverAgentRunner"],
-            ...["-destination", "generic/platform=iOS", "-derivedDataPath", env.IOS_WDA_DATA!],
-            "-allowProvisioningUpdates",
-            `DEVELOPMENT_TEAM=${env.IOS_TEAM_ID}`,
-            `PRODUCT_BUNDLE_IDENTIFIER=${env.IOS_WDA_BUNDLE}`,
-        ],
-        { env, stdio: ["ignore", openSync(join(DEV, "wda-build.log"), "w"), "inherit"] }
+    const log = join(DEV, "wda-build.log");
+    buildPointingAtLog(log, () =>
+        execFileSync(
+            "xcodebuild",
+            [
+                "build-for-testing",
+                ...["-project", join(project, "WebDriverAgent.xcodeproj"), "-scheme", "WebDriverAgentRunner"],
+                ...["-destination", "generic/platform=iOS", "-derivedDataPath", env.IOS_WDA_DATA!],
+                "-allowProvisioningUpdates",
+                `DEVELOPMENT_TEAM=${env.IOS_TEAM_ID}`,
+                `PRODUCT_BUNDLE_IDENTIFIER=${env.IOS_WDA_BUNDLE}`,
+            ],
+            { env, stdio: ["ignore", openSync(log, "w"), "inherit"] }
+        )
     );
 }
 
