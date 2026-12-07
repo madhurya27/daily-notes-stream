@@ -683,16 +683,23 @@ the stream, and then, once scrolling stops, as `scrollTop` in the same frame.
 
 **Why:** a note above the reader that was rendered taller than its estimated
 height pushed the text down: e2e mobile, with anchoring off, measured 2673px.
-Chromium's own anchoring absorbs this. iOS's WebKit says yes to `CSS.supports`
-but keeps no place: a trace from a phone's Web Inspector showed the anchor never
-turned on. Tested on a phone, the shift kept the place, while setting
-`scrollTop` during scrolling still jumped.
+Chromium's own anchoring absorbs this. iOS's WebKit says yes to `CSS.supports`.
+Up to iOS 26 it kept no place: a trace from a phone's Web Inspector showed the
+anchor never turned on. From iOS 27 it keeps the place, but WebKit stops after 9
+corrections in a row until the next touch, and a glide past notes rendering
+above makes more than that. On an iPad on iOS 27.0, with its anchoring left on,
+the text on screen jumped 171–534 px in 7 frames of one flick (2026-12-07).
+Chromium has no such limit. Playwright's WebKit stops after 9 the same way, so a
+new WebKit can be checked without a device. Tested on a phone, the shift kept
+the place, while setting `scrollTop` during scrolling still jumped.
 
 **Rejected:** setting `scrollTop` during scrolling — it jumped on a phone. Only
 correcting once scrolling stops — the jump shows first. Also making up for
 blocks that reach into the pane — a fold arrow tapped there makes the note grow
 below the reader's place, and moving the scroll would take that place away.
 Keeping the place on every platform — it doubles Chromium's own correction.
+Leaving the place to iOS 27's WebKit — it stops correcting partway through a
+glide.
 
 ## D-037 — A tap on the header title scrolls smoothly to the top, on mobile (2026-09-24)
 

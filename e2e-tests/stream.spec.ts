@@ -807,8 +807,9 @@ test.describe("daily notes stream in real Obsidian", () => {
             return { before, after: await top() };
         }
 
-        // iOS's WebKit does not keep the scroll position, so the text under the
-        // reader jumped by however much a note above grew. Here, Chromium acts
+        // iOS's WebKit stops keeping the scroll position partway through a
+        // glide (D-036), so the text under the reader jumped by however much a
+        // note above grew. Here, Chromium acts
         // as iOS.
         test.describe("where the platform has no scroll anchoring", () => {
             test.beforeEach(({ obsidian }) => withoutScrollAnchoring(obsidian.page));

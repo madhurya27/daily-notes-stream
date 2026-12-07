@@ -3270,8 +3270,8 @@ describe("ScrollAnchor", () => {
         expect(pane.hasClass("is-scroll-anchored")).toBe(false);
     });
 
-    // iOS's WebKit understands overflow-anchor but keeps no place. A trace from
-    // a phone showed the anchor never turned on, and the text jumped.
+    // iOS's WebKit understands overflow-anchor, but stops keeping the place
+    // partway through a glide (D-036).
     it("anchors in the iOS app, whatever CSS.supports claims", () => {
         vi.stubGlobal("CSS", { supports: () => true });
         Platform.isIosApp = true;

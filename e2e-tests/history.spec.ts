@@ -194,8 +194,8 @@ test.describe("history", () => {
         expect(frames).toEqual([left]);
     });
 
-    // iOS's WebKit does not keep the scroll position, so the stream keeps the
-    // reader's place itself.
+    // iOS's WebKit stops keeping the scroll position partway through a glide
+    // (D-036), so the stream keeps the reader's place itself.
     test.describe("where the platform has no scroll anchoring", () => {
         test.beforeEach(({ obsidian }) => withoutScrollAnchoring(obsidian.page));
         test.afterEach(({ obsidian }) => restoreScrollAnchoring(obsidian.page));

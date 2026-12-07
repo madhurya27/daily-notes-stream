@@ -83,8 +83,9 @@ test.describe("tapping the header title", () => {
             await page.keyboard.press("Escape");
         });
 
-        // iOS's WebKit does not keep the scroll position, so the stream keeps
-        // the reader's place itself, and must not stop before the top here.
+        // iOS's WebKit stops keeping the scroll position partway through a
+        // glide (D-036), so the stream keeps the reader's place itself, and
+        // must not stop before the top here.
         test.describe("where the platform has no scroll anchoring", () => {
             /**
              * Notes between the top and the oldest, tall enough to grow taller

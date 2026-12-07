@@ -34,10 +34,10 @@ type Place = { el: Element; top: number; height: number }[];
 
 /**
  * Keeps the reader's place where the platform does not. Chromium keeps it
- * itself; iOS's WebKit does not. The place is the element at the top of the
- * pane. Anything that moves it is above the screen, where the reader did not
- * touch, so the move is undone. A fold arrow tapped on screen only changes what
- * is below it.
+ * itself; iOS's WebKit stops partway through a glide (D-036). The place is the
+ * element at the top of the pane. Anything that moves it is above the screen,
+ * where the reader did not touch, so the move is undone. A fold arrow tapped on
+ * screen only changes what is below it.
  *
  * A change is first shown by shifting the stream. Once scrolling stops, the
  * shift is moved into the scroll position. While iOS is scrolling, it ignores
@@ -179,7 +179,7 @@ export class ScrollAnchor {
         this.pane = scrollRoot;
         this.stepFrom = this.stillAt = scrollRoot.scrollTop;
         // iOS's WebKit understands overflow-anchor, so CSS.supports says yes,
-        // but it keeps no place. A trace on a phone showed it never turns on.
+        // but it stops keeping the place partway through a glide (D-036).
         if (!Platform.isIosApp && CSS.supports("overflow-anchor", "auto")) {
             this.markedStream = stream;
             return this.markStep();
