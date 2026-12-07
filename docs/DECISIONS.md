@@ -5096,3 +5096,31 @@ dates use the accent, so themes keep it readable.
   pseudo-elements on every note. On an iPad, a glide then failed to hand over
   what it owed in 2 of 17 runs, against 0 of 16 without them.
 - An accent bar at the line's center, or faint dots — less clear.
+
+Changed by D-259: the line is neutral by default, and the accent is a setting.
+
+## D-259 — A setting picks the color of the line between notes (2026-12-07)
+
+**Decision:** changes D-258. A dropdown, **Line between notes**, offers
+**Neutral**, the default, and **Accent color**, D-258's line. Neutral is the
+theme's `--background-modifier-border`. Either way, the line is 1 px. The view
+sets `is-neutral-line` on its `contentEl`.
+
+**Why:** in use since D-258, the gray line was easy enough to find in the
+default theme, so the accent was not needed by default. Its contrast with the
+page is 1.2 to 1.45 in the default theme, Minimal, Border and Obsidian Nord,
+light and dark; the accent's is about 2 to 3. In Minimal the day break is still
+harder to spot, because the date is smaller and gray. There, or for users who
+confuse the line with a note's `---` divider, the accent helps. Neutral follows
+a theme that tints its borders. D-258's 1 px, which fixed the line on an iPhone,
+stays.
+
+**Rejected:**
+
+- A switch — "off" could read as no line at all.
+- "Gray" — wrong in themes that tint their borders.
+- "Subtle" — names a look, not a color, next to "Accent color".
+- "Default" — says nothing of the color.
+- No line — the spacing was set around the line (D-012), and would need its own.
+- A custom color — one color rarely suits light and dark themes, and a CSS
+  snippet already does it.

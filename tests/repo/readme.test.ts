@@ -86,7 +86,18 @@ describe("README", () => {
     // found by skimming the headings.
     it("lists every setting, and its default, in a section of its own", () => {
         const section = readme.split(/^## /m).find((part) => part.startsWith("Settings\n")) ?? "";
-        type Row = { name?: string; heading?: string; items?: Row[]; control?: { key: keyof typeof DEFAULT_SETTINGS } };
+        type Row = {
+            name?: string;
+            heading?: string;
+            items?: Row[];
+            control?: { key: keyof typeof DEFAULT_SETTINGS; options?: Record<string, string> };
+        };
+        /** A setting's default as the README names it. */
+        const defaultOf = ({ key, options }: NonNullable<Row["control"]>) => {
+            const value = DEFAULT_SETTINGS[key];
+            if (options) return `(${options[String(value)]} by default)`;
+            return value ? "(on by default)" : "(off by default)";
+        };
         const rows = (
             new DailyNotesStreamSettingTab(
                 asApp({}),
@@ -98,7 +109,7 @@ describe("README", () => {
         for (const { name, heading, control } of rows) {
             const line = section.split("\n").find((text) => text.includes(`**${name ?? heading}**`));
             expect(line, `${name ?? heading} is not under ## Settings`).toBeDefined();
-            if (control) expect(line).toContain(DEFAULT_SETTINGS[control.key] ? "(on by default)" : "(off by default)");
+            if (control) expect(line).toContain(defaultOf(control));
         }
     });
 });

@@ -117,13 +117,14 @@ function makeCollapsible(store = makeStore()): CollapsibleManager {
 }
 
 function makeSettings(overrides: Partial<DailyNotesStreamSettings> = {}): () => DailyNotesStreamSettings {
-    const settings = {
+    const settings: DailyNotesStreamSettings = {
         showProperties: false,
         propertiesCollapsed: false,
         showLinkedMentions: false,
         linkedMentionsCollapsed: false,
         hideEmptyNotes: false,
         oneCardPerRow: false,
+        lineColor: "accent",
         ...overrides,
     };
     return () => settings;
@@ -202,6 +203,7 @@ describe("NoteRenderer.renderInto", () => {
             linkedMentionsCollapsed: false,
             hideEmptyNotes: false,
             oneCardPerRow: false,
+            lineColor: "accent",
         };
         app.metadataCache.getFileCache = vi.fn().mockReturnValue({ frontmatter: { title: "Test" } });
         renderer = new NoteRenderer(
@@ -221,6 +223,7 @@ describe("NoteRenderer.renderInto", () => {
             linkedMentionsCollapsed: false,
             hideEmptyNotes: false,
             oneCardPerRow: false,
+            lineColor: "accent",
         }; // as loadSettings() would
         const el = mount(renderer, await renderNote(renderer, new TFile("Notes/2025-01-01.md")));
 

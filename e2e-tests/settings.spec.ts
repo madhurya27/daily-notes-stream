@@ -95,7 +95,14 @@ test.describe("The plugin's settings tab", () => {
         const names = (group: number) => groups.nth(group).locator(".setting-item:visible .setting-item-name");
         const properties = ["Properties", "Show note properties", "Collapse properties by default"];
         await expect(groups).toHaveCount(3);
-        await expect(names(0)).toHaveText(["Hide empty notes", "One card per row"]);
+        await expect(names(0)).toHaveText(["Hide empty notes", "One card per row", "Line between notes"]);
+        // Obsidian adds a hidden copy of the dropdown to measure its width.
+        const line = groups
+            .nth(0)
+            .locator(".setting-item", { hasText: "Line between notes" })
+            .locator("select:not(.is-measuring)");
+        await expect(line.locator("option")).toHaveText(["Neutral", "Accent color"]);
+        await expect(line).toHaveValue("neutral");
         await expect(names(1)).toHaveText(properties);
         await expect(names(2)).toHaveText([
             "Linked mentions",
@@ -103,13 +110,30 @@ test.describe("The plugin's settings tab", () => {
             "Collapse linked mentions by default",
         ]);
         await expect(groups.locator(".setting-item-heading")).toHaveText(["Properties", "Linked mentions"]);
-        await expect(groups.locator(".setting-item:visible")).toHaveCount(8);
+        await expect(groups.locator(".setting-item:visible")).toHaveCount(9);
 
         const show = () => groups.nth(1).locator(".setting-item", { hasText: "Show note properties" });
         await show().locator(".checkbox-container").click();
         await expect(names(1)).toHaveText(properties.slice(0, 2));
         await show().locator(".checkbox-container").click();
         await expect(names(1)).toHaveText(properties);
+    });
+
+    test("saves the line color picked in its dropdown", async ({ obsidian, mobileLayout }) => {
+        const settings = await openPluginSettings(obsidian.page, mobileLayout);
+        const lineColor = () =>
+            obsidian.page.evaluate(() => window.app.plugins.plugins["daily-notes-stream"].settings.lineColor);
+        const line = settings
+            .locator(".setting-item", { hasText: "Line between notes" })
+            .locator("select:not(.is-measuring)");
+
+        await line.selectOption("accent");
+        try {
+            await expect.poll(lineColor).toBe("accent");
+        } finally {
+            await line.selectOption("neutral");
+        }
+        await expect.poll(lineColor).toBe("neutral");
     });
 
     test("lists its toggles in Obsidian's settings search", async ({ obsidian, mobileLayout }) => {

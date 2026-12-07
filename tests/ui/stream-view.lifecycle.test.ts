@@ -111,6 +111,7 @@ describe("DailyNotesStreamView — view API", () => {
             linkedMentionsCollapsed: false,
             hideEmptyNotes: false,
             oneCardPerRow: false,
+            lineColor: "accent",
         }; // as loadSettings() would
         const file = new TFile("Notes/2025-01-01.md");
         const renderer = freshView["renderer"];
@@ -495,6 +496,35 @@ describe("DailyNotesStreamView — wiring", () => {
         await view.onClose();
 
         expect(close).toHaveBeenCalledOnce();
+    });
+});
+
+describe("DailyNotesStreamView — line color", () => {
+    it("draws the line between notes in the accent color by default", async () => {
+        const { view } = await makeViewSetup();
+
+        expect(view.contentEl.hasClass("is-neutral-line")).toBe(false);
+    });
+
+    it("draws it neutral when the user picks neutral, from the start", async () => {
+        const setup = makeStubbedView();
+        setup.view["plugin"].settings.lineColor = "neutral";
+
+        await setup.view.onOpen();
+
+        expect(setup.view.contentEl.hasClass("is-neutral-line")).toBe(true);
+    });
+
+    it("follows the setting as it changes, since the plugin refreshes the view", async () => {
+        const { view } = await makeViewSetup();
+
+        view["plugin"].settings.lineColor = "neutral";
+        await view.refresh();
+        expect(view.contentEl.hasClass("is-neutral-line")).toBe(true);
+
+        view["plugin"].settings.lineColor = "accent";
+        await view.refresh();
+        expect(view.contentEl.hasClass("is-neutral-line")).toBe(false);
     });
 });
 

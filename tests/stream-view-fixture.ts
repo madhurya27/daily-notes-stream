@@ -78,6 +78,7 @@ export function makePlugin(): DailyNotesStreamPlugin {
             linkedMentionsCollapsed: false,
             hideEmptyNotes: false,
             oneCardPerRow: false,
+            lineColor: "accent",
         },
         collapseStore: new CollapsibleStateStore(asApp(app)),
         layoutMemory: new LayoutMemory(asApp(app)),

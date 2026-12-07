@@ -36,6 +36,12 @@
     padding-bottom: var(--size-4-16, 4rem);
 }
 
+/* The "Neutral" setting: the theme's border color, as other lines in Obsidian
+   are (D-259). */
+.is-neutral-line .daily-note-block {
+    border-bottom-color: var(--background-modifier-border);
+}
+
 /* ScrollAnchor keeps the reader's place where the platform does not (iOS). The
    browser's own anchoring is off, so nothing corrects the scroll twice. The
    stream is drawn shifted until scrolling stops and the shift is moved into the

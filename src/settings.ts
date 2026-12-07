@@ -8,7 +8,11 @@ export interface DailyNotesStreamSettings {
     linkedMentionsCollapsed: boolean;
     hideEmptyNotes: boolean;
     oneCardPerRow: boolean;
+    lineColor: LineColor;
 }
+
+/** The color of the line between notes (D-259). */
+export type LineColor = "accent" | "neutral";
 
 export const DEFAULT_SETTINGS: DailyNotesStreamSettings = {
     showProperties: true,
@@ -17,9 +21,13 @@ export const DEFAULT_SETTINGS: DailyNotesStreamSettings = {
     linkedMentionsCollapsed: false,
     hideEmptyNotes: false,
     oneCardPerRow: false,
+    lineColor: "neutral",
 };
 
 type SettingKey = keyof DailyNotesStreamSettings;
+
+/** The settings that are a switch. */
+type ToggleKey = { [K in SettingKey]: DailyNotesStreamSettings[K] extends boolean ? K : never }[SettingKey];
 
 export class DailyNotesStreamSettingTab extends PluginSettingTab {
     plugin: DailyNotesStreamPlugin;
@@ -45,6 +53,15 @@ export class DailyNotesStreamSettingTab extends PluginSettingTab {
                 "One card per row",
                 "When a Base too wide for a phone or tablet shows as cards, give each card the note's full width."
             ),
+            {
+                name: "Line between notes",
+                desc: "The line that separates one day from the next. Neutral matches the other lines in Obsidian, a light gray in most themes.",
+                control: {
+                    type: "dropdown",
+                    key: "lineColor",
+                    options: { neutral: "Neutral", accent: "Accent color" },
+                },
+            },
             this.section(
                 "Properties",
                 toggle(
@@ -72,7 +89,7 @@ export class DailyNotesStreamSettingTab extends PluginSettingTab {
 
     /** Saved through the plugin, which draws every open stream again. */
     async setControlValue(key: string, value: unknown): Promise<void> {
-        this.plugin.settings[key as SettingKey] = value as boolean;
+        Object.assign(this.plugin.settings, { [key]: value });
         await this.plugin.saveSettings();
     }
 
@@ -86,8 +103,8 @@ export class DailyNotesStreamSettingTab extends PluginSettingTab {
     }
 }
 
-type Toggle = { name: string; desc: string; control: { type: "toggle"; key: SettingKey } };
+type Toggle = { name: string; desc: string; control: { type: "toggle"; key: ToggleKey } };
 
-function toggle(key: SettingKey, name: string, desc: string): Toggle {
+function toggle(key: ToggleKey, name: string, desc: string): Toggle {
     return { name, desc, control: { type: "toggle", key } };
 }

@@ -138,6 +138,7 @@ describe("NoteRenderer, a note by section", () => {
                 linkedMentionsCollapsed: false,
                 hideEmptyNotes: false,
                 oneCardPerRow: false,
+                lineColor: "accent",
             }),
             highlighter,
             new BaseMeasurements(),

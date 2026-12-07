@@ -162,6 +162,7 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         this.containerEl.insertBefore(this.searchBar.el, this.contentEl);
 
         const streamContainerEl = this.contentEl.createDiv({ cls: "daily-notes-stream-container" });
+        this.syncLineColor();
 
         // Follows Obsidian's "Readable line length" setting.
         const syncReadableWidth = () => {
@@ -379,7 +380,13 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         if (this.lifecycle === "open") this.stream.window.forgetHeights();
     }
 
+    /** Colors the line between notes as the plugin's setting says (D-259). */
+    private syncLineColor(): void {
+        this.contentEl.toggleClass("is-neutral-line", this.plugin.settings.lineColor === "neutral");
+    }
+
     async refresh(): Promise<void> {
+        this.syncLineColor();
         await this.stream.refresh();
         this.reading.announceSoon();
     }

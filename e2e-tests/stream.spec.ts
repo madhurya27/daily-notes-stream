@@ -312,25 +312,45 @@ test.describe("daily notes stream in real Obsidian", () => {
         });
     });
 
-    // A note's own `---` divider is a gray line, which could be read as the
-    // note's end. The line between notes is in a softened accent color (D-258).
-    test("draws the line between notes in the accent color, unlike a note's divider", async ({ obsidian }) => {
+    // By default, the line is the theme's border color, as other lines in
+    // Obsidian are, and still 1 px (D-259).
+    test("draws the line between notes in the theme's border color by default", async ({ obsidian }) => {
         const block = (await openStream(obsidian.page)).locator(".daily-note-block").first();
-        const { line, divider, accent } = await block.evaluate((el) => {
+        const neutral = await colorOf(block, "var(--background-modifier-border)");
+
+        expect(await block.evaluate((el) => getComputedStyle(el).borderBottomColor)).toBe(neutral);
+        expect(await block.evaluate((el) => getComputedStyle(el).borderBottomWidth)).toBe("1px");
+    });
+
+    // A note's own `---` divider is a gray line, which could be read as the
+    // note's end. Users who find the gray line hard to tell apart pick the
+    // accent color, softened (D-258, D-259).
+    test("draws the line between notes in the accent color when set to it, unlike a note's divider", async ({
+        obsidian,
+    }) => {
+        const { page } = obsidian;
+        const setLineColor = (color: string) =>
+            page.evaluate(async (color) => {
+                const plugin = window.app.plugins.plugins["daily-notes-stream"];
+                plugin.settings.lineColor = color as typeof plugin.settings.lineColor;
+                await plugin.saveSettings();
+            }, color);
+        const block = (await openStream(page)).locator(".daily-note-block").first();
+        const accent = await colorOf(block, "color-mix(in srgb, var(--text-accent) 60%, transparent)");
+        const divider = await block.evaluate((el) => {
             const hr = el.querySelector(".daily-note-content")!.appendChild(document.createElement("hr"));
-            const probe = document.body.appendChild(document.createElement("div"));
-            probe.style.color = "color-mix(in srgb, var(--text-accent) 60%, transparent)";
-            const colors = {
-                line: getComputedStyle(el).borderBottomColor,
-                divider: getComputedStyle(hr).borderTopColor,
-                accent: getComputedStyle(probe).color,
-            };
+            const color = getComputedStyle(hr).borderTopColor;
             hr.remove();
-            probe.remove();
-            return colors;
+            return color;
         });
-        expect(line).toBe(accent);
-        expect(line).not.toBe(divider);
+
+        await setLineColor("accent");
+        try {
+            await expect.poll(() => block.evaluate((el) => getComputedStyle(el).borderBottomColor)).toBe(accent);
+            expect(accent).not.toBe(divider);
+        } finally {
+            await setLineColor("neutral");
+        }
     });
 
     // Closer to the next note's date than to the note it ends, the line reads
@@ -2160,3 +2180,14 @@ test.describe("daily notes stream in real Obsidian", () => {
         await expect(icon).toHaveCSS("cursor", "default");
     });
 });
+
+/** The color `css` computes to on the page of `el`. */
+function colorOf(el: Locator, css: string): Promise<string> {
+    return el.evaluate((_, css) => {
+        const probe = document.body.appendChild(document.createElement("div"));
+        probe.style.color = css;
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
+    }, css);
+}

@@ -136,6 +136,9 @@ that `pnpm run test:ios` covers.
   Any change to where the scrolling stops needs one.
 - On iOS, a flick keeps scrolling until it slows to a natural stop, however far
   down the stream is. **[e2e]** for the wait; **[ios]**.
+- The line between notes is 1 px, in the theme's border color. With **Line
+  between notes** set to Accent color, it is in a softened accent color.
+  **[e2e]**
 
 ### Jump to date
 

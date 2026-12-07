@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { DailyNotesStreamSettingTab, DEFAULT_SETTINGS } from "../src/settings";
+import { DailyNotesStreamSettingTab, DEFAULT_SETTINGS, type DailyNotesStreamSettings } from "../src/settings";
 import type DailyNotesStreamPlugin from "../src/main";
 import { asApp, fake } from "./stream-view-fixture";
 
@@ -14,8 +14,13 @@ function makeTab(plugin: ReturnType<typeof makePlugin>) {
     return new DailyNotesStreamSettingTab(asApp({}), fake<DailyNotesStreamPlugin>(plugin));
 }
 
-/** The definitions' shape here: switches, and groups of them. */
-type Toggle = { name: string; desc: string; visible?: () => boolean; control: { type: string; key: string } };
+/** The definitions' shape here: controls, and groups of them. */
+type Toggle = {
+    name: string;
+    desc: string;
+    visible?: () => boolean;
+    control: { type: string; key: string; options?: Record<string, string> };
+};
 type Group = { type: "group"; heading: string; items: Toggle[] };
 
 function definitionsOf(tab: DailyNotesStreamSettingTab) {
@@ -45,6 +50,10 @@ describe("DEFAULT_SETTINGS", () => {
     it("draws a Base's cards at Bases' own size until the user asks for one per row", () => {
         expect(DEFAULT_SETTINGS.oneCardPerRow).toBe(false);
     });
+
+    it("draws the line between notes neutral until the user picks the accent color", () => {
+        expect(DEFAULT_SETTINGS.lineColor).toBe("neutral");
+    });
 });
 
 describe("DailyNotesStreamSettingTab", () => {
@@ -54,6 +63,7 @@ describe("DailyNotesStreamSettingTab", () => {
         expect(outline(definitions)).toEqual([
             "Hide empty notes (hideEmptyNotes)",
             "One card per row (oneCardPerRow)",
+            "Line between notes (lineColor)",
             {
                 "[Properties]": [
                     "Show note properties (showProperties)",
@@ -70,8 +80,18 @@ describe("DailyNotesStreamSettingTab", () => {
         for (const item of definitions) if ("items" in item) expect(item.type, item.heading).toBe("group");
         for (const item of toggles(definitions)) {
             expect(item.desc, item.name).toBeTruthy();
-            expect(item.control.type, item.name).toBe("toggle");
+            expect(item.control.type, item.name).toBe(item.control.key === "lineColor" ? "dropdown" : "toggle");
         }
+    });
+
+    it("offers neutral, the default, then the accent color for the line between notes", () => {
+        const line = toggles(definitionsOf(makeTab(makePlugin()))).find((item) => item.control.key === "lineColor")!;
+
+        expect(Object.entries(line.control.options!)).toEqual([
+            ["neutral", "Neutral"],
+            ["accent", "Accent color"],
+        ]);
+        expect(line.desc).toContain("Neutral matches the other lines in Obsidian");
     });
 
     it.each([
@@ -91,14 +111,25 @@ describe("DailyNotesStreamSettingTab", () => {
         expect(drawn()).toContain(show);
     });
 
+    /** A value for each setting that differs from its default. */
+    const CHANGED: DailyNotesStreamSettings = {
+        showProperties: false,
+        propertiesCollapsed: true,
+        showLinkedMentions: false,
+        linkedMentionsCollapsed: true,
+        hideEmptyNotes: true,
+        oneCardPerRow: true,
+        lineColor: "accent",
+    };
+
     it.each(Object.keys(DEFAULT_SETTINGS) as (keyof typeof DEFAULT_SETTINGS)[])(
         "writes %s alone and saves through the plugin, which redraws its streams",
         async (key) => {
             const plugin = makePlugin();
 
-            await makeTab(plugin).setControlValue(key, !DEFAULT_SETTINGS[key]);
+            await makeTab(plugin).setControlValue(key, CHANGED[key]);
 
-            expect(plugin.settings).toEqual({ ...DEFAULT_SETTINGS, [key]: !DEFAULT_SETTINGS[key] });
+            expect(plugin.settings).toEqual({ ...DEFAULT_SETTINGS, [key]: CHANGED[key] });
             expect(plugin.saveSettings).toHaveBeenCalledTimes(1);
         }
     );
