@@ -1,10 +1,11 @@
 name: CI
 
 # Every gate, and the e2e tests against Obsidian for Linux (D-227). The iPhone
-# and memory tests run locally.
+# and memory tests run locally. Changes wait on dev for the next release
+# (D-260).
 on:
     push:
-        branches: [main]
+        branches: [main, dev]
     pull_request:
     workflow_dispatch:
 

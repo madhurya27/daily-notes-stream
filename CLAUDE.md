@@ -45,27 +45,21 @@ pnpm run build && pnpm run seed   # fill .dev/demo-vault/ again with a realistic
 
 ## Releases
 
-On a branch, raise the version with
-`pnpm version <patch|minor|major> --no-git-tag-version` and commit it as
-`chore: release <version>`. On that branch, and never before, take the README
-screenshots that show what the release changes again, so they match what users
-install. If any directory image shows what changed, take them all again with
-`capture:screenshots:ios` and `capture:listing`, and ask me to upload them.
-After the squash merge, push `main` and wait for its CI run to pass; a failure
-stops the release. Then tag `main` with `git tag -a <version> -m <version>` and
-push the tag (D-214). The workflow then drafts the release with its files. Since
-`1.0.0`, write each release's notes from `git log --first-parent <last tag>..`:
-in plain words, say what a reader will notice. Show me the notes, and publish
-the release only once I approve them (D-115). They follow the rules for users'
-text in **Documentation**. List them under `### Changes`, then `### Fixes`,
-leaving out a heading with nothing under it. Start each fix with "Fixed an issue
-where…". Leave out what a user can't see, such as a change only to how the code
-is written.
+Work branches from `dev` and is squash-merged into `dev` with my approval.
+`main` moves only at a release (D-260).
 
-To clear warnings in the directory's scorecard, the user first runs **Review
-branch → Run preview scan** on the branch or tag, in the plugin's listing. After
-the release is published, **... → Check for new releases** finds it straight
-away.
+1. On a branch from `dev`:
+   `pnpm version <patch|minor|major> --no-git-tag-version`, committed as
+   `chore: release <version>`.
+2. On that branch, and never before, take again the README screenshots the
+   release changes. If a directory image changed, run `capture:screenshots:ios`
+   and `capture:listing`, and ask me to upload them.
+3. Squash-merge into `dev`; on `main`, `git merge --ff-only dev`.
+4. Push `main`; a failed CI run stops the release.
+5. `git tag -a <version> -m <version>` on `main`, and push the tag (D-214). The
+   workflow drafts the release.
+6. Write the notes from `git log --first-parent <last tag>..`, following
+   `.claude/rules/release.md`. Publish only once I approve them (D-115).
 
 ## Quality gates
 
@@ -103,15 +97,15 @@ Update the docs in the same branch as the change that makes them out of date:
   links to it.
 - `docs/DECISIONS.md` — smaller decisions: the decision, why, and what was
   rejected. Refer to one by its ID, such as `D-023`.
-- A new `D-` entry or ADR takes the next number after the last one on `main`,
+- A new `D-` entry or ADR takes the next number after the last one on `dev`,
   never after another branch's. When two branches take the same number, the one
   merged second renumbers its own.
 - `README.md` — features, install and use, for users.
 - `docs/TESTING.md` — a list of things to check by hand.
 - `docs/LISTING.md` — the descriptions in the plugin directory. Copy a change
   into the listing by hand.
-- `docs/TODO.md` — work still to do. Delete an item when it ships; the merges on
-  `main` record what shipped.
+- `docs/TODO.md` — work still to do. Delete an item when it is merged into
+  `dev`; the merges record what shipped.
 - `AGENTS.md` — copied word for word from the sample plugin. Change the code to
   match it, never the other way round. The exception is its npm commands: this
   repo uses pnpm.

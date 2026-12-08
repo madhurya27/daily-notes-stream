@@ -8,8 +8,8 @@ const steps = () => Object.values(workflow.jobs).flatMap(stepsOf);
 const commands = () => steps().map((step) => step.run ?? "");
 
 describe("CI workflow", () => {
-    it("runs on every push to main and every pull request", () => {
-        expect(workflow.on.push?.branches).toContain("main");
+    it("runs on every push to main or dev, and every pull request (D-260)", () => {
+        expect(workflow.on.push?.branches).toEqual(expect.arrayContaining(["main", "dev"]));
         expect(workflow.on).toHaveProperty("pull_request");
     });
 

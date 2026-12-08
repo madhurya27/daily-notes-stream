@@ -5131,3 +5131,31 @@ stays.
 - No line — the spacing was set around the line (D-012), and would need its own.
 - A custom color — one color rarely suits light and dark themes, and a CSS
   snippet already does it.
+
+## D-260 — Changes wait on `dev`; `main` moves only at a release (2026-12-08)
+
+**Decision:** work is squash-merged into a `dev` branch. At a release, `main`
+fast-forwards to `dev`. CI runs on pushes to both.
+
+**Why:** Obsidian's plugin directory shows the README on `main`, not the one in
+the release. After `6300d27` was pushed, the directory described a setting no
+release had. The README test needs every setting listed, so the README can't lag
+behind the code on the same branch.
+
+**Rejected:**
+
+- README edits only on the release branch — the README test would have to allow
+  missing settings.
+- Pushing `main` only at a release — CI would run only then.
+- A `--no-ff` merge of `dev` into `main` — a fast-forward keeps the first-parent
+  log (D-115) and the tag (D-214) as they are.
+
+## D-261 — Release notes describe each fix as the problem, in the past tense (2026-12-08)
+
+**Decision:** under `### Fixes`, each line says what was wrong, in the past
+tense: "The text below a Base jumped when the Base grew."
+
+**Why:** the heading already says each line is a fix.
+
+**Rejected:** starting each fix with "Fixed an issue where…" — it repeats the
+heading on every line.
