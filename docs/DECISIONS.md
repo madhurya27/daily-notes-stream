@@ -5202,3 +5202,22 @@ desktop and 7 ms at phone speed, against 151 ms and 526 ms cold.
   in a session with no stream open.
 - Reading several notes at once — one at a time lets input pause it sooner, and
   a read from memory is quick anyway.
+
+## D-264 — Dependabot waits 14 days before it moves the obsidian package (2026-12-09)
+
+**Decision:** extends D-240. Dependabot opens a pull request for a new
+`obsidian` version only 14 days after it is published on npm.
+
+**Why:** Obsidian publishes the package when a version enters early access. The
+version reached users 11 days later for 1.15.0 and 9 days later for 1.15.1.
+Until then, the pull request could not be merged: `minAppVersion` must equal the
+package's version, and raising it would leave out every reader without early
+access.
+
+**Rejected:**
+
+- Moving the package in the pin check, which reads the version users have
+  (D-239) — npm has no package for some app versions, such as 1.15.x, so the
+  check would need code to find the newest package users can run.
+- Closing each early pull request by hand — it happens at every Obsidian
+  release.

@@ -13,6 +13,7 @@ interface Update {
     schedule: { interval: string };
     allow?: { "dependency-name": string }[];
     "commit-message"?: { prefix: string };
+    cooldown?: { "default-days": number };
 }
 
 const updates = (): Update[] => (parse(readFileSync(CONFIG, "utf8")) as { updates: Update[] }).updates;
@@ -39,6 +40,12 @@ describe("Dependabot", () => {
     it("moves only the obsidian package", () => {
         expect(ecosystem("npm")?.directory).toBe("/");
         expect(ecosystem("npm")?.allow).toEqual([{ "dependency-name": "obsidian" }]);
+    });
+
+    // Obsidian puts a version on npm at early access, about 10 days before
+    // users get it (D-264).
+    it("waits for an obsidian version to reach users", () => {
+        expect(ecosystem("npm")?.cooldown).toEqual({ "default-days": 14 });
     });
 
     it("writes conventional commit subjects", () => {

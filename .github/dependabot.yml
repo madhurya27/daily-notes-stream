@@ -23,5 +23,8 @@ updates:
           day: monday
       allow:
           - dependency-name: obsidian
+      # Waits until users have the version, not just early access (D-264).
+      cooldown:
+          default-days: 14
       commit-message:
           prefix: build
