@@ -245,6 +245,46 @@ describe("DailyNotesStreamView — the note being read", () => {
         });
     });
 
+    describe("with short dates in the header (D-266)", () => {
+        async function openShort() {
+            const opened = await openView();
+            opened.view["plugin"].settings.shortHeaderDates = true;
+            return opened;
+        }
+
+        it("shows the note's date short, and tells Calendar the same", async () => {
+            const { view, heard, service, titleEl } = await openShort();
+            const date = moment("2025-03-11", "YYYY-MM-DD", true);
+            vi.mocked(service.parseNoteDate).mockReturnValue(date);
+
+            view.contentEl.dispatchEvent(new Event("scroll"));
+
+            expect(titleEl.textContent).toBe("11 Mar 2025");
+            expect(heard[0]!.date).toBe(date);
+        });
+
+        it("renames the header once the setting is turned on, with no scroll", async () => {
+            const { view, service, titleEl } = await openView();
+            vi.mocked(service.parseNoteDate).mockReturnValue(moment("2025-03-11", "YYYY-MM-DD", true));
+            vi.advanceTimersByTime(SCROLL_IDLE_MS);
+            expect(titleEl.textContent).toBe("2026-03-11");
+
+            view["plugin"].settings.shortHeaderDates = true;
+            await view.refresh();
+            vi.advanceTimersByTime(SCROLL_IDLE_MS);
+
+            expect(titleEl.textContent).toBe("11 Mar 2025");
+        });
+
+        it("keeps the name of a note whose name is not a date", async () => {
+            const { view, titleEl } = await openShort();
+
+            view.contentEl.dispatchEvent(new Event("scroll"));
+
+            expect(titleEl.textContent).toBe("2026-03-11");
+        });
+    });
+
     it("shows a renamed note's new name", async () => {
         // Obsidian renames a file by changing its TFile in place.
         const renamed = new TFile("Notes/2026-03-11.md");

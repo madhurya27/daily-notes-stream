@@ -32,7 +32,8 @@ import {
 import { isStreamPlace } from "../stream/scroll-position";
 import { sendLostClicks } from "./lost-clicks";
 import { ReadingNoteWatch } from "../stream/reading-note-watch";
-import type { Moment } from "../notes/moment";
+import { moment, type Moment } from "../notes/moment";
+import { shortDate } from "./header-title";
 
 export const VIEW_TYPE_DAILY_NOTES_STREAM = "daily-notes-stream-view";
 // A stack of cards (D-041).
@@ -122,15 +123,11 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
             // A delete or rename can be heard while the notes are still listed.
             () => (this.lifecycle === "open" && !this.placing ? this.stream.readingNote() : null),
             (note, scrolling) => {
+                const date = note && this.service.parseNoteDate(note.basename);
                 // The tab keeps the stream's name (D-254).
-                getViewTitle(this)?.setText(note?.basename ?? STREAM_NAME);
+                getViewTitle(this)?.setText(note ? this.headerName(note, date) : STREAM_NAME);
                 if (!note) return;
-                plugin.readingNotes.report({
-                    view: this,
-                    note,
-                    date: this.service.parseNoteDate(note.basename),
-                    scrolling,
-                });
+                plugin.readingNotes.report({ view: this, note, date, scrolling });
             },
             this.timers
         );
@@ -406,6 +403,14 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
     }
 
     /** Colors the line between notes as the plugin's setting says (D-259). */
+    /**
+     * `note`'s name in the header: its date, short, if the setting asks and
+     * the name is a date (D-266).
+     */
+    private headerName(note: TFile, date: Moment | null): string {
+        return this.plugin.settings.shortHeaderDates && date ? shortDate(date, moment()) : note.basename;
+    }
+
     private syncLineColor(): void {
         this.contentEl.toggleClass("is-neutral-line", this.plugin.settings.lineColor === "neutral");
     }

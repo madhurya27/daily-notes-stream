@@ -139,6 +139,7 @@ describe("NoteRenderer, a note by section", () => {
                 hideEmptyNotes: false,
                 oneCardPerRow: false,
                 lineColor: "accent",
+                shortHeaderDates: false,
             }),
             highlighter,
             new BaseMeasurements(),

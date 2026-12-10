@@ -51,6 +51,10 @@ describe("DEFAULT_SETTINGS", () => {
         expect(DEFAULT_SETTINGS.oneCardPerRow).toBe(false);
     });
 
+    it("names notes in the header as they are named until the user asks for short dates", () => {
+        expect(DEFAULT_SETTINGS.shortHeaderDates).toBe(false);
+    });
+
     it("draws the line between notes neutral until the user picks the accent color", () => {
         expect(DEFAULT_SETTINGS.lineColor).toBe("neutral");
     });
@@ -64,6 +68,7 @@ describe("DailyNotesStreamSettingTab", () => {
             "Hide empty notes (hideEmptyNotes)",
             "One card per row (oneCardPerRow)",
             "Line between notes (lineColor)",
+            "Short dates in the header (shortHeaderDates)",
             {
                 "[Properties]": [
                     "Show note properties (showProperties)",
@@ -120,6 +125,7 @@ describe("DailyNotesStreamSettingTab", () => {
         hideEmptyNotes: true,
         oneCardPerRow: true,
         lineColor: "accent",
+        shortHeaderDates: true,
     };
 
     it.each(Object.keys(DEFAULT_SETTINGS) as (keyof typeof DEFAULT_SETTINGS)[])(

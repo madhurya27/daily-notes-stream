@@ -95,7 +95,12 @@ test.describe("The plugin's settings tab", () => {
         const names = (group: number) => groups.nth(group).locator(".setting-item:visible .setting-item-name");
         const properties = ["Properties", "Show note properties", "Collapse properties by default"];
         await expect(groups).toHaveCount(3);
-        await expect(names(0)).toHaveText(["Hide empty notes", "One card per row", "Line between notes"]);
+        await expect(names(0)).toHaveText([
+            "Hide empty notes",
+            "One card per row",
+            "Line between notes",
+            "Short dates in the header",
+        ]);
         // Obsidian adds a hidden copy of the dropdown to measure its width.
         const line = groups
             .nth(0)
@@ -110,7 +115,7 @@ test.describe("The plugin's settings tab", () => {
             "Collapse linked mentions by default",
         ]);
         await expect(groups.locator(".setting-item-heading")).toHaveText(["Properties", "Linked mentions"]);
-        await expect(groups.locator(".setting-item:visible")).toHaveCount(9);
+        await expect(groups.locator(".setting-item:visible")).toHaveCount(10);
 
         const show = () => groups.nth(1).locator(".setting-item", { hasText: "Show note properties" });
         await show().locator(".checkbox-container").click();

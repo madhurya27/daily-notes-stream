@@ -5239,3 +5239,25 @@ webdriverio's come from our own tests.
 
 - An override to `css-what` 8 — untested with `cheerio-select`, for a warning
   our tests cannot trigger.
+
+## D-266 — A setting shows short dates in the header (2026-12-10)
+
+**Decision:** extends D-254. **Short dates in the header**, off by default,
+names the note being read by its day and month, such as `10 Sep`, with the year
+only when it is not this year. Month names follow Obsidian's language. A note
+whose name is not a date keeps its name. The tab, the Back menu and Calendar are
+not changed.
+
+**Why:** on an iPhone the header leaves the title about 150 px beside its
+buttons, and a name that does not fit is cut with "…". A format such as
+`Wednesday, 10 September 2026` showed `Wednesda…`, which names no day. The short
+form is the narrowest that still names one. It is read from the date already
+parsed for Calendar, so scrolling does no more work.
+
+**Rejected:**
+
+- The short form on by default, or only when the name is long — no width fits
+  every text size and zoom, and the reader's own format is what they chose.
+- Measuring whether the name fits, and shortening it only then — a layout read
+  at each note crossed while scrolling.
+- Always with the year (`10 Sep 2026`) — about as wide as `2026-09-10`.

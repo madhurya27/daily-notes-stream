@@ -9,6 +9,7 @@ export interface DailyNotesStreamSettings {
     hideEmptyNotes: boolean;
     oneCardPerRow: boolean;
     lineColor: LineColor;
+    shortHeaderDates: boolean;
 }
 
 /** The color of the line between notes (D-259). */
@@ -22,6 +23,7 @@ export const DEFAULT_SETTINGS: DailyNotesStreamSettings = {
     hideEmptyNotes: false,
     oneCardPerRow: false,
     lineColor: "neutral",
+    shortHeaderDates: false,
 };
 
 type SettingKey = keyof DailyNotesStreamSettings;
@@ -62,6 +64,11 @@ export class DailyNotesStreamSettingTab extends PluginSettingTab {
                     options: { neutral: "Neutral", accent: "Accent color" },
                 },
             },
+            toggle(
+                "shortHeaderDates",
+                "Short dates in the header",
+                "Name the note you're reading at the top by its day and month, such as 10 Sep, with the year only when it isn't this year. Helps a long date fit on a phone."
+            ),
             this.section(
                 "Properties",
                 toggle(

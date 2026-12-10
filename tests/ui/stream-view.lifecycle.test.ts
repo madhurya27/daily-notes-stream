@@ -112,6 +112,7 @@ describe("DailyNotesStreamView — view API", () => {
             hideEmptyNotes: false,
             oneCardPerRow: false,
             lineColor: "accent",
+            shortHeaderDates: false,
         }; // as loadSettings() would
         const file = new TFile("Notes/2025-01-01.md");
         const renderer = freshView["renderer"];

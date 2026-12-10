@@ -125,6 +125,7 @@ function makeSettings(overrides: Partial<DailyNotesStreamSettings> = {}): () => 
         hideEmptyNotes: false,
         oneCardPerRow: false,
         lineColor: "accent",
+        shortHeaderDates: false,
         ...overrides,
     };
     return () => settings;
@@ -204,6 +205,7 @@ describe("NoteRenderer.renderInto", () => {
             hideEmptyNotes: false,
             oneCardPerRow: false,
             lineColor: "accent",
+            shortHeaderDates: false,
         };
         app.metadataCache.getFileCache = vi.fn().mockReturnValue({ frontmatter: { title: "Test" } });
         renderer = new NoteRenderer(
@@ -224,6 +226,7 @@ describe("NoteRenderer.renderInto", () => {
             hideEmptyNotes: false,
             oneCardPerRow: false,
             lineColor: "accent",
+            shortHeaderDates: false,
         }; // as loadSettings() would
         const el = mount(renderer, await renderNote(renderer, new TFile("Notes/2025-01-01.md")));
 

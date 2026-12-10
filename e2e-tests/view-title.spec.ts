@@ -37,6 +37,27 @@ test("shows the note being read in the header, and follows the scroll", async ({
     await expect(title).toHaveText("2026-03-09");
 });
 
+// The year shows only outside the current year (D-266).
+test("shows the date short with Short dates in the header", async ({ obsidian }) => {
+    const { page } = obsidian;
+    const container = await openStream(page);
+    await scrollToNote(container, "Notes/2026-03-11.md");
+    const title = page.locator(`${STREAM} .view-header-title`);
+    await expect(title).toHaveText("2026-03-11");
+
+    const shortDates = (on: boolean) =>
+        page.evaluate(async (on) => {
+            const plugin = window.app.plugins.plugins["daily-notes-stream"];
+            plugin.settings.shortHeaderDates = on;
+            await plugin.saveSettings();
+        }, on);
+    await shortDates(true);
+    await expect(title).toHaveText(/^11 Mar( 2026)?$/);
+
+    await shortDates(false);
+    await expect(title).toHaveText("2026-03-11");
+});
+
 test("keeps the stream's name in its tab", async ({ obsidian }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "The phone layout shows no tabs.");
     const { page } = obsidian;
