@@ -5222,3 +5222,17 @@ access.
   check would need code to find the newest package users can run.
 - Closing each early pull request by hand — it happens at every Obsidian
   release.
+
+## D-265 — The css-what warning is dismissed (2026-12-10)
+
+**Decision:** extends D-166. The warning on `css-what` 6 is dismissed, not
+overridden.
+
+**Why:** the fix is in `css-what` 8, a major version past the 6 that
+`cheerio-select` asks for. `css-what` only misreads selectors it is given, and
+webdriverio's come from our own tests.
+
+**Rejected:**
+
+- An override to `css-what` 8 — untested with `cheerio-select`, for a warning
+  our tests cannot trigger.

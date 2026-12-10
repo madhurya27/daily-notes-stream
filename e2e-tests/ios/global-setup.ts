@@ -12,6 +12,7 @@ import { writeWebp } from "../../scripts/recording.mjs";
 import { FRAMES, startScreenCapture, type Scene } from "./screen-capture";
 import { APPIUM_PORT } from "./session";
 import { buildPointingAtLog } from "./wda-build";
+import { driverIsPinned, XCUITEST_VERSION } from "./xcuitest-driver";
 
 /**
  * Gets an iPhone or iPad connected by USB ready for `phone.ts`: the XCUITest
@@ -22,7 +23,6 @@ import { buildPointingAtLog } from "./wda-build";
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const DEV = join(REPO, ".dev");
 const APPIUM = join(REPO, "node_modules/.bin/appium");
-const XCUITEST = "xcuitest@12.13.3";
 
 /**
  * Xcode itself, because the command-line tools alone have no `devicectl` or iOS
@@ -63,8 +63,11 @@ function connectedPhone(env: NodeJS.ProcessEnv): string {
 
 function installDriver(env: NodeJS.ProcessEnv): void {
     const installed = execFileSync(APPIUM, ["driver", "list", "--installed", "--json"], { env, encoding: "utf8" });
-    if (!("xcuitest" in JSON.parse(installed)))
-        execFileSync(APPIUM, ["driver", "install", XCUITEST], { env, stdio: "inherit" });
+    const drivers = JSON.parse(installed);
+    if (!driverIsPinned(drivers)) {
+        if ("xcuitest" in drivers) execFileSync(APPIUM, ["driver", "uninstall", "xcuitest"], { env, stdio: "inherit" });
+        execFileSync(APPIUM, ["driver", "install", `xcuitest@${XCUITEST_VERSION}`], { env, stdio: "inherit" });
+    }
     const context = join(env.APPIUM_HOME!, "node_modules/appium-xcuitest-driver/build/lib/commands/context.js");
     writeFileSync(context, oneConsoleListener(readFileSync(context, "utf8")));
 }
