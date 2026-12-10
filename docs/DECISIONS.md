@@ -5261,3 +5261,30 @@ parsed for Calendar, so scrolling does no more work.
 - Measuring whether the name fits, and shortening it only then — a layout read
   at each note crossed while scrolling.
 - Always with the year (`10 Sep 2026`) — about as wide as `2026-09-10`.
+
+## D-267 — A pencil in the header edits the note the header names (2026-12-10)
+
+**Decision:** a pencil, the rightmost of the stream's header buttons, and the
+command **Edit current note**, open the note the header names (D-254) in the
+stream's tab, in editing view. The view keeps the note it last wrote to the
+title, and the pencil opens that one. While the header names no note, or once
+that note is deleted, it does nothing. On an iPhone the pencil leaves the title
+about 100 px, enough for `YYYY-MM-DD`; a longer name is cut with "…", as
+Obsidian cuts a long note title, unless **Short dates in the header** (D-266) is
+on.
+
+**Why:** the header's title says which note a tap edits, even on a touch screen.
+Reading the note being read again at the tap could open a note the header does
+not show: after a jump (D-256), or before the header catches up once still. The
+rightmost place is where a note's own header has its button to edit. "Current"
+is Obsidian's word, as in Search current file. Keeping the note costs one
+assignment per report, so scrolling does no more work.
+
+**Rejected:**
+
+- A pill floating over the notes, with the note's date — it covered text, needed
+  lifting above the status bar on desktop, and a layout to change its date.
+- A pencil in each note, sticky at its top — it covered the ends of lines, and
+  the scroll anchor's shift moved it on iOS.
+- Opening in the default view for new tabs — reading view, if set, cannot be
+  typed in.

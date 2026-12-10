@@ -153,6 +153,18 @@ export default class DailyNotesStreamPlugin extends Plugin {
             },
         });
 
+        this.addCommand({
+            id: "edit-current-note",
+            name: "Edit current note",
+            icon: "pencil",
+            checkCallback: (checking) => {
+                const view = this.app.workspace.getMostRecentLeaf()?.view;
+                if (!(view instanceof DailyNotesStreamView)) return false;
+                if (!checking) view.editCurrentNote();
+                return true;
+            },
+        });
+
         // A help for testing, to start with no saved heights. Only in a device
         // build.
         if (buildLabel()) {

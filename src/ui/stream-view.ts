@@ -90,6 +90,11 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
      * The notes they pass are not the reader's (D-254).
      */
     private placing = 0;
+    /**
+     * The note the header names, which the edit button edits (D-267). Set
+     * with the title, so a tap never edits a note the header does not show.
+     */
+    private named: TFile | null = null;
 
     /** `service` belongs to this view only (.claude/rules/invariants.md). */
     constructor(
@@ -126,6 +131,7 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
                 const date = note && this.service.parseNoteDate(note.basename);
                 // The tab keeps the stream's name (D-254).
                 getViewTitle(this)?.setText(note ? this.headerName(note, date) : STREAM_NAME);
+                this.named = note;
                 if (!note) return;
                 plugin.readingNotes.report({ view: this, note, date, scrolling });
             },
@@ -236,6 +242,9 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         this.collapsible.delegate(this, streamContainerEl);
         this.renderer.delegate(this, streamContainerEl);
 
+        // Added first, so it is the rightmost, where a note's own header has
+        // its button to edit (D-267).
+        this.addAction("pencil", "Edit current note", () => this.editCurrentNote());
         this.addAction("calendar-1", "Jump to date", () => this.promptJumpToDate());
         this.addAction("text-search", "Search", () => this.searchBar.open());
         // In iOS apps, a tap on the title bar scrolls to the top. A phone's
@@ -392,6 +401,20 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
 
     scrollToTop(): void {
         this.stream.scrollToTop();
+    }
+
+    /**
+     * Opens the note the header names in this tab, in editing view, whatever
+     * the default for new tabs. Back returns to the stream's place. Does
+     * nothing while the header names no note, or once its note is deleted:
+     * the header catches up only once things are still.
+     */
+    editCurrentNote(): void {
+        const note = this.named;
+        if (!note || this.app.vault.getFileByPath(note.path) !== note) return;
+        this.leaf.openFile(note, { state: { mode: "source" } }).catch((error) => {
+            console.error("DailyNotesStream: Failed to open a note to edit", error);
+        });
     }
 
     /**

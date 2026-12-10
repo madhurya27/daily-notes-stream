@@ -1,0 +1,116 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { TFile } from "../mocks/obsidian";
+import { makeApp, makeViewSetup } from "../stream-view-fixture";
+import { SCROLL_IDLE_MS } from "../../src/stream/scroll-anchor";
+import { moment } from "../../src/notes/moment";
+
+// The edit button edits the note the header names (D-267), never one read
+// again at the tap.
+describe("DailyNotesStreamView — editing the current note", () => {
+    const note = new TFile("Notes/2026-03-11.md");
+    const later = new TFile("Notes/2026-03-10.md");
+
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    async function openView(reading: TFile | null = note) {
+        const app = makeApp();
+        app.vault.getFileByPath.mockImplementation((path) => [note, later].find((f) => f.path === path) ?? null);
+        const { view } = await makeViewSetup(app);
+        Object.assign(view, { titleEl: document.createElement("div") });
+        vi.spyOn(view["stream"], "readingNote").mockReturnValue(reading);
+        const openFile = vi.spyOn(view.leaf, "openFile").mockResolvedValue();
+        const tap = () => view.actions.find((a) => a.title === "Edit current note")!.callback(new MouseEvent("click"));
+        return { view, app, openFile, tap };
+    }
+
+    it("is a pencil in the header", async () => {
+        const { view } = await openView();
+
+        expect(view.actions.find((a) => a.title === "Edit current note")!.icon).toBe("pencil");
+    });
+
+    it("opens the note the header names in this tab, in editing view", async () => {
+        const { view, openFile, tap } = await openView();
+        view.contentEl.dispatchEvent(new Event("scroll"));
+
+        tap();
+
+        expect(openFile).toHaveBeenCalledWith(note, { state: { mode: "source" } });
+    });
+
+    it("opens the note the header names, though another has since reached the middle", async () => {
+        const { view, openFile, tap } = await openView();
+        view.contentEl.dispatchEvent(new Event("scroll"));
+        vi.mocked(view["stream"].readingNote).mockReturnValue(later);
+
+        tap();
+
+        expect(openFile).toHaveBeenCalledWith(note, expect.anything());
+    });
+
+    it("opens the note when the header shows its date short (D-266)", async () => {
+        const { view, openFile, tap } = await openView();
+        view["plugin"].settings.shortHeaderDates = true;
+        vi.mocked(view["service"].parseNoteDate).mockReturnValue(moment("2026-03-11", "YYYY-MM-DD", true));
+        view.contentEl.dispatchEvent(new Event("scroll"));
+
+        tap();
+
+        expect(openFile).toHaveBeenCalledWith(note, expect.anything());
+    });
+
+    it("does the same from the command", async () => {
+        const { view, openFile } = await openView();
+        view.contentEl.dispatchEvent(new Event("scroll"));
+
+        view.editCurrentNote();
+
+        expect(openFile).toHaveBeenCalledWith(note, expect.anything());
+    });
+
+    it("does nothing while the header names no note", async () => {
+        const { view, openFile, tap } = await openView(null);
+        vi.advanceTimersByTime(SCROLL_IDLE_MS);
+
+        tap();
+        view.editCurrentNote();
+
+        expect(openFile).not.toHaveBeenCalled();
+    });
+
+    it("does nothing once the header stops naming a note", async () => {
+        const { view, openFile, tap } = await openView();
+        view.contentEl.dispatchEvent(new Event("scroll"));
+        vi.mocked(view["stream"].readingNote).mockReturnValue(null);
+        vi.advanceTimersByTime(SCROLL_IDLE_MS);
+
+        tap();
+
+        expect(openFile).not.toHaveBeenCalled();
+    });
+
+    // The header catches up once things are still.
+    it("does nothing when the named note was deleted before the header caught up", async () => {
+        const { view, app, openFile, tap } = await openView();
+        view.contentEl.dispatchEvent(new Event("scroll"));
+        app.vault.getFileByPath.mockReturnValue(null);
+
+        tap();
+
+        expect(openFile).not.toHaveBeenCalled();
+    });
+
+    it("logs a note that fails to open", async () => {
+        const { view, openFile, tap } = await openView();
+        view.contentEl.dispatchEvent(new Event("scroll"));
+        const error = new Error("locked");
+        openFile.mockRejectedValue(error);
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        tap();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(logged).toHaveBeenCalledWith("DailyNotesStream: Failed to open a note to edit", error);
+    });
+});

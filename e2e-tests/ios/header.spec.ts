@@ -352,3 +352,32 @@ test(`a tap on ${TO_TOP.name} from inside a long newest note glides to its title
         await restoreNotes(phone, written);
     }
 });
+
+// A phone's header has the least room for the title beside the buttons
+// (D-266).
+test("a tap on the pencil opens the note the header names for editing", async ({ phone }, testInfo) => {
+    await phone.openStream();
+    await phone.placeAt(`.daily-note-block[data-source-path="Journal/${OLD}.md"]`, -300);
+    const title = `${HEADER} .view-header-title`;
+    await expect.poll(() => phone.run((s: string) => document.querySelector(s)!.textContent, title)).toBe(OLD);
+    await phone.showHeader();
+    const whole = await phone.run((s: string) => {
+        const el = document.querySelector(s)!;
+        return el.scrollWidth <= el.clientWidth;
+    }, title);
+    await testInfo.attach("header", {
+        body: Buffer.from(await phone.screenshot(), "base64"),
+        contentType: "image/png",
+    });
+    expect(whole, "the title is cut short").toBe(true);
+
+    await phone.tapInHeader(`${HEADER} .view-action[aria-label="Edit current note"]`);
+
+    const opened = () =>
+        phone.run(() => {
+            const state = window.app.workspace.getMostRecentLeaf()!.view.getState();
+            return `${String(state.file)} ${String(state.mode)}`;
+        });
+    await expect.poll(opened).toBe(`Journal/${OLD}.md source`);
+    await phone.run(() => window.app.commands.executeCommandById("app:go-back"));
+});

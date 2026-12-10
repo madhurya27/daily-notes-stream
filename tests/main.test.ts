@@ -166,6 +166,7 @@ describe("DailyNotesStreamPlugin — onload", () => {
             "jump-to-date",
             "show-in-stream",
             "scroll-to-top",
+            "edit-current-note",
         ]);
         // The README tells readers to run these commands by these names.
         expect(plugin.commands.map((c) => c.name)).toEqual([
@@ -173,6 +174,7 @@ describe("DailyNotesStreamPlugin — onload", () => {
             "Jump to date",
             "Show in stream",
             "Scroll to top",
+            "Edit current note",
         ]);
         // The same icons as the ribbon and the view's header buttons.
         expect(plugin.commands.map((c) => c.icon)).toEqual([
@@ -180,6 +182,7 @@ describe("DailyNotesStreamPlugin — onload", () => {
             "calendar-1",
             "gallery-vertical-end",
             "arrow-up-to-line",
+            "pencil",
         ]);
         expect(plugin.settingTabs).toHaveLength(1);
     });
@@ -1053,6 +1056,34 @@ describe("DailyNotesStreamPlugin — scroll-to-top command", () => {
 
         check(plugin, false);
         expect(view.scrollToTop).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("DailyNotesStreamPlugin — edit-current-note command", () => {
+    const check = (p: DailyNotesStreamPlugin, checking: boolean) =>
+        p.commands.find((c) => c.id === "edit-current-note")!.checkCallback!(checking);
+
+    it.each([
+        ["no leaf", null],
+        ["a leaf holding another view", leafWithoutStream],
+    ])("is not offered with %s", async (_label, leaf) => {
+        const { plugin, app } = await loadPlugin();
+        app.workspace.getMostRecentLeaf.mockReturnValue(leaf);
+
+        expect(check(plugin, true)).toBe(false);
+    });
+
+    it("edits the current note of the stream in the most recent leaf", async () => {
+        const { plugin, app } = await loadPlugin();
+        const view = Object.create(DailyNotesStreamView.prototype) as DailyNotesStreamView;
+        view.editCurrentNote = vi.fn();
+        app.workspace.getMostRecentLeaf.mockReturnValue({ view });
+
+        expect(check(plugin, true)).toBe(true);
+        expect(view.editCurrentNote).not.toHaveBeenCalled();
+
+        check(plugin, false);
+        expect(view.editCurrentNote).toHaveBeenCalledTimes(1);
     });
 });
 

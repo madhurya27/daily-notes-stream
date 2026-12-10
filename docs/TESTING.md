@@ -242,6 +242,9 @@ Checks:
   or the arrow button on an iPad. The stream scrolls to the newest note and
   stays at the very top. Tapping the search or jump button does not scroll, nor
   does the title on an iPad. **[e2e]** **[ios]**
+- Scroll to a note, then tap the pencil in the header. The note the header names
+  opens for editing in the same tab, and Back returns to the same place in the
+  stream (D-267). **[e2e]**
 - On a phone, on iOS or Android, scroll down. The header and the bar at the
   bottom hide, and the text moves up into the header's place, as in a note.
   Scroll up, and both come back. At the top of the stream and after a jump, a
