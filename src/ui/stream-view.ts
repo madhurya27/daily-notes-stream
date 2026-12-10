@@ -136,8 +136,8 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         );
         this.searchBar = new SearchBar(this, this.timers, {
             search: (query) => void this.search.search(query),
-            next: () => void this.search.next(),
-            previous: () => void this.search.previous(),
+            next: () => this.search.next(),
+            previous: () => this.search.previous(),
             close: () => void this.search.close(),
         });
 

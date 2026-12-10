@@ -17,6 +17,8 @@ describe("StreamSearch", () => {
     let blocks: Map<TFile, HTMLElement>;
     let highlighter: SearchHighlighter;
     let status: string;
+    /** Every status shown, oldest first. */
+    let statuses: string[];
     let readied: TFile[];
     let centered: Range[];
     let top: TFile | null;
@@ -42,6 +44,7 @@ describe("StreamSearch", () => {
             })
         );
         status = "";
+        statuses = [];
         readied = [];
         centered = [];
         top = notes[0]!;
@@ -69,7 +72,10 @@ describe("StreamSearch", () => {
             },
             highlighter,
             { folds: (node) => folded(node), unfold: (node) => void unfolded.push(node) },
-            (text) => (status = text),
+            (text) => {
+                status = text;
+                statuses.push(text);
+            },
             (range) => shown(range)
         );
     });
@@ -419,5 +425,46 @@ describe("StreamSearch", () => {
         await Promise.all([typed, stepped]);
 
         expect(readied).toEqual([notes[1]]);
+    });
+
+    // A cold vault can take seconds to read, and every pause in typing asks
+    // for a search (D-262).
+    it("drops a search typed past before it starts", async () => {
+        const read = vi.fn(search["source"].read);
+        search["source"].read = read;
+
+        await Promise.all([search.search("mi"), search.search("milk")]);
+
+        expect(read).toHaveBeenCalledTimes(notes.length);
+        expect(status).toBe("3 notes");
+    });
+
+    it("shows nothing from a search typed past while it reads", async () => {
+        let readAll!: () => void;
+        const reading = new Promise<void>((resolve) => (readAll = resolve));
+        const read = search["source"].read;
+        search["source"].read = async (file) => {
+            await reading;
+            return read(file);
+        };
+
+        const typed = search.search("milk");
+        await Promise.resolve();
+        search["source"].read = read;
+        const retyped = search.search("bread");
+        readAll();
+        await Promise.all([typed, retyped]);
+
+        expect(statuses).toEqual(["2 notes"]);
+        expect([...CSS.highlights.get("daily-notes-search-match")!]).toHaveLength(2);
+    });
+
+    it("drops a step queued before a newer search", async () => {
+        await search.search("milk");
+
+        await Promise.all([search.next(), search.search("bread")]);
+
+        expect(readied).toEqual([]);
+        expect(status).toBe("2 notes");
     });
 });

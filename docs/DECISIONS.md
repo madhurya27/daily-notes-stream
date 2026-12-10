@@ -1246,7 +1246,7 @@ would be just as empty when the view opens. Its documentation only promises
 
 - A cache of each note's text, cleared on `modify` — repeats Obsidian's.
 - Dropping a search once a newer one replaces it — at 5 ms there is nothing to
-  save.
+  save. Later reversed for the first search, which reads every note (D-262).
 
 ## D-068 — Bases and wide content stay part of rendering the note (2026-09-28)
 
@@ -5159,3 +5159,23 @@ tense: "The text below a Base jumped when the Base grew."
 
 **Rejected:** starting each fix with "Fixed an issue where…" — it repeats the
 heading on every line.
+
+## D-262 — Search drops work the reader has moved past (2026-12-09)
+
+**Decision:** a newer search drops every search, step and refresh still waiting
+before it, and a search still reading shows no count once a newer one is asked
+for. While Enter's step still runs, the key's repeats are ignored; a separate
+press still steps.
+
+**Why:** on a Windows desktop with two or three years of notes, the first search
+took about 10 s, and every pause in typing queued another one behind it. Holding
+Enter queued about 30 steps a second, each loading and scrolling to its note, so
+the stream kept stepping for about a minute after the key was let go.
+
+**Rejected:**
+
+- Cancelling a search mid-read — the reads already asked for still finish, and
+  they fill Obsidian's cache for the next search.
+- Dropping every step asked for while one runs — quick separate presses would be
+  lost.
+- A longer typing pause — it slows every search to save the first.

@@ -41,7 +41,8 @@ type Direction = 1 | -1;
 /**
  * Moves through the notes that match a query, counted by note, and through the
  * highlights inside each (D-022). Every call runs after the calls before it, so
- * a step waits for the search typed before it.
+ * a step waits for the search typed before it. A newer search drops the work
+ * still waiting before it, and the count of a search still reading (D-262).
  */
 export class StreamSearch {
     private query = "";
@@ -56,6 +57,8 @@ export class StreamSearch {
     // Stryker disable next-line UnaryOperator: search sets it before any step finds a match.
     private range = -1;
     private queue: Promise<void> = Promise.resolve();
+    /** Made anew by each search, so older work can tell a newer one came. */
+    private newestSearch = {};
 
     constructor(
         private readonly source: NoteSource,
@@ -71,6 +74,7 @@ export class StreamSearch {
     ) {}
 
     search(query: string): Promise<void> {
+        this.newestSearch = {};
         return this.run(async () => {
             this.query = query;
             this.current = -1;
@@ -203,10 +207,18 @@ export class StreamSearch {
         return `${this.current + 1} / ${count}${hidden}`;
     }
 
+    /**
+     * Queues `task`, unless a newer search is asked for before it starts. Once
+     * it ends, shows the count only if no newer search was asked for.
+     */
     private run(task: () => Promise<void>): Promise<void> {
+        const asked = this.newestSearch;
         this.queue = this.queue
-            .then(task)
-            .then(() => this.onStatus(this.status()))
+            .then(async () => {
+                if (asked !== this.newestSearch) return;
+                await task();
+                if (asked === this.newestSearch) this.onStatus(this.status());
+            })
             .catch((e) => console.error("DailyNotesStream: Search failed", e));
         return this.queue;
     }

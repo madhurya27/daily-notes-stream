@@ -13,8 +13,9 @@ function labeled(el: HTMLElement, icon: string, label: string): HTMLElement {
 
 export interface SearchBarActions {
     search(query: string): void;
-    next(): void;
-    previous(): void;
+    /** Resolves once the step has scrolled to its match. */
+    next(): Promise<void>;
+    previous(): Promise<void>;
     close(): void;
 }
 
@@ -27,6 +28,8 @@ export class SearchBar {
     readonly el: HTMLElement;
     private readonly inputEl: HTMLInputElement;
     private readonly countEl: HTMLElement;
+    /** The step Enter last asked for, until it finishes. */
+    private stepping: Promise<void> | null = null;
     /** Made when the bar first opens: most streams are never searched. */
     private counts: ResizeObserver | null = null;
 
@@ -98,6 +101,14 @@ export class SearchBar {
         return counts;
     }
 
+    private step(back: boolean): void {
+        this.searchTyped.run();
+        const step = (this.stepping = back ? this.actions.previous() : this.actions.next());
+        void step.finally(() => {
+            if (this.stepping === step) this.stepping = null;
+        });
+    }
+
     private readonly searchTyped = this.timers.debounce(
         () => this.actions.search(this.inputEl.value),
         SEARCH_DEBOUNCE_MS,
@@ -108,9 +119,8 @@ export class SearchBar {
         if (evt.key === "Escape") {
             this.close();
         } else if (evt.key === "Enter") {
-            this.searchTyped.run();
-            if (evt.shiftKey) this.actions.previous();
-            else this.actions.next();
+            // A held key repeats faster than a step finishes (D-262).
+            if (!evt.repeat || !this.stepping) this.step(evt.shiftKey);
         } else {
             return;
         }

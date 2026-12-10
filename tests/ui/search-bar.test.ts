@@ -6,8 +6,8 @@ import { ViewTimers } from "../../src/stream/view-timers";
 describe("SearchBar", () => {
     let actions: {
         search: Mock<(query: string) => void>;
-        next: Mock<() => void>;
-        previous: Mock<() => void>;
+        next: Mock<() => Promise<void>>;
+        previous: Mock<() => Promise<void>>;
         close: Mock<() => void>;
     };
     let bar: SearchBar;
@@ -43,7 +43,12 @@ describe("SearchBar", () => {
         vi.useFakeTimers();
         vi.stubGlobal("ResizeObserver", FakeResizeObserver);
         FakeResizeObserver.made = [];
-        actions = { search: vi.fn(), next: vi.fn(), previous: vi.fn(), close: vi.fn() };
+        actions = {
+            search: vi.fn(),
+            next: vi.fn(() => Promise.resolve()),
+            previous: vi.fn(() => Promise.resolve()),
+            close: vi.fn(),
+        };
         component = new Component();
         component.load();
         timers = new ViewTimers();
@@ -177,6 +182,54 @@ describe("SearchBar", () => {
 
         expect(actions.previous).toHaveBeenCalledOnce();
         expect(actions.next).not.toHaveBeenCalled();
+    });
+
+    // A held key repeats about 30 times a second, faster than a step can load
+    // and scroll to its note (D-262).
+    it("ignores a held Enter's repeats while its step still runs", async () => {
+        let finish!: () => void;
+        actions.next.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+
+        press("Enter");
+        const repeat = press("Enter", { repeat: true });
+        finish();
+        await Promise.resolve();
+        press("Enter", { repeat: true });
+
+        expect(actions.next).toHaveBeenCalledTimes(2);
+        expect(repeat.defaultPrevented).toBe(true);
+    });
+
+    it("ignores a held Shift+Enter's repeats while its step still runs", () => {
+        actions.previous.mockReturnValueOnce(new Promise(() => {}));
+
+        press("Enter", { shiftKey: true });
+        press("Enter", { shiftKey: true, repeat: true });
+
+        expect(actions.previous).toHaveBeenCalledOnce();
+    });
+
+    it("ignores a held Enter's repeats while a later press's step still runs", async () => {
+        let finishFirst!: () => void;
+        actions.next.mockReturnValueOnce(new Promise((resolve) => (finishFirst = resolve)));
+        actions.next.mockReturnValueOnce(new Promise(() => {}));
+
+        press("Enter");
+        press("Enter");
+        finishFirst();
+        await Promise.resolve();
+        press("Enter", { repeat: true });
+
+        expect(actions.next).toHaveBeenCalledTimes(2);
+    });
+
+    it("steps on every separate press, even while a step runs", () => {
+        actions.next.mockReturnValue(new Promise(() => {}));
+
+        press("Enter");
+        press("Enter");
+
+        expect(actions.next).toHaveBeenCalledTimes(2);
     });
 
     it("closes on Escape", () => {
