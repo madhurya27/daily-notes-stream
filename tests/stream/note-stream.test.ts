@@ -2180,12 +2180,12 @@ describe("what a search moves through", () => {
             expect(await stream.readingSpot(notes[1]!)).toEqual({ text: null, offset: 0, fraction: 0.5, embeds: 0 });
         });
 
-        // A jump's note stays the one being read until the reader scrolls
-        // (D-256), wherever the line is.
-        it("is the top of the note's text on screen when the line is past its text", async () => {
+        // As on its linked mentions, or the gap below them, or below a jump's
+        // note (D-256).
+        it("is the end of the note's text when the line is past it", async () => {
             await drawn(notes[1]!, -300, 300);
 
-            expect(await stream.readingSpot(notes[1]!)).toMatchObject({ fraction: 0.5 });
+            expect(await stream.readingSpot(notes[1]!)).toMatchObject({ fraction: 1 });
         });
 
         it("is the start of the note's text when it starts below the line", async () => {

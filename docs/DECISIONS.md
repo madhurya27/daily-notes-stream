@@ -5296,8 +5296,9 @@ the text under the reading line (D-241) at the editor's middle.
 
 - **The spot:** the text under the line is found in the note's source. On an
   embed, which has no text there, the spot is that many embeds after the text
-  above it. How: `src/stream/reading-spot.ts`. When the line is past the note's
-  text, as after a jump (D-256), the spot is the top of what shows of its text.
+  above it. How: `src/stream/reading-spot.ts`. When the line is below the note's
+  text, as on its linked mentions or after a jump (D-256), the spot is the
+  note's end.
 - **Centering:** embeds above the spot draw after it and push it down, so the
   editor centers it again each time the note's height changes. It stops at the
   reader's first scroll, tap, click or key, or after a second without change.
@@ -5325,6 +5326,8 @@ CodeMirror's view (`editor.cm`), which is not in Obsidian's API.
   Base, a tall embed or a folded section, and in a long note until the editor
   measures it.
 - Obsidian's opening at a line (`eState.line`) — it drifts as embeds draw.
+- The top of what shows of the note's text when the line is below it — the
+  reader had just read the note's end, and the editor opened above it.
 - A map from each drawn section to its source lines — only notes drawn one
   section at a time have one.
 - Matching the block under the line to Obsidian's list of blocks — the stream

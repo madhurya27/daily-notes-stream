@@ -214,6 +214,43 @@ test.describe("editing the note being read", () => {
         await page.screenshot({ path: info.outputPath("editor.png") });
     });
 
+    // The line is in the space at the block's foot, where linked mentions
+    // would be.
+    test("opens at the note's end when the line is past its text", async ({ obsidian }, info) => {
+        const { page } = obsidian;
+        const container = await openStream(page);
+        const content = container.locator(`.daily-note-block[data-source-path="${NOTE}"] .daily-note-content`);
+        await expect
+            .poll(() =>
+                content.evaluate(async (content) => {
+                    const pane = content.closest(".daily-notes-stream-container")!.parentElement!;
+                    const off = () => {
+                        const middle = (window.visibleTop(pane) + pane.getBoundingClientRect().bottom) / 2;
+                        const below =
+                            (content.getBoundingClientRect().bottom +
+                                content.parentElement!.getBoundingClientRect().bottom) /
+                            2;
+                        return below - middle;
+                    };
+                    pane.scrollTop += off();
+                    await new Promise((resolve) => setTimeout(resolve, 400));
+                    return Math.abs(off()) < 2;
+                })
+            )
+            .toBe(true);
+        await page.screenshot({ path: info.outputPath("stream.png") });
+
+        await page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:edit-current-note"));
+
+        await expect(container).toHaveCount(0);
+        const lines = page.locator(".workspace-leaf.mod-active .cm-line");
+        await expect(lines.filter({ hasText: "Paragraph 40 of the day" })).toBeInViewport();
+        await expect(lines.filter({ hasText: "Fed the cat" }).last()).toBeInViewport();
+        const cursor = await page.evaluate(() => window.app.workspace.activeEditor!.editor!.getCursor().line);
+        expect(cursor).toBeGreaterThanOrEqual(LINES.lastIndexOf("- Fed the cat"));
+        await page.screenshot({ path: info.outputPath("editor.png") });
+    });
+
     test("opens in editing view when new tabs open in reading view", async ({ obsidian }) => {
         const { page } = obsidian;
         await page.evaluate(() => window.app.vault.setConfig("defaultViewMode", "preview"));

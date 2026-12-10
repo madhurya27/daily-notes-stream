@@ -565,19 +565,9 @@ export class NoteStream {
         let spot: ReadingSpot | null = null;
         await this.enqueue(async () => {
             const content = this.blocks.get(file.path)?.querySelector<HTMLElement>(`:scope > .${NOTE_CONTENT_CLASS}`);
-            if (content) spot = spotIn(content, this.spotLine(content));
+            if (content) spot = spotIn(content, readingLine(this.scrollRoot));
         });
         return spot;
-    }
-
-    /**
-     * The reading line, or once it is past `content`, as for a jump's note
-     * (D-256), the top of what shows of `content`.
-     */
-    private spotLine(content: HTMLElement): number {
-        const line = readingLine(this.scrollRoot);
-        const { top, bottom } = content.getBoundingClientRect();
-        return line <= bottom ? line : Math.max(top, visibleRect(this.scrollRoot).top);
     }
 
     /**
