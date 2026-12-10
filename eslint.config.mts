@@ -41,6 +41,41 @@ const notForCommentWidthOnly = <T extends { ignores?: string[] }>(configs: T[]):
 const WINDOW_APP_MESSAGE = "Use this.app.";
 const VIEW_TIMER_MESSAGE = "Start a view's timers on its ViewTimers, so they end with it (D-199).";
 
+/**
+ * Syntax the code that ships may not use. A config that adds to it for some
+ * files repeats it, as the later setting of a rule replaces the earlier one.
+ */
+const SRC_RESTRICTED_SYNTAX = [
+    {
+        selector: "ImportDeclaration[source.value='electron']",
+        message: "Electron is desktop-only; the manifest promises mobile.",
+    },
+    // An empty block's height is measured while running, so custom
+    // properties may be set from code (docs/DECISIONS.md, D-003).
+    // An inline overflow-x may be cleared, because only !important
+    // would beat it (D-172).
+    {
+        selector:
+            "CallExpression[callee.property.name='setProperty'][callee.object.property.name='style'][arguments.0.value!=/^--/]",
+        message: "Style through CSS classes; only custom properties may be set from code.",
+    },
+    {
+        selector:
+            "CallExpression[callee.property.name='removeProperty'][callee.object.property.name='style'][arguments.0.value!=/^(--|overflow-x$)/]",
+        message: "Style through CSS classes; only custom properties may be set from code.",
+    },
+    {
+        selector: "CallExpression[callee.property.name='setCssStyles']",
+        message: "Style through CSS classes; only custom properties may be set from code.",
+    },
+    // Elements created again would pile up registrations on the
+    // view. Use one listener on the container instead.
+    {
+        selector: "CallExpression[callee.property.name=/^(addEventListener|onClickEvent)$/]",
+        message: "Register listeners through the owning component (registerDomEvent).",
+    },
+];
+
 export default tseslint.config(
     {
         ignores: commentWidthOnly,
@@ -85,37 +120,7 @@ export default tseslint.config(
             "no-console": ["error", { allow: ["error"] }],
             // The global app exists for debugging and may be removed.
             "no-restricted-properties": ["error", { object: "window", property: "app", message: WINDOW_APP_MESSAGE }],
-            "no-restricted-syntax": [
-                "error",
-                {
-                    selector: "ImportDeclaration[source.value='electron']",
-                    message: "Electron is desktop-only; the manifest promises mobile.",
-                },
-                // An empty block's height is measured while running, so custom
-                // properties may be set from code (docs/DECISIONS.md, D-003).
-                // An inline overflow-x may be cleared, because only !important
-                // would beat it (D-172).
-                {
-                    selector:
-                        "CallExpression[callee.property.name='setProperty'][callee.object.property.name='style'][arguments.0.value!=/^--/]",
-                    message: "Style through CSS classes; only custom properties may be set from code.",
-                },
-                {
-                    selector:
-                        "CallExpression[callee.property.name='removeProperty'][callee.object.property.name='style'][arguments.0.value!=/^(--|overflow-x$)/]",
-                    message: "Style through CSS classes; only custom properties may be set from code.",
-                },
-                {
-                    selector: "CallExpression[callee.property.name='setCssStyles']",
-                    message: "Style through CSS classes; only custom properties may be set from code.",
-                },
-                // Elements created again would pile up registrations on the
-                // view. Use one listener on the container instead.
-                {
-                    selector: "CallExpression[callee.property.name=/^(addEventListener|onClickEvent)$/]",
-                    message: "Register listeners through the owning component (registerDomEvent).",
-                },
-            ],
+            "no-restricted-syntax": ["error", ...SRC_RESTRICTED_SYNTAX],
         },
     },
     {
@@ -132,6 +137,23 @@ export default tseslint.config(
                             message: "Import moment from src/notes/moment.ts, which the scorecard can type (D-152).",
                         },
                     ],
+                },
+            ],
+        },
+    },
+    // Only NoteWindowManager.repin changes a rendered block's height, and
+    // tells the scroll anchor in the same task (ADR 0013).
+    {
+        files: ["src/**/*.ts"],
+        ignores: ["src/stream/note-window.ts"],
+        rules: {
+            "no-restricted-syntax": [
+                "error",
+                ...SRC_RESTRICTED_SYNTAX,
+                {
+                    selector:
+                        "CallExpression[callee.property.name='setProperty'][arguments.0.value='--daily-note-pinned-height']",
+                    message: "Change a rendered block's height with NoteWindowManager.repin (ADR 0013).",
                 },
             ],
         },
@@ -209,6 +231,23 @@ export default tseslint.config(
             "@typescript-eslint/unbound-method": "off",
             // Tests act as Obsidian and Bases, which set inline styles.
             "obsidianmd/no-static-styles-assignment": "off",
+        },
+    },
+    // The fixture closes each view after its test. An open view keeps its
+    // timers waiting, and one that fires after the file's jsdom is gone fails
+    // the run.
+    {
+        files: ["tests/**/*.ts"],
+        ignores: ["tests/stream-view-fixture.ts"],
+        rules: {
+            "no-restricted-syntax": [
+                "error",
+                {
+                    selector: "NewExpression[callee.name='DailyNotesStreamView']",
+                    message:
+                        "Make a view with makeView, makeStubbedView or makeViewSetup from tests/stream-view-fixture.ts.",
+                },
+            ],
         },
     },
     // Turns off style rules that would conflict with Prettier.

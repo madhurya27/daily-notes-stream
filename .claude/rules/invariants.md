@@ -36,7 +36,8 @@ file's comments can explain it.
   scroll anchor in the same task. Changing a block's height any other way makes
   the screen jump for one frame on iOS. A Base sets its own height only where it
   sends `BASE_RESIZED`, and the handler for that event re-pins its note in the
-  same task (D-108).
+  same task (D-108). Lint flags setting `--daily-note-pinned-height` anywhere
+  else.
 - **On mobile, nothing inside a note may scroll**
   ([ADR 0008](../../docs/adr/0008-nothing-scrolls-on-mobile.md)). A scroll
   container inside a note stops iOS's scrolling early. Under `.is-mobile`, clip
