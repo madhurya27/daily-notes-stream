@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { test, expect, openStream, emulatePhoneCpu, seededDate, setHideEmptyNotes, SEEDED_DAYS } from "./obsidian";
 
 /**
@@ -128,8 +129,38 @@ test.describe("a multi-year vault scrolled to the end", () => {
     });
 });
 
+/**
+ * Empties Obsidian's cache of each note's text, which tests sharing the
+ * instance have filled, so the next read is from disk. `TFile.cache` is
+ * internal.
+ */
+const forgetNoteTexts = (page: Page) =>
+    page.evaluate(() => {
+        for (const file of window.app.vault.getMarkdownFiles())
+            (file as unknown as { cache(text: null): void }).cache(null);
+    });
+
+/** Times a search from the stream's own search, and counts what it found. */
+const timeSearch = (page: Page, query: string) =>
+    page.evaluate(async (query) => {
+        const search = window.app.workspace.getLeavesOfType("daily-notes-stream-view")[0].view.search as {
+            matches: unknown[];
+            search(query: string): Promise<void>;
+        };
+        const start = performance.now();
+        await search.search(query);
+        const result = { ms: Math.round(performance.now() - start), found: search.matches.length };
+        await search.search("");
+        return result;
+    }, query);
+
 test.describe("search across a multi-year vault", () => {
     test.skip(SEEDED_DAYS < YEARS * 365, "run via pnpm run test:memory");
+
+    // The idle reader would otherwise fill the cache first (D-263).
+    test.beforeEach(async ({ obsidian }) => {
+        await forgetNoteTexts(obsidian.page);
+    });
 
     // Every query and every refresh reads every note. Obsidian's cachedRead
     // already keeps each note's text until it changes (D-067).
@@ -175,6 +206,33 @@ test.describe("search across a multi-year vault", () => {
         expect(result.first.ms).toBeLessThan(1500);
         expect(result.unmatched.ms).toBeLessThan(100);
         expect(result.refresh.ms).toBeLessThan(100);
+    });
+
+    test("reads every note while idle, so the first search reads from memory", async ({ obsidian, mobileLayout }) => {
+        const { page } = obsidian;
+        await openStream(page);
+        await expect
+            .poll(
+                () =>
+                    page.evaluate(
+                        () =>
+                            (
+                                window.app.workspace.getLeavesOfType("daily-notes-stream-view")[0].view.idleReads as {
+                                    unread: unknown[];
+                                }
+                            ).unread.length
+                    ),
+                { timeout: 30_000 }
+            )
+            .toBe(0);
+
+        const restoreCpu = mobileLayout ? await emulatePhoneCpu(page) : async () => {};
+        const first = await timeSearch(page, "the");
+        await restoreCpu();
+        console.log(`[memory] first search across ${SEEDED_DAYS} notes, after the idle reads: ${first.ms} ms`);
+
+        expect(first.found).toBe(SEEDED_DAYS);
+        expect(first.ms).toBeLessThan(100);
     });
 });
 

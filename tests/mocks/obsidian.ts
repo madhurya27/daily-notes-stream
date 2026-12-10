@@ -151,13 +151,27 @@ export class Component {
         this.cleanups.push(cb);
     }
 
+    registerDomEvent<K extends keyof WindowEventMap>(
+        el: Window,
+        type: K,
+        cb: (this: HTMLElement, ev: WindowEventMap[K]) => unknown,
+        options?: boolean | AddEventListenerOptions
+    ): void;
     registerDomEvent<K extends keyof HTMLElementEventMap>(
         el: HTMLElement,
         type: K,
         cb: (this: HTMLElement, ev: HTMLElementEventMap[K]) => unknown,
         options?: boolean | AddEventListenerOptions
+    ): void;
+    /** Listens until this component unloads, as Obsidian's does. */
+    registerDomEvent(
+        el: Window | HTMLElement,
+        type: string,
+        cb: (ev: Event) => unknown,
+        options?: boolean | AddEventListenerOptions
     ) {
         el.addEventListener(type, cb, options);
+        this.register(() => el.removeEventListener(type, cb, options));
     }
 
     registerEvent(_ref: EventRef) {}

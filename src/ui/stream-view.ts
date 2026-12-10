@@ -1,4 +1,13 @@
-import { FileView, Platform, Scope, WorkspaceLeaf, type Hotkey, type HoverParent, type HoverPopover } from "obsidian";
+import {
+    FileView,
+    Platform,
+    Scope,
+    WorkspaceLeaf,
+    type Hotkey,
+    type HoverParent,
+    type HoverPopover,
+    type TFile,
+} from "obsidian";
 import type DailyNotesStreamPlugin from "../main";
 import { JumpToDateModal } from "./jump-to-date-modal";
 import { NoteRenderer } from "../render/note-renderer";
@@ -10,6 +19,7 @@ import { StreamSearch } from "../stream/stream-search";
 import { SearchHighlighter } from "../render/search-highlights";
 import { BASE_RESIZED } from "../render/bases/note-bases";
 import { SearchBar } from "./search-bar";
+import { IdleNoteReader } from "../notes/idle-note-reader";
 import { matchesHotkey } from "./hotkey";
 import {
     getReadableLineLength,
@@ -56,6 +66,7 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
     private search: StreamSearch;
     private readonly reading: ReadingNoteWatch;
     private searchBar: SearchBar;
+    private readonly idleReads: IdleNoteReader;
     /**
      * Obsidian's hotkeys for "Search current file", read again whenever the
      * settings are saved.
@@ -124,15 +135,14 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
             this.timers
         );
 
-        this.search = new StreamSearch(
-            {
-                notes: () => this.service.getBatch(0, this.service.length),
-                read: (file) => this.app.vault.cachedRead(file),
-            },
-            this.stream,
-            highlighter,
-            this.collapsible,
-            (status) => this.searchBar.setStatus(status)
+        const notes = {
+            notes: () => this.service.getBatch(0, this.service.length),
+            read: (file: TFile) => this.app.vault.cachedRead(file),
+        };
+        this.idleReads = new IdleNoteReader(notes.notes, notes.read, this.timers);
+        this.register(() => this.idleReads.stop());
+        this.search = new StreamSearch(notes, this.stream, highlighter, this.collapsible, (status) =>
+            this.searchBar.setStatus(status)
         );
         this.searchBar = new SearchBar(this, this.timers, {
             search: (query) => void this.search.search(query),
@@ -263,6 +273,21 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         this.lifecycle = "open";
         this.settleOpening(true);
         this.reading.announceSoon();
+        this.readNotesWhileIdle();
+    }
+
+    /**
+     * Reads every note while the reader does nothing in the window, so the
+     * first search finds them in memory (D-263).
+     */
+    private readNotesWhileIdle(): void {
+        const win = this.containerEl.win;
+        // Capture, so a scroll of any element is heard, though it does not
+        // bubble.
+        for (const type of ["pointermove", "pointerdown", "keydown", "wheel", "touchstart", "scroll"] as const)
+            // Stryker disable next-line BooleanLiteral: passive only lets the browser scroll without waiting for the listener.
+            this.registerDomEvent(win, type, () => this.idleReads.interrupted(), { capture: true, passive: true });
+        this.idleReads.start();
     }
 
     /**

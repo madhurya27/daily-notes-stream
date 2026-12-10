@@ -1240,7 +1240,8 @@ a phone's speed, the first query after opening reads every note in 585–707 ms.
 Later queries, and a refresh after an edit, take 5 ms. So `cachedRead` answers
 from memory once it has read the notes, and it sees the edit. A cache of our own
 would be just as empty when the view opens. Its documentation only promises
-"better performance", so the timing test is what protects this.
+"better performance", so the timing test is what protects this. The first
+query's reads now happen while the reader is idle (D-263).
 
 **Rejected:**
 
@@ -5179,3 +5180,25 @@ the stream kept stepping for about a minute after the key was let go.
 - Dropping every step asked for while one runs — quick separate presses would be
   lost.
 - A longer typing pause — it slows every search to save the first.
+
+## D-263 — Each stream reads every note while the reader is idle (2026-12-09)
+
+**Decision:** once a stream opens, `IdleNoteReader` reads every daily note with
+`cachedRead`, one at a time, newest first. It reads only after 1 s with no
+pointer move or press, touch, wheel, key or scroll in the view's window. Any of
+those pauses it after the read under way.
+
+**Why:** Obsidian keeps a note's text in memory only once something reads it,
+and it reads no unchanged note at startup. So the first search read every note
+from disk: about 10 s on a Windows desktop with two or three years of notes. On
+1,825 notes in `test:memory`, the first search after the idle reads took 2 ms on
+desktop and 7 ms at phone speed, against 151 ms and 526 ms cold.
+
+**Rejected:**
+
+- Reading in `requestIdleCallback` — it counts only the main thread as idle, so
+  it runs while the reader scrolls or types.
+- Reading at plugin load — it competes with the first notes drawn, and is wasted
+  in a session with no stream open.
+- Reading several notes at once — one at a time lets input pause it sooner, and
+  a read from memory is quick anyway.

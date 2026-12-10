@@ -46,6 +46,7 @@ One for the plugin, shared by all views:
 One for each view: `DailyNoteService` (the daily notes, including those in
 nested folders, newest first), `NoteStream` with its window, blocks and state,
 `NoteRenderer`, `CollapsibleManager`, `StreamSearch`, `SearchBar`,
+`IdleNoteReader` (reads every note while the reader is idle, D-263),
 `ReadingNoteWatch` (when to report the note being read) and `ViewTimers` (its
 timers, which end with it, D-199).
 
@@ -182,7 +183,9 @@ starts in `main.ts`, from a note (D-218).
 (D-182). `stream-search.ts` moves from note to note. `search-highlights.ts`
 marks matches with CSS highlights, and `text-beside-blocks.ts` wraps loose text
 in elements so that WebKit shows the highlights. The search bar opens with the
-vault's hotkey for "Search current file" (`hotkey.ts`).
+vault's hotkey for "Search current file" (`hotkey.ts`). `idle-note-reader.ts`
+reads every note into Obsidian's cache while the reader is idle, so the first
+search reads from memory (D-263).
 
 ## Taps on iOS
 
