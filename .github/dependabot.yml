@@ -10,6 +10,7 @@ updates:
       schedule:
           interval: weekly
           day: monday
+      target-branch: dev
       commit-message:
           prefix: ci
       groups:
@@ -21,6 +22,7 @@ updates:
       schedule:
           interval: weekly
           day: monday
+      target-branch: dev
       allow:
           - dependency-name: obsidian
       # Waits until users have the version, not just early access (D-264).

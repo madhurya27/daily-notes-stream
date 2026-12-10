@@ -126,6 +126,13 @@ describe("Pinned plugins workflow", () => {
         for (const checkout of checkouts) expect(checkout.with?.["persist-credentials"]).toBe(false);
     });
 
+    // Work lands on dev; main moves only at a release (D-260). A scheduled run
+    // checks out main unless told otherwise.
+    it("tests and moves the pins on dev", () => {
+        const checkouts = steps().filter((step) => step.uses?.startsWith("actions/checkout@"));
+        for (const checkout of checkouts) expect(checkout.with?.["ref"]).toBe("dev");
+    });
+
     // The script imports the pins from a .ts file, which Node runs without
     // its types from 23.6 on.
     it("runs the Node that CI runs", () => {

@@ -5136,7 +5136,8 @@ stays.
 ## D-260 — Changes wait on `dev`; `main` moves only at a release (2026-12-08)
 
 **Decision:** work is squash-merged into a `dev` branch. At a release, `main`
-fast-forwards to `dev`. CI runs on pushes to both.
+fast-forwards to `dev`. CI runs on pushes to both. Dependabot and the pin check
+open their pull requests against `dev` (2026-12-09).
 
 **Why:** Obsidian's plugin directory shows the README on `main`, not the one in
 the release. After `6300d27` was pushed, the directory described a setting no

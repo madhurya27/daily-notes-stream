@@ -2,8 +2,9 @@ name: Pinned plugins
 
 # Runs the e2e tests against each plugin the e2e tests pin, at the version the
 # community directory installs, and against the Obsidian CI pins, at the version
-# its updater installs. Opens a pull request that moves the pin if they pass,
-# and an issue with the failures if not (D-224, D-234, D-239).
+# its updater installs, on dev. Opens a pull request against dev that moves the
+# pin if they pass, and an issue with the failures if not (D-224, D-234, D-239,
+# D-260).
 on:
     schedule:
         - cron: "17 6 * * 1"
@@ -23,6 +24,7 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
+                  ref: dev
                   persist-credentials: false
 
             # The script needs only Node: no dependencies to install.
@@ -54,6 +56,7 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
+                  ref: dev
                   persist-credentials: false
 
             - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -103,6 +106,7 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
+                  ref: dev
                   persist-credentials: false
 
             - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

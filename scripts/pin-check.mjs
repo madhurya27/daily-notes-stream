@@ -279,7 +279,7 @@ export function openPullRequest(release, runUrl, { git, gh, pushUrl }) {
         title,
     ]);
     git(["push", pushUrl, branch]);
-    gh(["pr", "create", "--head", branch, "--title", title, "--body", body]);
+    gh(["pr", "create", "--base", "dev", "--head", branch, "--title", title, "--body", body]);
     // A pull request opened with the workflow's token starts no workflow.
     gh(["workflow", "run", "ci.yml", "--ref", branch]);
 }

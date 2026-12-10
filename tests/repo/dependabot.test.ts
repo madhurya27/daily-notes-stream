@@ -14,6 +14,7 @@ interface Update {
     allow?: { "dependency-name": string }[];
     "commit-message"?: { prefix: string };
     cooldown?: { "default-days": number };
+    "target-branch"?: string;
 }
 
 const updates = (): Update[] => (parse(readFileSync(CONFIG, "utf8")) as { updates: Update[] }).updates;
@@ -46,6 +47,11 @@ describe("Dependabot", () => {
     // users get it (D-264).
     it("waits for an obsidian version to reach users", () => {
         expect(ecosystem("npm")?.cooldown).toEqual({ "default-days": 14 });
+    });
+
+    // Work lands on dev; main moves only at a release (D-260).
+    it("opens its pull requests against dev", () => {
+        for (const update of updates()) expect(update["target-branch"]).toBe("dev");
     });
 
     it("writes conventional commit subjects", () => {

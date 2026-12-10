@@ -452,6 +452,8 @@ describe("openPullRequest", () => {
         expect(gh).toHaveBeenCalledWith([
             "pr",
             "create",
+            "--base",
+            "dev",
             "--head",
             "pin/calendar-1.5.11",
             "--title",
