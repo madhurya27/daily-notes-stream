@@ -57,3 +57,41 @@ test("is the rightmost of the header's buttons, and leaves the title its room", 
 
     await header.screenshot({ path: testInfo.outputPath("header.png") });
 });
+
+// On a phone, the header's buttons on the right are narrower than Obsidian's
+// 44 px square, and its pills closer, to leave the title more room (D-269).
+test("on a phone, has the buttons on the right 40 px wide", async ({ obsidian, mobileLayout }, testInfo) => {
+    test.skip(!mobileLayout, "only a phone's header floats over the text");
+    const { page } = obsidian;
+    await openStream(page);
+    const header = page.locator(`${STREAM} .view-header`);
+
+    const widths = await header
+        .locator(".view-actions .view-action:visible")
+        .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+    expect(widths).toEqual([40, 40, 40, 40]);
+    // The sidebar's toggle on the left keeps Obsidian's square.
+    const toggle = await header.locator(".view-header-left .view-action").evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return box.width === box.height;
+    });
+    expect(toggle).toBe(true);
+
+    await header.screenshot({ path: testInfo.outputPath("header.png") });
+});
+
+test("on a phone, keeps a title too long to fit 8 px from the pills beside it", async ({ obsidian, mobileLayout }) => {
+    test.skip(!mobileLayout, "only a phone's header floats over the text");
+    const { page } = obsidian;
+    await openStream(page);
+
+    // Measured as the title is set, before the stream names a note again.
+    const gaps = await page.locator(`${STREAM} .view-header`).evaluate((header) => {
+        header.querySelector(".view-header-title")!.textContent = "Wednesday, September 30, 2026";
+        const pills = [".view-header-left", ".view-header-title-container", ".view-actions"].map((s) =>
+            header.querySelector(s)!.getBoundingClientRect()
+        );
+        return [pills[1]!.left - pills[0]!.right, pills[2]!.left - pills[1]!.right];
+    });
+    expect(gaps).toEqual([8, 8]);
+});

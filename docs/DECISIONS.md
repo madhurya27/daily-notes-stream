@@ -5336,3 +5336,24 @@ CodeMirror's view (`editor.cm`), which is not in Obsidian's API.
   link; after the last of embeds on back-to-back lines, it could land screens
   below; with no focus when the block's end is off screen, a reader adding to a
   long list could not just type.
+
+## D-269 — A phone's header gives the title more room (2026-12-10)
+
+**Decision:** on a phone, the stream's header keeps its three pills, 8 px apart
+instead of Obsidian's 12, and its buttons on the right are 40 px wide instead of
+44, still 44 px tall. A title too long to fit gets 128 px instead of 104. The
+icons keep their size, and the sidebar's button keeps Obsidian's square.
+
+**Why:** with the pencil (D-267), four buttons crowd the title. 40 px keeps each
+button's tap area 4 px short of Apple's 44 pt minimum, not 8, beside the pencil
+and **More options**. The buttons are still narrower than the bottom bar's,
+which are about 50 px.
+
+**Rejected:**
+
+- 36 px buttons — 8 px more room, but a tap area 8 px short of 44 pt.
+- 32 px buttons — Obsidian's 6 px padding shrinks the icons.
+- One pill from the sidebar's button to the last button — gained the most, but
+  looked unlike every other header on the phone.
+- Hiding **More options** — its **Pin**, and items other plugins add, would be
+  lost, and only its translated label or its place could select it.

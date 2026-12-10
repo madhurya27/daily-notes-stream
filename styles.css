@@ -1017,6 +1017,17 @@ body:not(.is-mobile) :is(.daily-note-content, .daily-note-mention-excerpt) :is(t
     margin-inline-start: 0;
 }
 
+/* To leave the title more room, the pills are 8 px apart, not Obsidian's 12,
+   and the buttons on the right are narrower than Obsidian's 44 px square, and
+   as tall (D-269). */
+.is-phone .workspace-leaf-content[data-type="daily-notes-stream-view"] > .view-header {
+    gap: var(--size-4-2);
+}
+
+.is-phone .workspace-leaf-content[data-type="daily-notes-stream-view"] .view-actions .view-action {
+    width: var(--size-4-10);
+}
+
 /* On a phone, Obsidian pads its search bar to make room for the floating
    header. While the bar is open, the stream starts below it, with no space of
    its own for the header. */
