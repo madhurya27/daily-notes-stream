@@ -2,7 +2,8 @@ import { basesLoaded } from "../render/bases/bases-loaded";
 import { Debouncer, Notice, Platform, TFile, TAbstractFile } from "obsidian";
 import type { DailyNoteService } from "../notes/daily-note-service";
 import { moment, type Moment } from "../notes/moment";
-import type { NoteRenderer } from "../render/note-renderer";
+import { NOTE_CONTENT_CLASS, type NoteRenderer } from "../render/note-renderer";
+import { spotIn, type ReadingSpot } from "./reading-spot";
 import { StreamBlocks, visibleRect } from "./stream-blocks";
 import { InfiniteScrollController } from "./infinite-scroll";
 import { NoteWindowManager } from "./note-window";
@@ -17,6 +18,7 @@ import { webPageLink } from "../render/web-page-links";
 import {
     keepInPlace,
     readPlace,
+    readingLine,
     readingPathAt,
     scrollBlockTo,
     scrollIntoPlace,
@@ -552,6 +554,30 @@ export class NoteStream {
         // Stryker disable next-line ConditionalExpression: no listed note's path is null, so indexOf(null) is -1 too.
         const index = path === null ? -1 : this.service.indexOf(path);
         return index === -1 ? null : this.service.getBatch(index, 1)[0]!;
+    }
+
+    /**
+     * Where the reading line crosses `file`'s drawn text, read once the
+     * changes queued before it are applied (ADR 0004). Null if `file` is not
+     * drawn, or the stream closes first.
+     */
+    async readingSpot(file: TFile): Promise<ReadingSpot | null> {
+        let spot: ReadingSpot | null = null;
+        await this.enqueue(async () => {
+            const content = this.blocks.get(file.path)?.querySelector<HTMLElement>(`:scope > .${NOTE_CONTENT_CLASS}`);
+            if (content) spot = spotIn(content, this.spotLine(content));
+        });
+        return spot;
+    }
+
+    /**
+     * The reading line, or once it is past `content`, as for a jump's note
+     * (D-256), the top of what shows of `content`.
+     */
+    private spotLine(content: HTMLElement): number {
+        const line = readingLine(this.scrollRoot);
+        const { top, bottom } = content.getBoundingClientRect();
+        return line <= bottom ? line : Math.max(top, visibleRect(this.scrollRoot).top);
     }
 
     /**

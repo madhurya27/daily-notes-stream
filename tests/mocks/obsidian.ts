@@ -17,6 +17,7 @@ import type {
     MarkdownPostProcessor,
     HoverLinkSource,
     KeymapContext,
+    MarkdownView as AppMarkdownView,
     PluginManifest,
     Scope as AppScope,
     SettingDefinitionItem,
@@ -366,8 +367,12 @@ export const setIcon = (el: HTMLElement, iconName: string) => {
     el.dataset.icon = iconName;
 };
 
-export class MarkdownView {
+/** A test gives a note's view the editor and app it needs. */
+export class MarkdownView extends Component {
     file: TFile | null = null;
+    contentEl = document.createElement("div");
+    declare editor: AppMarkdownView["editor"];
+    declare app: AppMarkdownView["app"];
 }
 
 /** A menu item as the page would show it. `click` runs its handler. */

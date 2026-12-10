@@ -1,8 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { TFile } from "../mocks/obsidian";
+import { MarkdownView, TFile } from "../mocks/obsidian";
 import { makeApp, makeViewSetup } from "../stream-view-fixture";
+import { centerSpot } from "../../src/ui/edit-place";
+import type { ReadingSpot } from "../../src/stream/reading-spot";
 import { SCROLL_IDLE_MS } from "../../src/stream/scroll-anchor";
 import { moment } from "../../src/notes/moment";
+
+vi.mock("../../src/ui/edit-place", () => ({ centerSpot: vi.fn() }));
 
 // The edit button edits the note the header names (D-267), never one read
 // again at the tap.
@@ -10,7 +14,10 @@ describe("DailyNotesStreamView — editing the current note", () => {
     const note = new TFile("Notes/2026-03-11.md");
     const later = new TFile("Notes/2026-03-10.md");
 
-    beforeEach(() => vi.useFakeTimers());
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.mocked(centerSpot).mockClear();
+    });
     afterEach(() => vi.useRealTimers());
 
     async function openView(reading: TFile | null = note) {
@@ -19,10 +26,20 @@ describe("DailyNotesStreamView — editing the current note", () => {
         const { view } = await makeViewSetup(app);
         Object.assign(view, { titleEl: document.createElement("div") });
         vi.spyOn(view["stream"], "readingNote").mockReturnValue(reading);
-        const openFile = vi.spyOn(view.leaf, "openFile").mockResolvedValue();
-        const tap = () => view.actions.find((a) => a.title === "Edit current note")!.callback(new MouseEvent("click"));
-        return { view, app, openFile, tap };
+        const readingSpot = vi.spyOn(view["stream"], "readingSpot").mockResolvedValue(SPOT);
+        // Opening a note shows it in editing view in the tab.
+        const openFile = vi.spyOn(view.leaf, "openFile").mockImplementation((file) => {
+            view.leaf.view = Object.assign(new MarkdownView(), { file }) as unknown as typeof view.leaf.view;
+            return Promise.resolve();
+        });
+        const tap = async () => {
+            view.actions.find((a) => a.title === "Edit current note")!.callback(new MouseEvent("click"));
+            await vi.advanceTimersByTimeAsync(0);
+        };
+        return { view, app, openFile, readingSpot, tap };
     }
+
+    const SPOT: ReadingSpot = { text: "Walked", offset: 2, fraction: 0.5, embeds: 0 };
 
     it("is a pencil in the header", async () => {
         const { view } = await openView();
@@ -34,7 +51,7 @@ describe("DailyNotesStreamView — editing the current note", () => {
         const { view, openFile, tap } = await openView();
         view.contentEl.dispatchEvent(new Event("scroll"));
 
-        tap();
+        await tap();
 
         expect(openFile).toHaveBeenCalledWith(note, { state: { mode: "source" } });
     });
@@ -44,7 +61,7 @@ describe("DailyNotesStreamView — editing the current note", () => {
         view.contentEl.dispatchEvent(new Event("scroll"));
         vi.mocked(view["stream"].readingNote).mockReturnValue(later);
 
-        tap();
+        await tap();
 
         expect(openFile).toHaveBeenCalledWith(note, expect.anything());
     });
@@ -55,7 +72,7 @@ describe("DailyNotesStreamView — editing the current note", () => {
         vi.mocked(view["service"].parseNoteDate).mockReturnValue(moment("2026-03-11", "YYYY-MM-DD", true));
         view.contentEl.dispatchEvent(new Event("scroll"));
 
-        tap();
+        await tap();
 
         expect(openFile).toHaveBeenCalledWith(note, expect.anything());
     });
@@ -64,7 +81,7 @@ describe("DailyNotesStreamView — editing the current note", () => {
         const { view, openFile } = await openView();
         view.contentEl.dispatchEvent(new Event("scroll"));
 
-        view.editCurrentNote();
+        await view.editCurrentNote();
 
         expect(openFile).toHaveBeenCalledWith(note, expect.anything());
     });
@@ -73,8 +90,8 @@ describe("DailyNotesStreamView — editing the current note", () => {
         const { view, openFile, tap } = await openView(null);
         vi.advanceTimersByTime(SCROLL_IDLE_MS);
 
-        tap();
-        view.editCurrentNote();
+        await tap();
+        await view.editCurrentNote();
 
         expect(openFile).not.toHaveBeenCalled();
     });
@@ -85,7 +102,7 @@ describe("DailyNotesStreamView — editing the current note", () => {
         vi.mocked(view["stream"].readingNote).mockReturnValue(null);
         vi.advanceTimersByTime(SCROLL_IDLE_MS);
 
-        tap();
+        await tap();
 
         expect(openFile).not.toHaveBeenCalled();
     });
@@ -96,7 +113,7 @@ describe("DailyNotesStreamView — editing the current note", () => {
         view.contentEl.dispatchEvent(new Event("scroll"));
         app.vault.getFileByPath.mockReturnValue(null);
 
-        tap();
+        await tap();
 
         expect(openFile).not.toHaveBeenCalled();
     });
@@ -108,9 +125,78 @@ describe("DailyNotesStreamView — editing the current note", () => {
         openFile.mockRejectedValue(error);
         const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
-        tap();
-        await vi.advanceTimersByTimeAsync(0);
+        await tap();
 
         expect(logged).toHaveBeenCalledWith("DailyNotesStream: Failed to open a note to edit", error);
+    });
+    it("centers the spot being read in the named note once the tab shows it (D-268)", async () => {
+        const { view, readingSpot, tap } = await openView();
+        view.contentEl.dispatchEvent(new Event("scroll"));
+
+        await tap();
+
+        expect(readingSpot).toHaveBeenCalledWith(note);
+        expect(centerSpot).toHaveBeenCalledExactlyOnceWith(view.leaf.view, SPOT);
+    });
+
+    it("opens at the note's top when the note is not drawn", async () => {
+        const { view, openFile, readingSpot, tap } = await openView();
+        view.contentEl.dispatchEvent(new Event("scroll"));
+        readingSpot.mockResolvedValue(null);
+
+        await tap();
+
+        expect(openFile).toHaveBeenCalledOnce();
+        expect(centerSpot).not.toHaveBeenCalled();
+    });
+
+    it("leaves the tab alone when it shows another note once opened", async () => {
+        const { view, openFile, tap } = await openView();
+        view.contentEl.dispatchEvent(new Event("scroll"));
+        openFile.mockImplementation(() => {
+            view.leaf.view = Object.assign(new MarkdownView(), { file: later }) as unknown as typeof view.leaf.view;
+            return Promise.resolve();
+        });
+
+        await tap();
+
+        expect(centerSpot).not.toHaveBeenCalled();
+    });
+
+    it("leaves the tab alone when it shows no note's text once opened", async () => {
+        const { view, openFile, tap } = await openView();
+        view.contentEl.dispatchEvent(new Event("scroll"));
+        openFile.mockResolvedValue();
+
+        await tap();
+
+        expect(centerSpot).not.toHaveBeenCalled();
+    });
+
+    // The spot is read in the stream's queue, after any change waiting there.
+    it("drops the edit when the stream closes while the spot is read", async () => {
+        const { view, openFile, readingSpot, tap } = await openView();
+        view.contentEl.dispatchEvent(new Event("scroll"));
+        readingSpot.mockImplementation(async () => {
+            await view.onClose();
+            return null;
+        });
+
+        await tap();
+
+        expect(openFile).not.toHaveBeenCalled();
+    });
+
+    it("drops the edit when the note is deleted while the spot is read", async () => {
+        const { view, app, openFile, readingSpot, tap } = await openView();
+        view.contentEl.dispatchEvent(new Event("scroll"));
+        readingSpot.mockImplementation(() => {
+            app.vault.getFileByPath.mockReturnValue(null);
+            return Promise.resolve(SPOT);
+        });
+
+        await tap();
+
+        expect(openFile).not.toHaveBeenCalled();
     });
 });

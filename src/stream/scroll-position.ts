@@ -33,6 +33,15 @@ export function readPlace(stream: HTMLElement, scrollEl: HTMLElement): StreamPla
 }
 
 /**
+ * The height of the reading line in `scrollEl` (D-241): the middle of what
+ * shows of the pane, or its top at the stream's top.
+ */
+export function readingLine(scrollEl: HTMLElement): number {
+    const pane = visibleRect(scrollEl);
+    return scrollEl.scrollTop <= 0 ? pane.top : (pane.top + pane.bottom) / 2;
+}
+
+/**
  * The path of the note being read in `scrollEl` (D-220, D-241): the one
  * crossing the middle of what shows of the pane, where a drawn note starts at
  * the top of its title, so the note above keeps the gap above a title. At the
@@ -40,11 +49,9 @@ export function readPlace(stream: HTMLElement, scrollEl: HTMLElement): StreamPla
  * In an empty stream, null.
  */
 export function readingPathAt(stream: HTMLElement, scrollEl: HTMLElement): string | null {
-    const pane = visibleRect(scrollEl);
-    const atTop = scrollEl.scrollTop <= 0;
     // A stream that fits in the pane is at its top and its end; the top wins.
-    const atEnd = !atTop && scrollEl.scrollTop + scrollEl.clientHeight >= scrollEl.scrollHeight - 1;
-    const line = atTop ? pane.top : (pane.top + pane.bottom) / 2;
+    const atEnd = scrollEl.scrollTop > 0 && scrollEl.scrollTop + scrollEl.clientHeight >= scrollEl.scrollHeight - 1;
+    const line = readingLine(scrollEl);
     const crossing = atEnd ? null : blockAt(stream, line);
     const startsBelow = crossing !== null && titleBelow(crossing, line);
     const block = ((startsBelow ? (crossing.previousElementSibling ?? crossing) : crossing) ??

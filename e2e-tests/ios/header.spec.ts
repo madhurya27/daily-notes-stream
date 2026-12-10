@@ -1,5 +1,6 @@
 import { drivesIPad } from "./device";
 import { test, expect, TO_TOP, type Phone } from "./phone";
+import { LANE_SLOT, LANE_TEXT, laneDayAhead } from "./vault";
 
 const HEADER = '.workspace-leaf-content[data-type="daily-notes-stream-view"] .view-header';
 /** An old note. Every note between it and the top was never drawn. */
@@ -380,4 +381,86 @@ test("a tap on the pencil opens the note the header names for editing", async ({
         });
     await expect.poll(opened).toBe(`Journal/${OLD}.md source`);
     await phone.run(() => window.app.commands.executeCommandById("app:go-back"));
+});
+
+/** The text of the editor's line at its middle, or null if none. */
+function lineAtEditorMiddle(phone: Phone): Promise<string | null> {
+    return phone.run(() => {
+        const scroller = document.querySelector(".workspace-leaf.mod-active .cm-scroller");
+        if (!scroller) return null;
+        const box = scroller.getBoundingClientRect();
+        const at = document.elementFromPoint(box.left + box.width / 2, (box.top + box.bottom) / 2);
+        return at?.closest(".cm-line")?.textContent ?? null;
+    });
+}
+
+/**
+ * Jumps to `path`, then moves the paragraph of its text that starts with
+ * `start` onto the reading line, the middle of what shows of the pane with the
+ * header in (D-241). Returns that paragraph's text.
+ */
+async function readParagraph(phone: Phone, path: string, start: string): Promise<string> {
+    await phone.openStream();
+    await phone.jumpTo(path.slice("Journal/".length, -".md".length));
+    await phone.showHeader();
+    const text = await phone.run(
+        (block: string, begins: string) => {
+            const paragraph = [...document.querySelectorAll(`${block} .daily-note-content > p`)].find((p) =>
+                p.textContent!.startsWith(begins)
+            )!;
+            const pane = paragraph.closest(".daily-notes-stream-container")!.parentElement!;
+            const line = (window.visibleTop(pane) + pane.getBoundingClientRect().bottom) / 2;
+            const { top, bottom } = paragraph.getBoundingClientRect();
+            pane.scrollTop += (top + bottom) / 2 - line;
+            return paragraph.textContent!;
+        },
+        `.daily-note-block[data-source-path="${path}"]`,
+        start
+    );
+    await phone.rest();
+    return text;
+}
+
+const PENCIL = `${HEADER} .view-action[aria-label="Edit current note"]`;
+
+// The paragraphs share their sentences, so only the whole text tells them
+// apart (D-268).
+test("a tap on the pencil opens the note with the paragraph being read at the editor's middle", async ({ phone }) => {
+    const text = await readParagraph(phone, laneDayAhead("down", 3), "Paragraph 4.");
+
+    await phone.tapInHeader(PENCIL);
+
+    try {
+        await expect.poll(() => lineAtEditorMiddle(phone)).toContain(text.slice(0, 40));
+    } finally {
+        await phone.run(() => window.app.workspace.detachLeavesOfType("markdown"));
+    }
+});
+
+/** Embeds whose height comes after the text's, above the lane's paragraphs. */
+const EMBEDS_ABOVE = [
+    "Before the embeds.",
+    "![[Reading list]]",
+    "![[Days.base]]",
+    "![[wide-image.svg]]",
+    LANE_TEXT,
+].join("\n\n");
+
+// In the editor, the embeds draw after the paragraph is centered, and push it
+// down (D-268).
+test("a tap on the pencil opens the note with the paragraph below embeds at the editor's middle", async ({ phone }) => {
+    await phone.fillSlot(EMBEDS_ABOVE);
+    try {
+        const text = await readParagraph(phone, LANE_SLOT, "Paragraph 2.");
+
+        await phone.tapInHeader(PENCIL);
+
+        await expect.poll(() => lineAtEditorMiddle(phone)).toContain(text.slice(0, 40));
+        // Still there once the embeds have drawn.
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        expect(await lineAtEditorMiddle(phone)).toContain(text.slice(0, 40));
+    } finally {
+        await phone.run(() => window.app.workspace.detachLeavesOfType("markdown"));
+        await phone.fillSlot();
+    }
 });

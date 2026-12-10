@@ -227,8 +227,6 @@ Compared in 2026-09 with Obsidian's core plugins and the community directory.
 Only what works on _the stream_ is ours**, and only where it is worth the extra
 complexity. Most important first.
 
-- [ ] Open the note at the text being read, not at its top, from the header's
-      pencil and Edit current note (D-267).
 - [ ] On this day: the same calendar date in every year. This would be a
       `NoteFilter`, like hiding empty notes.
       [Journal Review](https://github.com/Kageetai/obsidian-plugin-journal-review)

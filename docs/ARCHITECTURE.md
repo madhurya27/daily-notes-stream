@@ -177,6 +177,10 @@ Bases filled in (D-082). A jump starts in `jump-to-date-modal.ts`, which lists
 the dates of the vault's notes in the vault's own date format. Show in stream
 starts in `main.ts`, from a note (D-218).
 
+Editing opens a note at the text being read (D-268). `reading-spot.ts` finds
+that text in the note's source, read in the stream's queue, and
+`ui/edit-place.ts` centers it in the editor while embeds above it draw.
+
 ## Search
 
 `note-search.ts` finds notes whose title or text matches, as written or as shown

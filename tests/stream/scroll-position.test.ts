@@ -3,6 +3,7 @@ import {
     isStreamPlace,
     keepInPlace,
     readPlace,
+    readingLine,
     readingPathAt,
     scrollBlockTo,
     scrollIntoPlace,
@@ -215,6 +216,16 @@ describe("readingPathAt", () => {
 
         expect(readingPathAt(stream, pane)).toBeNull();
         expect(readingPathAt(document.createElement("div"), pane)).toBeNull();
+    });
+});
+
+describe("readingLine", () => {
+    it("is the middle of what shows of the pane", () => {
+        expect(readingLine(coveredPane({ top: 300, bottom: 900 }, 100, { scrollTop: 2000 }))).toBe(650);
+    });
+
+    it("is the top of what shows of the pane at the stream's top", () => {
+        expect(readingLine(coveredPane({ top: 300, bottom: 900 }, 100, { scrollTop: 0 }))).toBe(400);
     });
 });
 

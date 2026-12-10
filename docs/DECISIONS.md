@@ -5266,12 +5266,12 @@ parsed for Calendar, so scrolling does no more work.
 
 **Decision:** a pencil, the rightmost of the stream's header buttons, and the
 command **Edit current note**, open the note the header names (D-254) in the
-stream's tab, in editing view. The view keeps the note it last wrote to the
-title, and the pencil opens that one. While the header names no note, or once
-that note is deleted, it does nothing. On an iPhone the pencil leaves the title
-about 100 px, enough for `YYYY-MM-DD`; a longer name is cut with "…", as
-Obsidian cuts a long note title, unless **Short dates in the header** (D-266) is
-on.
+stream's tab, in editing view, at the text being read (D-268). The view keeps
+the note it last wrote to the title, and the pencil opens that one. While the
+header names no note, or once that note is deleted, it does nothing. On an
+iPhone the pencil leaves the title about 100 px, enough for `YYYY-MM-DD`; a
+longer name is cut with "…", as Obsidian cuts a long note title, unless **Short
+dates in the header** (D-266) is on.
 
 **Why:** the header's title says which note a tap edits, even on a touch screen.
 Reading the note being read again at the tap could open a note the header does
@@ -5288,3 +5288,51 @@ assignment per report, so scrolling does no more work.
   the scroll anchor's shift moved it on iOS.
 - Opening in the default view for new tabs — reading view, if set, cannot be
   typed in.
+
+## D-268 — Editing opens the note at the text being read (2026-12-10)
+
+**Decision:** the pencil and **Edit current note** (D-267) open the note with
+the text under the reading line (D-241) at the editor's middle.
+
+- **The spot:** the text under the line is found in the note's source. On an
+  embed, which has no text there, the spot is that many embeds after the text
+  above it. How: `src/stream/reading-spot.ts`. When the line is past the note's
+  text, as after a jump (D-256), the spot is the top of what shows of its text.
+- **Centering:** embeds above the spot draw after it and push it down, so the
+  editor centers it again each time the note's height changes. It stops at the
+  reader's first scroll, tap, click or key, or after a second without change.
+- **The cursor** goes to the end of the block being read: a paragraph, a whole
+  list, a quote. On an embed, it goes to the start of the next line. When
+  another embed starts that line, or the note ends, typing waits for a click.
+- **Races:** the spot is read in the view's queue (ADR 0004), so no render or
+  jump is halfway through. The edit is dropped if the stream closes or the note
+  is deleted first. Once the note opens, the spot is centered only if the tab
+  still shows that note. Centering is a child of the note's view, so it ends
+  with it.
+
+**Why:** the drawn text is in the source as written, so the match is exact in
+every note however it was drawn (ADR 0019, ADR 0020), and whatever the editor
+folds. The editor measures the lines it scrolls to, so it lands correctly in
+long notes too. Centered once, a paragraph below a note embed, a Base and an
+image was off every time on desktop (`e2e-tests/edit-place.spec.ts`). The spot
+is read only at the tap, so scrolling does no more work. A Base loading above
+the spot still moves the text for one frame: centering in the same frame needs
+CodeMirror's view (`editor.cm`), which is not in Obsidian's API.
+
+**Rejected:**
+
+- Opening as far down the editor as the line was down the note — off below a
+  Base, a tall embed or a folded section, and in a long note until the editor
+  measures it.
+- Obsidian's opening at a line (`eState.line`) — it drifts as embeds draw.
+- A map from each drawn section to its source lines — only notes drawn one
+  section at a time have one.
+- Matching the block under the line to Obsidian's list of blocks — the stream
+  does not draw one element for each: a comment draws none, and on mobile a Base
+  sharing a paragraph with another embed draws two.
+- Matching only the characters near the one being read — paragraphs that share
+  sentences all matched, and the wrong one was picked below a Base.
+- Other cursor places — on an embed's own lines, the editor shows its code or
+  link; after the last of embeds on back-to-back lines, it could land screens
+  below; with no focus when the block's end is off screen, a reader adding to a
+  long list could not just type.

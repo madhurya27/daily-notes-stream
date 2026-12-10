@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type Mocked } from "vitest";
 import { Notice, Platform, TAbstractFile, TFile, moment } from "../mocks/obsidian";
 import { NoteStream } from "../../src/stream/note-stream";
-import type { NoteRenderer } from "../../src/render/note-renderer";
+import { NOTE_CONTENT_CLASS, type NoteRenderer } from "../../src/render/note-renderer";
 import type { NoteWindowManager } from "../../src/stream/note-window";
 import type { InfiniteScrollController } from "../../src/stream/infinite-scroll";
 import type { ScrollBoxGuard } from "../../src/stream/scroll-box-guard";
@@ -2155,6 +2155,77 @@ describe("what a search moves through", () => {
         pane.getBoundingClientRect = () => rect(0, 800);
 
         expect(stream.readingNote()).toBeNull();
+    });
+
+    describe("the spot being read in a note", () => {
+        /**
+         * Loads the notes, scrolled to the middle of a pane from 0 to 800, so
+         * the reading line is at 400, with `file`'s text drawn from `top` to
+         * `bottom`. jsdom has no caret, so a spot's `fraction` tells where it
+         * was read.
+         */
+        async function drawn(file: TFile, top: number, bottom: number) {
+            await stream.loadMoreNotes();
+            pane.getBoundingClientRect = () => rect(0, 800);
+            Object.defineProperties(pane, { scrollHeight: { value: 20_000 }, clientHeight: { value: 800 } });
+            pane.scrollTop = 5000;
+            const content = stream.blockOf(file)!.createDiv({ cls: NOTE_CONTENT_CLASS });
+            content.getBoundingClientRect = () =>
+                ({ top, bottom, left: 0, width: 600, height: bottom - top }) as DOMRect;
+        }
+
+        it("is where the reading line crosses the note's text", async () => {
+            await drawn(notes[1]!, 200, 600);
+
+            expect(await stream.readingSpot(notes[1]!)).toEqual({ text: null, offset: 0, fraction: 0.5, embeds: 0 });
+        });
+
+        // A jump's note stays the one being read until the reader scrolls
+        // (D-256), wherever the line is.
+        it("is the top of the note's text on screen when the line is past its text", async () => {
+            await drawn(notes[1]!, -300, 300);
+
+            expect(await stream.readingSpot(notes[1]!)).toMatchObject({ fraction: 0.5 });
+        });
+
+        it("is the start of the note's text when it starts below the line", async () => {
+            await drawn(notes[1]!, 500, 900);
+
+            expect(await stream.readingSpot(notes[1]!)).toMatchObject({ fraction: 0 });
+        });
+
+        it("is the line when it is on the bottom edge of the note's text", async () => {
+            await drawn(notes[1]!, 0, 400);
+
+            expect(await stream.readingSpot(notes[1]!)).toMatchObject({ fraction: 1 });
+        });
+
+        it("is null for a note not drawn, or not loaded", async () => {
+            await stream.loadMoreNotes();
+            pane.getBoundingClientRect = () => rect(0, 800);
+            const logged = vi.spyOn(console, "error");
+
+            expect(await stream.readingSpot(notes[1]!)).toBeNull();
+            expect(await stream.readingSpot(notes[20]!)).toBeNull();
+            expect(logged).not.toHaveBeenCalled();
+        });
+
+        it("is read once the changes queued before it are applied", async () => {
+            await drawn(notes[1]!, 200, 600);
+            vault = vault.filter((file) => file !== notes[1]);
+
+            stream.onFileDelete(notes[1]!);
+
+            expect(await stream.readingSpot(notes[1]!)).toBeNull();
+        });
+
+        it("is null once the stream closes", async () => {
+            await drawn(notes[1]!, 200, 600);
+
+            stream.close();
+
+            expect(await stream.readingSpot(notes[1]!)).toBeNull();
+        });
     });
 
     // A short note a jump goes to never reaches the reading line, but the

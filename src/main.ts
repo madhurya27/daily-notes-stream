@@ -160,7 +160,7 @@ export default class DailyNotesStreamPlugin extends Plugin {
             checkCallback: (checking) => {
                 const view = this.app.workspace.getMostRecentLeaf()?.view;
                 if (!(view instanceof DailyNotesStreamView)) return false;
-                if (!checking) view.editCurrentNote();
+                if (!checking) void view.editCurrentNote();
                 return true;
             },
         });
