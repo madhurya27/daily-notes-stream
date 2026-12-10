@@ -43,3 +43,13 @@ file's comments can explain it.
   overflow with `overflow: clip`, never `hidden` or `auto`.
   `e2e-tests/scroll-boxes.spec.ts` checks this. Desktop keeps Obsidian's scroll
   bars.
+- **Code that waits checks again before it acts.** After each `await` in a view,
+  check what the code needs: that the view is not closed (`lifecycle`), the file
+  is still in the vault, and the tab still shows what was opened. Read the DOM a
+  change depends on inside the view's queue
+  ([ADR 0004](../../docs/adr/0004-serialize-view-mutations.md)), so no render or
+  jump is halfway through. A button acts on what the screen shows, such as the
+  note the header names (D-267), never on a value looked up again.
+- **What runs in the background belongs to a `Component`.** Register listeners
+  and timers on a component whose unload ends them, such as the view, or a child
+  of a note's view (D-268). To stop early, remove that component.
