@@ -46,7 +46,8 @@ pnpm run build && pnpm run seed   # fill .dev/demo-vault/ again with a realistic
 ## Releases
 
 Work branches from `dev` and is squash-merged into `dev` with my approval.
-`main` moves only at a release (D-260).
+`main` moves at a release, or earlier when `dev` holds nothing readers see
+(D-260).
 
 1. On a branch from `dev`:
    `pnpm version <patch|minor|major> --no-git-tag-version`, committed as
