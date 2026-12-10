@@ -980,6 +980,36 @@ export async function atTextScale(page: Page, scale: number, body: () => Promise
     }
 }
 
+/**
+ * Runs `body` with the vault's setting `key` at `value`, then as before, unset
+ * if it was. Each change is saved at once. Obsidian saves a change a second
+ * later, and 500 ms after a save it reloads the file into memory: a setting set
+ * back in between came back from the file, and reached later tests.
+ */
+export async function withSetting(page: Page, key: string, value: unknown, body: () => Promise<void>) {
+    const set = (value: unknown) =>
+        page.evaluate(
+            async ({ key, value }) => {
+                const vault = window.app.vault as typeof window.app.vault & {
+                    config: Record<string, unknown>;
+                    requestSaveConfig: { run(): Promise<void> | undefined };
+                };
+                // As saved: `getConfig` gives the default for an unset one.
+                const was = vault.config[key];
+                vault.setConfig(key, value);
+                await vault.requestSaveConfig.run();
+                return was;
+            },
+            { key, value }
+        );
+    const was = await set(value);
+    try {
+        await body();
+    } finally {
+        await set(was);
+    }
+}
+
 /** A plugin that hands Obsidian's `Platform` to the page, for `phoneAs`. */
 const PLATFORM_PLUGIN = "e2e-platform";
 

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, openStream } from "./obsidian";
+import { test, expect, openStream, withSetting } from "./obsidian";
 
 // Editing opens a note at the spot being read in the stream (D-268).
 
@@ -253,8 +253,7 @@ test.describe("editing the note being read", () => {
 
     test("opens in editing view when new tabs open in reading view", async ({ obsidian }) => {
         const { page } = obsidian;
-        await page.evaluate(() => window.app.vault.setConfig("defaultViewMode", "preview"));
-        try {
+        await withSetting(page, "defaultViewMode", "preview", async () => {
             const container = await openStream(page);
             const content = container.locator(`.daily-note-block[data-source-path="${NOTE}"] .daily-note-content`);
             await readAt(content.locator("p", { hasText: "Paragraph 25 of the day" }));
@@ -267,9 +266,7 @@ test.describe("editing the note being read", () => {
                 .toBe("source");
             const line = LINES.findIndex((l) => l.startsWith("Paragraph 25 "));
             await expect.poll(() => lineAtEditorMiddle(page)).toBe(line);
-        } finally {
-            await page.evaluate(() => window.app.vault.setConfig("defaultViewMode", "source"));
-        }
+        });
     });
 
     // The image is the last of three embeds in a row (D-268).

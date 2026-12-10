@@ -9,6 +9,7 @@ import {
     writeNote,
     SEEDED_DAYS,
     STREAM,
+    withSetting,
 } from "./obsidian";
 
 /** Past the first batch of ten, so reaching it has to load more. */
@@ -63,8 +64,7 @@ test.describe("show in stream", () => {
         const { page } = obsidian;
         // A native menu (the macOS default) is never in the DOM, so it cannot
         // be read.
-        await page.evaluate(() => window.app.vault.setConfig("nativeMenus", false));
-        try {
+        await withSetting(page, "nativeMenus", false, async () => {
             await openNote(page, OLDEST);
             await page.evaluate(() => window.app.commands.executeCommandById("file-explorer:reveal-active-file"));
 
@@ -72,9 +72,7 @@ test.describe("show in stream", () => {
             await page.locator(".menu").getByText("Show in stream").click();
 
             await expect.poll(() => distanceFromTop(page, OLDEST)).toBeLessThan(40);
-        } finally {
-            await page.evaluate(() => window.app.vault.setConfig("nativeMenus", null));
-        }
+        });
     });
 
     // No stream has read the note yet, so only reading it now can tell that

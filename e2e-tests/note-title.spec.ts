@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openStream } from "./obsidian";
+import { test, expect, openStream, withSetting } from "./obsidian";
 
 /**
  * Where each open note is: its path, and whether its leaf is in the stream's
@@ -102,27 +102,28 @@ test.describe("note title", () => {
         const { page } = obsidian;
         // A native menu (the macOS default) is never in the DOM, so it cannot
         // be read.
-        await page.evaluate(() => window.app.vault.setConfig("nativeMenus", false));
-        const container = await openStream(page);
+        await withSetting(page, "nativeMenus", false, async () => {
+            const container = await openStream(page);
 
-        await container.locator(".daily-note-title").first().click({ button: "right" });
+            await container.locator(".daily-note-title").first().click({ button: "right" });
 
-        const menu = page.locator(".menu");
-        await expect(menu.getByText("Open in new tab")).toBeVisible();
-        // Added by Obsidian's own file menu handlers, not by the plugin.
-        await expect(menu.getByText("Bookmark...")).toBeVisible();
-        // Obsidian adds its own "Open in new window" wherever windows exist, so
-        // ours would add a second one.
-        await expect(menu.getByText("Open in new window")).toHaveCount(mobileLayout ? 0 : 1);
-        // The note is already in the stream (D-218).
-        await expect(menu.getByText("Show in stream")).toHaveCount(0);
-        // Obsidian shows the menu at once, but listens for Escape only from a
-        // timer it starts then. A timer started after it runs after it.
-        await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
-        // A phone's menu is a sheet over a background, and ignores Escape.
-        if (mobileLayout) await page.locator(".suggestion-bg").click({ position: { x: 5, y: 5 } });
-        else await page.keyboard.press("Escape");
-        await expect(menu).toBeHidden();
-        await page.evaluate(() => window.app.vault.setConfig("nativeMenus", null));
+            const menu = page.locator(".menu");
+            await expect(menu.getByText("Open in new tab")).toBeVisible();
+            // Added by Obsidian's own file menu handlers, not by the plugin.
+            await expect(menu.getByText("Bookmark...")).toBeVisible();
+            // Obsidian adds its own "Open in new window" wherever windows
+            // exist, so ours would add a second one.
+            await expect(menu.getByText("Open in new window")).toHaveCount(mobileLayout ? 0 : 1);
+            // The note is already in the stream (D-218).
+            await expect(menu.getByText("Show in stream")).toHaveCount(0);
+            // Obsidian shows the menu at once, but listens for Escape only
+            // from a timer it starts then. A timer started after it runs after
+            // it.
+            await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+            // A phone's menu is a sheet over a background, and ignores Escape.
+            if (mobileLayout) await page.locator(".suggestion-bg").click({ position: { x: 5, y: 5 } });
+            else await page.keyboard.press("Escape");
+            await expect(menu).toBeHidden();
+        });
     });
 });

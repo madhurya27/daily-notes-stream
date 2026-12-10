@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openStream } from "./obsidian";
+import { test, expect, openStream, withSetting } from "./obsidian";
 
 /**
  * Where each open note is: its path, and whether its leaf is in the stream's
@@ -102,32 +102,32 @@ test.describe("links in a note", () => {
         const { page } = obsidian;
         // A native menu (the macOS default) is never in the DOM, so it cannot
         // be read.
-        await page.evaluate(() => window.app.vault.setConfig("nativeMenus", false));
-        const link = await firstLink(page, "Reading list");
-        // A phone opens it with a long press. A right-click leaves the pointer
-        // over the sheet, and over "Copy path" it opens a second sheet, whose
-        // background covers the first.
-        if (mobileLayout) await link.dispatchEvent("contextmenu", { button: 2 });
-        else await link.click({ button: "right" });
+        await withSetting(page, "nativeMenus", false, async () => {
+            const link = await firstLink(page, "Reading list");
+            // A phone opens it with a long press. A right-click leaves the
+            // pointer over the sheet, and over "Copy path" it opens a second
+            // sheet, whose background covers the first.
+            if (mobileLayout) await link.dispatchEvent("contextmenu", { button: 2 });
+            else await link.click({ button: "right" });
 
-        const menu = page.locator(".menu");
-        await expect(menu.getByText("Open in new tab")).toBeVisible();
-        await expect(menu.getByText("Bookmark...")).toBeVisible();
-        // Obsidian shows the menu at once, but listens for Escape only from a
-        // timer it starts then. A timer started after it runs after it.
-        await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+            const menu = page.locator(".menu");
+            await expect(menu.getByText("Open in new tab")).toBeVisible();
+            await expect(menu.getByText("Bookmark...")).toBeVisible();
+            // Obsidian shows the menu at once, but listens for Escape only
+            // from a timer it starts then. A timer started after it runs after
+            // it.
+            await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
-        // A phone's menu is a sheet over a background, and ignores Escape.
-        if (mobileLayout) await page.locator(".suggestion-bg").click({ position: { x: 5, y: 5 } });
-        else await page.keyboard.press("Escape");
-        await expect(menu).toBeHidden();
-        await page.evaluate(() => window.app.vault.setConfig("nativeMenus", null));
+            // A phone's menu is a sheet over a background, and ignores Escape.
+            if (mobileLayout) await page.locator(".suggestion-bg").click({ position: { x: 5, y: 5 } });
+            else await page.keyboard.press("Escape");
+            await expect(menu).toBeHidden();
+        });
     });
 
     test("offer only where to open a missing note on right-click, and create it there", async ({ obsidian }) => {
         const { page } = obsidian;
-        await page.evaluate(() => window.app.vault.setConfig("nativeMenus", false));
-        try {
+        await withSetting(page, "nativeMenus", false, async () => {
             await (await firstLink(page, "Someday")).click({ button: "right" });
 
             const menu = page.locator(".menu");
@@ -140,14 +140,13 @@ test.describe("links in a note", () => {
 
             await expect.poll(() => openNotes(page)).toEqual([{ path: "Someday.md", besideStream: true }]);
             expect(await streamIsOpen(page)).toBe(true);
-        } finally {
-            await page.evaluate(async () => {
+        }).finally(() =>
+            page.evaluate(async () => {
                 window.app.workspace.detachLeavesOfType("markdown");
                 const file = window.app.vault.getFileByPath("Someday.md");
                 if (file) await window.app.vault.delete(file);
-                window.app.vault.setConfig("nativeMenus", null);
-            });
-        }
+            })
+        );
     });
 
     test("fade a link to a note that does not exist, as Obsidian does", async ({ obsidian }) => {

@@ -12,6 +12,7 @@ import {
     writeNote,
     LAYOUT_VIEWPORT,
     clickInHeader,
+    withSetting,
 } from "./obsidian";
 
 /** Opens the bar from the header, which both layouts show. */
@@ -424,12 +425,7 @@ test.describe("search the stream", () => {
         );
         // Auto full screen would hide the navbar as the test scrolls, and
         // uncover the match (D-249).
-        const fullScreen = await page.evaluate(() => {
-            const was = window.app.vault.getConfig("autoFullScreen");
-            window.app.vault.setConfig("autoFullScreen", false);
-            return was;
-        });
-        try {
+        await withSetting(page, "autoFullScreen", false, async () => {
             const container = await openStream(page);
             const bar = await openSearch(page);
             const text = container.locator(`[data-source-path="${path}"]`).getByText(word);
@@ -449,11 +445,10 @@ test.describe("search the stream", () => {
 
             await expect(bar.locator(".document-search-count")).toHaveText("1 note");
             expect(await currentMatch(page)).toBeNull();
-        } finally {
-            await page.evaluate((was) => window.app.vault.setConfig("autoFullScreen", was), fullScreen);
+        }).finally(async () => {
             await restoreScrollAnchoring(page);
             await restoreNote(page, path, before);
-        }
+        });
     });
 
     test("steps through a note's matches before the next note", async ({ obsidian }) => {

@@ -218,6 +218,19 @@ export default tseslint.config(
         files: commentWidthOnly,
         languageOptions: { parser: tseslint.parser, parserOptions: { projectService: false } },
     },
+    // Obsidian saves a setting a second after `setConfig`, and can load it
+    // again from the file after a test set it back. `withSetting` saves at
+    // once.
+    {
+        files: ["e2e-tests/**/*.ts"],
+        ignores: ["e2e-tests/obsidian.ts"],
+        rules: {
+            "no-restricted-properties": [
+                "error",
+                { property: "setConfig", message: "Change a setting with withSetting from ./obsidian." },
+            ],
+        },
+    },
     // After Prettier's config, which turns max-len off. Prettier wraps code but
     // never comments, so this checks comment lines only: 80 columns, counting
     // indentation. Directive lines, JSDoc type definitions and URLs cannot
