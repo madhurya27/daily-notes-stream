@@ -52,9 +52,9 @@ Work branches from `dev` and is squash-merged into `dev` with my approval.
 1. On a branch from `dev`:
    `pnpm version <patch|minor|major> --no-git-tag-version`, committed as
    `chore: release <version>`.
-2. On that branch, and never before, take again the README screenshots the
-   release changes. If a directory image changed, run `capture:screenshots:ios`
-   and `capture:listing`, and ask me to upload them.
+2. On that branch, take again the README screenshots the release changes
+   (D-260). If a directory image changed, run `capture:screenshots:ios` and
+   `capture:listing`, and ask me to upload them.
 3. Squash-merge into `dev`; on `main`, `git merge --ff-only dev`.
 4. Push `main`; a failed CI run stops the release.
 5. `git tag -a <version> -m <version>` on `main`, and push the tag (D-214). The

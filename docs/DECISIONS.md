@@ -5133,14 +5133,17 @@ stays.
 - A custom color — one color rarely suits light and dark themes, and a CSS
   snippet already does it.
 
-## D-260 — Changes wait on `dev`; `main` moves at a release (2026-12-08)
+## D-260 — Changes wait on `dev`; `main` moves at a release (2026-12-08, changed 2026-12-11)
 
 **Decision:** work is squash-merged into a `dev` branch. At a release, `main`
 fast-forwards to `dev`. CI runs on pushes to both. Dependabot and the pin check
 open their pull requests against `dev` (2026-12-09). Between releases, `main`
 may also fast-forward when nothing on `dev` past it reaches readers: no change
-to `README.md`, `src/`, `styles.css` or `manifest.json`. Security alerts and
-Dependabot's config are read from `main` (2026-12-10).
+to `README.md`, `docs/images/`, `src/`, `styles.css` or `manifest.json`.
+Security alerts and Dependabot's config are read from `main` (2026-12-10).
+README screenshots are taken again on the release branch, once for all its
+changes: one session on the iPhone and one upload of the directory images
+(2026-12-11).
 
 **Why:** Obsidian's plugin directory shows the README on `main`, not the one in
 the release. After `6300d27` was pushed, the directory described a setting no
