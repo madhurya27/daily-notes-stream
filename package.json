@@ -3,7 +3,7 @@
     "version": "1.4.2",
     "private": true,
     "packageManager": "pnpm@11.24.0",
-    "description": "Read your existing daily notes as a read-only journal timeline with infinite scroll, on desktop and mobile. Uses your Daily notes or Periodic Notes settings. Search all notes or jump to a date.",
+    "description": "Read your daily notes as one read-only journal timeline with smooth infinite scroll on desktop and mobile. Uses your Daily notes or Periodic Notes settings. Search every note or jump to a date.",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/madhurya27/daily-notes-stream.git"
