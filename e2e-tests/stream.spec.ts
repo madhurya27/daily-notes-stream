@@ -645,7 +645,10 @@ test.describe("daily notes stream in real Obsidian", () => {
          * Scrolls the top note's bottom five pane heights above the pane, in
          * small steps. `steps` lists the top block's classes at the start, at
          * each change, at the end of the glide and in up to 10 frames after
-         * it, so a failure shows whether hiding came late or never.
+         * it, so a failure shows whether hiding came late or never. It also
+         * lists when the note crossed the hiding distance, the frames drawn
+         * during the glide, and each note read meanwhile: hiding waits for a
+         * frame, and a read may delay one.
          */
         async function glidePastTop(scroller: import("@playwright/test").Locator) {
             return scroller.evaluate(async (el) => {
@@ -661,14 +664,48 @@ test.describe("daily notes stream in real Obsidian", () => {
                     steps.push(`${when} ${ms} ms, bottom ${panes.toFixed(1)} panes above: ${classes}`);
                 };
                 record("start");
+                const frames: number[] = [];
+                let gliding = true;
+                const countFrame = (at: number) => {
+                    frames.push(at);
+                    if (gliding) requestAnimationFrame(countFrame);
+                };
+                requestAnimationFrame(countFrame);
+                const vault = window.app.vault;
+                const read = vault.cachedRead;
+                vault.cachedRead = async (file: { path: string }) => {
+                    const from = Math.round(performance.now() - start);
+                    try {
+                        return await read.call(vault, file);
+                    } finally {
+                        const to = Math.round(performance.now() - start);
+                        steps.push(`read ${from}-${to} ms: ${file.path}`);
+                    }
+                };
                 let hiddenMidGlide = false;
-                while (el.scrollTop < target - 1) {
-                    el.scrollBy(0, Math.min(200, target - el.scrollTop));
-                    await new Promise((resolve) => setTimeout(resolve, 16));
-                    if (top.className !== classes) record("glide");
-                    hiddenMidGlide ||= top.classList.contains("is-far");
+                let crossed = false;
+                try {
+                    while (el.scrollTop < target - 1) {
+                        el.scrollBy(0, Math.min(200, target - el.scrollTop));
+                        await new Promise((resolve) => setTimeout(resolve, 16));
+                        if (top.className !== classes) record("glide");
+                        if (!crossed && el.scrollTop - top.offsetTop - top.offsetHeight > 4 * el.clientHeight) {
+                            crossed = true;
+                            record("crossed 4 panes");
+                        }
+                        hiddenMidGlide ||= top.classList.contains("is-far");
+                    }
+                } finally {
+                    gliding = false;
+                    vault.cachedRead = read;
                 }
                 record("end");
+                const gaps = frames.slice(1).map((at, i) => at - frames[i]!);
+                const longest = Math.max(0, ...gaps);
+                const longestAt = Math.round(frames[gaps.indexOf(longest)]! - start);
+                steps.push(
+                    `${frames.length} frames during the glide; the longest gap ${Math.round(longest)} ms, from ${longestAt} ms`
+                );
                 for (let frame = 0; frame < 10 && !top.classList.contains("is-far"); frame++) {
                     await new Promise(requestAnimationFrame);
                     if (top.className !== classes) record("after");
