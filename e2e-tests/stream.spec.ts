@@ -646,14 +646,18 @@ test.describe("daily notes stream in real Obsidian", () => {
          * small steps. `steps` lists the top block's classes at the start, at
          * each change, at the end of the glide and in up to 10 frames after
          * it, so a failure shows whether hiding came late or never. It also
-         * lists when the note crossed the hiding distance, the frames drawn
-         * during the glide, and each note read meanwhile: hiding waits for a
-         * frame, and a read may delay one.
+         * lists when the note crossed the hiding distance, each frame over 50
+         * ms with the scripts that ran in it, and each note read: hiding waits
+         * for a frame, and a read may delay one. It listens for slow frames
+         * rather than asking for each one, which would change when frames are
+         * drawn.
          */
         async function glidePastTop(scroller: import("@playwright/test").Locator) {
             return scroller.evaluate(async (el) => {
                 const top = el.querySelector<HTMLElement>(".daily-note-block")!;
-                const target = top.offsetTop + top.offsetHeight + 5 * el.clientHeight;
+                const bottom = top.offsetTop + top.offsetHeight;
+                const hiding = bottom + 4 * el.clientHeight;
+                const target = bottom + 5 * el.clientHeight;
                 const start = performance.now();
                 const steps: string[] = [];
                 let classes = "";
@@ -664,13 +668,15 @@ test.describe("daily notes stream in real Obsidian", () => {
                     steps.push(`${when} ${ms} ms, bottom ${panes.toFixed(1)} panes above: ${classes}`);
                 };
                 record("start");
-                const frames: number[] = [];
-                let gliding = true;
-                const countFrame = (at: number) => {
-                    frames.push(at);
-                    if (gliding) requestAnimationFrame(countFrame);
+                /** The fields of a long animation frame read here. */
+                type LongFrame = PerformanceEntry & {
+                    scripts: { invoker: string; sourceURL: string; sourceFunctionName: string; duration: number }[];
                 };
-                requestAnimationFrame(countFrame);
+                const longFrames: LongFrame[] = [];
+                const frames = new PerformanceObserver((list) =>
+                    longFrames.push(...(list.getEntries() as LongFrame[]))
+                );
+                frames.observe({ type: "long-animation-frame" });
                 const vault = window.app.vault;
                 const read = vault.cachedRead;
                 vault.cachedRead = async (file: { path: string }) => {
@@ -689,28 +695,36 @@ test.describe("daily notes stream in real Obsidian", () => {
                         el.scrollBy(0, Math.min(200, target - el.scrollTop));
                         await new Promise((resolve) => setTimeout(resolve, 16));
                         if (top.className !== classes) record("glide");
-                        if (!crossed && el.scrollTop - top.offsetTop - top.offsetHeight > 4 * el.clientHeight) {
+                        if (!crossed && el.scrollTop > hiding) {
                             crossed = true;
                             record("crossed 4 panes");
                         }
                         hiddenMidGlide ||= top.classList.contains("is-far");
                     }
                 } finally {
-                    gliding = false;
                     vault.cachedRead = read;
                 }
                 record("end");
-                const gaps = frames.slice(1).map((at, i) => at - frames[i]!);
-                const longest = Math.max(0, ...gaps);
-                const longestAt = Math.round(frames[gaps.indexOf(longest)]! - start);
-                steps.push(
-                    `${frames.length} frames during the glide; the longest gap ${Math.round(longest)} ms, from ${longestAt} ms`
-                );
                 for (let frame = 0; frame < 10 && !top.classList.contains("is-far"); frame++) {
                     await new Promise(requestAnimationFrame);
                     if (top.className !== classes) record("after");
                 }
                 if (!top.classList.contains("is-far")) record("10 frames later");
+                longFrames.push(...(frames.takeRecords() as LongFrame[]));
+                frames.disconnect();
+                for (const frame of longFrames.filter((f) => f.startTime + f.duration > start)) {
+                    const from = Math.round(frame.startTime - start);
+                    const scripts = [...frame.scripts]
+                        .sort((x, y) => y.duration - x.duration)
+                        .slice(0, 3)
+                        .map((x) => {
+                            const where = `${x.sourceURL.split("/").pop()} ${x.sourceFunctionName}`.trim();
+                            return `${x.invoker} (${where || "no source"}) ${Math.round(x.duration)} ms`;
+                        });
+                    steps.push(
+                        `long frame ${from}-${from + Math.round(frame.duration)} ms: ${scripts.join(", ") || "no script"}`
+                    );
+                }
                 return { hiddenMidGlide, steps };
             });
         }

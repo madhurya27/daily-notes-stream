@@ -81,10 +81,10 @@ last, once the others are fixed.
       passed. It failed the same way on mobile in CI run 44383145164. Locally
       the note is hidden about 80 ms before the glide ends. On CI, each failure
       with the log hid it 100–170 ms after the glide ended: late, not never.
-      Hiding waits for a frame, so the log now also lists the frames drawn
-      during the glide, the longest gap between them, and each note read
-      meanwhile. It became more frequent after `38c51d3` (idle reads): 4 of 12
-      runs, against 2 of about 33 before. Delete that log once this is fixed.
+      Hiding waits for a frame, so the log now also lists each frame over 50 ms,
+      with the scripts that ran in it, and each note read. It became more
+      frequent after `38c51d3` (idle reads): 4 of 12 runs, against 2 of about 33
+      before. Delete that log once this is fixed.
 
 ## Test tooling
 
