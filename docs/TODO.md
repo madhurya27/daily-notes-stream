@@ -47,8 +47,10 @@ last, once the others are fixed.
       2026-12-02 it failed twice in about 70 runs: 0 px on `main`, the first run
       after a new build, and 31 px in a full suite. 40 runs right after setup,
       20 on each, never failed, and before the touch none had a shift or a
-      running animation. 0 px is D-167's symptom, so something may still start
-      compositing at the touch. Try it after the tests that run before it.
+      running animation. On 2026-12-03 it failed twice more, once in a full
+      suite and once in 6 runs of it alone, then passed 12 runs on the iPad to
+      12-10. 0 px is D-167's symptom, so something may still start compositing
+      at the touch. Try it after the tests that run before it.
 - [ ] Find why `jump.spec.ts`'s "a hard flick stopped while owing carries on
       with no finger on it" once moved the stream 0 px on its first flick, on an
       iPad in landscape, 65th in a full suite. It did not fail again in 160
@@ -56,51 +58,6 @@ last, once the others are fixed.
       touch there starts on the note's header, beside its date link. A flick
       that moves nothing now attaches what took the touch and what the page
       heard; read that the next time it fails.
-- [ ] Find why Back sometimes lands off when no heights are remembered, outside
-      iOS. Seen only in tests so far, but a reader could meet it.
-      `history.spec.ts`'s test of it lands 233 px off about 1 time in 15, only
-      on Linux's mobile project, so it retries, and CI warns of each retry. The
-      note above and the note read, both empty at the 2-pane guess (1526 px),
-      are drawn at 1293 px before the first frame at the new place, and Chromium
-      does not correct. Chromium skips its correction when its anchor changes
-      height in the same layout as a note above; in the stream, nothing yet
-      shown forces that. Not enough alone, in tests that never failed: wrong
-      guesses at the return, both notes drawn with no frame between,
-      re-estimating right after the return, and a desktop pane tall enough to
-      make the guess wrong (0 in 15 on Linux). Branch
-      `fix/back-place-after-load` reads the place again after loading batches,
-      which a unit test shows can matter, but did not fix it.
-- [ ] Find why `settings.spec.ts`'s "redraws the stream on a setting's change"
-      once found its note 937 px off, on desktop on Linux, after the test
-      scrolled it to the top and before any setting changed. Seen once in 4 full
-      runs in the Linux container. The test retries, and CI warns of each retry.
-      It may be the same as Back's 233 px, which is not shown, or as the
-      re-estimate in the frame of a scroll below, which also followed a scroll
-      to the top.
-- [ ] Check on CI that `stream.spec.ts`'s "leaves the anchoring to the platform
-      where it has its own" no longer finds the fourth note about 500 px above
-      the pane. It failed 1 time in 100 in the Linux container: the empty notes
-      were re-estimated in the frame the test scrolled, before the scroll event
-      came, because `StillClock` took a pane that had never moved as still. The
-      note above and the note scrolled to changed height in one layout, so
-      Chromium made no correction. With the fix, 300 runs passed. On failure,
-      the test lists each scroll and each change of the first five notes'
-      heights and classes. Delete that log, and this item, after 10 CI runs
-      without it.
-- [ ] Find why Chromium sometimes loses the promise of the e2e startup's
-      `page.evaluate` that closes settings ("Resulting promise was garbage
-      collected"). It failed 2 of about 22 full runs on Linux, each at a run's
-      first startup, so `startUp` runs it again and CI warns of each retry. A
-      reload would give a different error, and `setting.close()` returns
-      nothing. Not reproduced in 1,300 startups in the Linux container: in a
-      loop, in 150 fresh containers, and in 50 containers that install, build
-      and run `bases-cards.spec.ts` first.
-- [ ] Find why a page froze once on Linux CI: `jump.spec.ts`'s "narrows to what
-      is typed", on desktop, right after a Back test on the same worker. It
-      stopped drawing about 130 ms into `openStream`, as the old stream was
-      closed, and answered nothing, a key press included, for the test's 60 s.
-      Not seen in 4 full runs in the Linux container. The harness now logs where
-      the page's JavaScript is when a page stops answering for 10 s.
 - [ ] Remove the retry every e2e test gets on CI (D-233) once 10 CI runs in a
       row warn of no test that passed only on a retry. GitHub keeps the count:
       this lists `main`'s last 10 runs, with how many tests each warned of ("no
@@ -115,8 +72,8 @@ last, once the others are fixed.
         done
       ```
 
-      This failed once in 4 runs of one commit on GitHub's runner, and passed on
-      the rest:
+      The test that most often passes only on a retry, in 6 of 45 runs from
+      2026-11-18 to 12-10, 4 of them on 12-10:
     - `stream.spec.ts`'s "takes a note a few panes above out of the layout
       mid-glide", on desktop: the 12,143 px note at the top was never hidden
       during the 1.5 s glide. The glide steps on a 16 ms timer and ends one pane

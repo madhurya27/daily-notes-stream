@@ -14,7 +14,6 @@ import { tmpdir } from "os";
 import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
 import { watchForFreeze } from "./freeze-watch";
-import { retryLostPromise } from "./lost-promise";
 import { TARGET_PHONE_WORKLOAD_MS, WORKLOAD_NOTE, cpuSlowdown, timeWorkload } from "./phone-speed";
 
 const OBSIDIAN = process.env.OBSIDIAN_PATH ?? "/Applications/Obsidian.app/Contents/MacOS/Obsidian";
@@ -443,8 +442,8 @@ async function startUp(page: Page): Promise<void> {
     });
 
     // An open settings pane keeps the leaf deferred, and a deferred view never
-    // renders. Closing it twice does no harm.
-    await retryLostPromise("Closing settings", () => page.evaluate(() => window.app.setting?.close?.()), console.log);
+    // renders.
+    await page.evaluate(() => window.app.setting?.close?.());
     await expect(page.locator(".modal-container")).toHaveCount(0);
     expect(failures, "the plugin loads once, without an error").toEqual([]);
 }
