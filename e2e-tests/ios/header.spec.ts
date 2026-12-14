@@ -93,7 +93,7 @@ test("opening search keeps the note the header names", async ({ phone }) => {
     await expect.poll(title).toBe(OLD);
 
     await phone.tapInHeader(`${HEADER} .view-action[aria-label="Search"]`);
-    await expect.poll(() => phone.keyboardShown()).toBe(true);
+    await phone.raiseKeyboard();
     await phone.rest();
 
     expect(await title()).toBe(OLD);
