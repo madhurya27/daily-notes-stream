@@ -5408,3 +5408,24 @@ memory with Instruments and the page's with Web Inspector:
   were on desktop), and unloading could stop the glide.
 - Splitting WebKit's memory into layers, images, code and page — nothing found
   would be acted on.
+
+## D-272 — Notes still draw 1.5 panes ahead, to keep drawing out of glides (2026-12-14)
+
+**Decision:** `RENDER_VIEWPORTS` stays at 1.5 panes.
+
+**Why:** glides over notes that draw math, Bases, tables or code are cut short
+more often than over plain text (`docs/TODO.md`), so the stream should draw as
+little as it can during a glide. Drawing further ahead draws more during it: the
+range reaches further in the glide's direction, so a glide brings more notes
+into it. On an iPad, 60 flicks through lane days full of embeds
+(`.dev/zahead.spec.ts`) drew 3.0 notes per glide at 1.5 panes, 3.9 at 3 and 4.0
+at 6. None was cut, so cuts were not compared.
+
+**Rejected:**
+
+- Drawing 3 or 6 panes ahead — more drawing during each glide, and more memory.
+- Filling a note's Bases and math before it nears the screen — the same as
+  drawing them further ahead: only notes near the start finish before the flick.
+- Drawing nothing during a glide — it already draws about the notes it brings on
+  screen, so drawing fewer leaves them blank until it stops. Holding changes to
+  notes during a glide is another matter: they come from sync, not the scroll.
