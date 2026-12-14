@@ -5363,3 +5363,25 @@ which are about 50 px.
   looked unlike every other header on the phone.
 - Hiding **More options** — its **Pin**, and items other plugins add, would be
   lost, and only its translated label or its place could select it.
+
+## D-270 — Half the iPhone and iPad runs log the page's tasks during each glide (2026-12-13)
+
+**Decision:** each run of `test:ios` or `test:ipados` draws whether to log the
+page's tasks during its glides: every timer, animation frame, idle callback,
+observer and event listener that runs for 1 ms or more, from the lift until the
+pane is still (`e2e-tests/ios/task-log.ts`). Each glide's attachment says
+whether its run logged, and holds the log if it did. `GLIDE_TASKS=1` or `0`
+decides instead of the draw.
+
+**Why:** iOS cuts glides in streaks, then not for hours, and runs aimed at a
+streak have not caught one. The page's changes before a stop are recorded, but
+not what ran. Logging in every run could itself keep glides from being cut; with
+half the runs logging, the cut rates of the two halves show whether it does.
+
+**Rejected:**
+
+- Logging in every run — a change in the cut rate could not be told from the
+  log's own effect.
+- Logging only in probe runs — they have caught no cut.
+- Naming each task as it runs — allocates during the glide; names are read once
+  it is over.

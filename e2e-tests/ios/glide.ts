@@ -203,3 +203,31 @@ export function glideFaults({
     const boxes = events.filter(({ kind }) => kind === "scroll box");
     return [...early, ...boxes.map(({ what }) => `a box that could scroll: ${what}`)];
 }
+
+/**
+ * Whether this run logs the page's tasks during each glide: `GLIDE_TASKS` 1 or
+ * 0 decides, and otherwise a draw, so half the runs log and half do not. The
+ * log could itself keep a glide from being cut, and comparing the halves shows
+ * whether it does (D-270).
+ */
+export function logsTasks(asked: string | undefined, draw: () => number): boolean {
+    if (asked === "1") return true;
+    if (asked === "0") return false;
+    return draw() < 0.5;
+}
+
+/** A callback the page ran during a glide, from the lift, and for how long. */
+export type GlideTask = { at: number; ms: number; name: string };
+
+/**
+ * The page's task log, read from its buffer: each task is its start, its end
+ * and which function ran, an index into `names`. In the order they started.
+ */
+export function glideTasks(buffer: number[], names: string[], lift: number): GlideTask[] {
+    const tasks: GlideTask[] = [];
+    for (let i = 0; i + 2 < buffer.length; i += 3) {
+        const [start, end, which] = [buffer[i]!, buffer[i + 1]!, buffer[i + 2]!];
+        tasks.push({ at: start - lift, ms: end - start, name: names[which] ?? `function ${which}` });
+    }
+    return tasks.sort((a, b) => a.at - b.at);
+}
