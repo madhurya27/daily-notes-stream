@@ -11,34 +11,28 @@ there is a screen recording of them (D-099).
       the note could hold its tail instead. On 2026-11-02, 32 runs of two
       four-stroke flicks on an iPad in portrait never moved it 30 px, so wait
       until it shows again.
-- [ ] Find why about 1 iPad glide in 16 stops dead within 300 ms of the lift, in
-      either direction, with or without D-229. Nothing in the page sets them
-      apart: no scroll set, no batch, no late frame, the same touches.
-      Obsidian's reading view of a long note had 0 in 48
-      (`.dev/zcontrol.spec.ts`), but it is not a fair control: a single note
-      loads, hides and adds nothing during a glide. Probe: `.dev/zcut.spec.ts`.
-      In 2,046 recorded glides (2026-11-13 to 12-03), 0.7% were cut short over
-      plain text, 4% over a Base, and 6–12% as math, Bases, a table and code
-      render ahead; owing made no difference. A third or more of a run's glides
-      may be cut short, and then none for hours: on 2026-12-03 evening, 0 in
-      225, including a `GLIDE_SWEEP` of every kind. So sweep only while it is
-      happening. 20% were cut short after 3 or more frames over 50 ms in the 5 s
-      before the flick, against 5% after fewer. A cut-short glide that stops
-      before its day draws fails `stream.spec.ts`'s "glides on as math, Bases, a
-      wide table and code render ahead" (D-191). Half the iOS runs log the
-      page's tasks during each glide (D-270). A run with a cut that no fault
-      explains ends by printing how many, and its report's path. There, each
-      `glide` attachment with `tasksLogged` holds its `tasks`, timed from the
-      lift: compare a cut glide's with full ones from the same run. Cut and full
-      glides on 2026-12-13 had the same flick, starting layout and device state,
-      and no scroll write, freeze, scrollable box or second touch before the
-      stop. That day, cuts came only in a streak from 16:37 to 16:50, the third
-      to sixth runs. In it, new daily notes created at the top cut 12 of 12
-      glides toward it, from the third note, while 36 glides with saves, Bases
-      redrawing or a busy thread between them cut none. Every probe after 16:52
-      found no cut of any kind, so the causes it tested (indexing, file dates,
-      notes arriving as Obsidian Sync writes them, Bases restoring their scroll)
-      are not ruled out. Probe: `.dev/zsync-top.spec.ts`.
+- [ ] Find why iOS sometimes stops an iPad glide dead within 300 ms of the lift,
+      in either direction, with or without D-229, with the stream shifted or
+      not. Cuts come in streaks of a few minutes, then none for hours, so a
+      probe run outside a streak rules nothing out. A run that sees one prints
+      it at the end (D-270).
+    - How often, in 2,046 glides from 2026-11-13 to 12-03: 0.7% over plain text,
+      4% over a Base, 6–12% as math, Bases, a table and code render ahead. 20%
+      after 3 or more frames over 50 ms in the 5 s before the flick, against 5%
+      after fewer. A cut before the day draws fails `stream.spec.ts`'s "glides
+      on as math, Bases, a wide table and code render ahead" (D-191).
+    - Not the page: cut and full glides had the same flick, starting layout and
+      device state, and no scroll write, freeze, scrollable box or second touch
+      before the stop. A log of every script task during three cut glides showed
+      nothing before the stop. Next: record WebKit's own work in Web Inspector's
+      timeline during a streak.
+    - In the streak of 2026-12-13, 16:37–16:50, new daily notes created at the
+      top cut 12 of 12 glides toward it, while 36 glides with saves, Bases
+      redrawing or a busy thread cut none. In that of 2026-12-14, 01:03–01:08,
+      glides with no new notes were cut too.
+    - Probes: `.dev/zcut.spec.ts`, `.dev/zsync-top.spec.ts`. Obsidian's reading
+      view of one long note had 0 cuts in 48 (`.dev/zcontrol.spec.ts`), but it
+      loads and adds nothing during a glide, so it is no fair control.
 - [ ] On an iPad, a flick that starts on a Base's toolbar button sometimes never
       scrolls the page: 5 times on 2026-12-13, 4 of them in a row, with nothing
       synced or drawn during the stroke. Every other flick that day started on

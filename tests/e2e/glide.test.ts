@@ -5,9 +5,7 @@ import {
     drewDuringGlide,
     glideEnding,
     glideFaults,
-    glideTasks,
     leftLane,
-    logsTasks,
     longestStall,
     neverScrolled,
     type GlideEnding,
@@ -459,33 +457,5 @@ describe("daysAhead", () => {
         expect(daysAhead("up", { screen: 100, note: 400, depth: 51 })).toBe(2);
         expect(daysAhead("down", { screen: 100, note: 400, depth: 249 })).toBe(2);
         expect(daysAhead("down", { screen: 100, note: 400, depth: 250 })).toBe(1);
-    });
-});
-
-describe("logsTasks", () => {
-    it("logs when GLIDE_TASKS is 1, and not when it is 0, whatever the draw", () => {
-        expect(logsTasks("1", () => 0.9)).toBe(true);
-        expect(logsTasks("0", () => 0.1)).toBe(false);
-    });
-
-    it("otherwise logs in half the runs, by the draw", () => {
-        expect(logsTasks(undefined, () => 0.49)).toBe(true);
-        expect(logsTasks(undefined, () => 0.5)).toBe(false);
-    });
-});
-
-describe("glideTasks", () => {
-    it("names each task and times it from the lift, in the order they started", () => {
-        const names = ["timeout: grow", "event scroll: onScroll"];
-        // start, end, which function: as the page fills its buffer
-        const buffer = [1030, 1034, 1, 1010, 1012, 0];
-        expect(glideTasks(buffer, names, 1000)).toEqual([
-            { at: 10, ms: 2, name: "timeout: grow" },
-            { at: 30, ms: 4, name: "event scroll: onScroll" },
-        ]);
-    });
-
-    it("keeps a task whose function has no name", () => {
-        expect(glideTasks([5, 6, 3], [], 0)).toEqual([{ at: 5, ms: 1, name: "function 3" }]);
     });
 });

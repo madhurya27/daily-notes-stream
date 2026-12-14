@@ -4,8 +4,6 @@ import {
     changesDuring,
     glideEnding,
     glideFaults,
-    glideTasks,
-    logsTasks,
     longestStall,
     neverScrolled,
     type GlideChange,
@@ -29,7 +27,6 @@ type FlickHeard = {
 export type Glide = { ending: GlideEnding; faults: string[]; changes: GlideChange[] };
 import { keyboardAfterRun } from "./keyboard";
 import { connect, OBSIDIAN } from "./session";
-import { installTaskLog, readTaskLog, type TaskLog } from "./task-log";
 import { LANE_SLOT, LANE_TEXT, useVault } from "./vault";
 
 /**
@@ -195,8 +192,6 @@ export class Phone {
      * screen turns.
      */
     private readonly keyboards = new Map<Layer, Map<string, { x: number; y: number }>>();
-    /** Whether this run logs the page's tasks during each glide (D-270). */
-    readonly logsTasks = logsTasks(process.env.GLIDE_TASKS, Math.random);
 
     constructor(private readonly driver: WebdriverIO.Browser) {}
 
@@ -522,8 +517,6 @@ export class Phone {
      * top leaves the anchor keeping a place from further down (D-142).
      */
     async openStream(): Promise<void> {
-        // Before the stream opens, so its listeners and observers are logged.
-        if (this.logsTasks) await this.run(installTaskLog);
         await this.run(() => {
             // Pulling past the top, which a flick up the stream can end in,
             // opens Obsidian's command palette.
@@ -1338,18 +1331,6 @@ export class Phone {
                     requestAnimationFrame(draw);
                 };
                 document.addEventListener("touchend", draw, { capture: true, signal: glide.done.signal, once: true });
-                // The task log, if this run keeps one, from the lift until the
-                // pane is still (D-270).
-                const taskLog = (window as unknown as { taskLog?: TaskLog }).taskLog;
-                if (taskLog) {
-                    taskLog.used = 0;
-                    document.addEventListener("touchend", () => (taskLog.on = true), {
-                        capture: true,
-                        signal,
-                        once: true,
-                    });
-                    signal.addEventListener("abort", () => (taskLog.on = false));
-                }
                 return pane.scrollTop;
             },
             pane,
@@ -1371,7 +1352,6 @@ export class Phone {
             glide.done.abort();
             return { heard: glide.heard, events: glide.events, stops: glide.stops };
         });
-        const taskLog = this.logsTasks ? await this.run(readTaskLog) : null;
         if (heard.length === 0) throw new Error("The stroke never lifted.");
         if (neverScrolled(before, heard))
             throw new Error(`The stroke never scrolled ${pane}, which stayed at ${before}.`);
@@ -1388,8 +1368,6 @@ export class Phone {
                 frames: heard,
                 stops,
                 changes,
-                tasksLogged: this.logsTasks,
-                ...(taskLog && { tasks: glideTasks(taskLog.buffer, taskLog.names, heard[0]!.at) }),
             }),
             contentType: "application/json",
         });

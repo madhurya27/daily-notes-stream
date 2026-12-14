@@ -5364,26 +5364,21 @@ which are about 50 px.
 - Hiding **More options** — its **Pin**, and items other plugins add, would be
   lost, and only its translated label or its place could select it.
 
-## D-270 — Half the iPhone and iPad runs log the page's tasks during each glide (2026-12-13)
+## D-270 — An iPhone or iPad run prints the glides iOS cut short with no fault (2026-12-13)
 
-**Decision:** each run of `test:ios` or `test:ipados` draws whether to log the
-page's tasks during its glides: every timer, animation frame, idle callback,
-observer and event listener that runs for 1 ms or more, from the lift until the
-pane is still (`e2e-tests/ios/task-log.ts`). Each glide's attachment says
-whether its run logged, and holds the log if it did. `GLIDE_TASKS=1` or `0`
-decides instead of the draw. A run ends by printing how many glides iOS cut
-short with no fault, which no test fails on, and where its report is
-(`e2e-tests/ios/cut-report.ts`).
+**Decision:** a run of `test:ios` or `test:ipados` ends by printing how many
+glides iOS cut short with no fault, and where its report is
+(`e2e-tests/ios/cut-report.ts`). The run still passes.
 
-**Why:** iOS cuts glides in streaks, then not for hours, and runs aimed at a
-streak have not caught one. The page's changes before a stop are recorded, but
-not what ran. Logging in every run could itself keep glides from being cut; with
-half the runs logging, the cut rates of the two halves show whether it does.
+**Why:** iOS cuts glides in streaks of a few minutes, then not for hours, and
+runs started to catch one have caught it only by chance. A cut with no fault is
+one no test explains and no test fails on, so it was seen only by reading the
+report. The line says when a streak is happening.
 
 **Rejected:**
 
-- Logging in every run — a change in the cut rate could not be told from the
-  log's own effect.
-- Logging only in probe runs — they have caught no cut.
-- Naming each task as it runs — allocates during the glide; names are read once
-  it is over.
+- Failing the run on such a cut — the cut comes from iOS, not the stream
+  (D-188).
+- Logging each script task of 1 ms or more during the glides of half the runs —
+  on 2026-12-14 the three cut glides it logged showed nothing in script before
+  the stop, and it cannot see WebKit's own style, layout or compositing work.

@@ -1,7 +1,7 @@
 import type { Reporter, TestCase, TestResult } from "@playwright/test/reporter";
 
 /** What a glide's attachment says about how it ended (`Phone.glide`). */
-type GlideRecord = { ending: string; faults: string[]; tasksLogged?: boolean };
+type GlideRecord = { ending: string; faults: string[] };
 
 /**
  * A line on the glides iOS cut short with no fault in the stream, which no
@@ -11,9 +11,8 @@ type GlideRecord = { ending: string; faults: string[]; tasksLogged?: boolean };
 export function cutGlidesNote(glides: GlideRecord[], report: string): string | null {
     const cuts = glides.filter(({ ending, faults }) => ending === "cut short" && faults.length === 0);
     if (cuts.length === 0) return null;
-    const logged = cuts.filter(({ tasksLogged }) => tasksLogged).length;
     const glide = cuts.length === 1 ? "glide" : "glides";
-    return `${cuts.length} ${glide} cut short with no fault, ${logged} with a task log (D-270): ${report}`;
+    return `${cuts.length} ${glide} cut short with no fault (D-270): ${report}`;
 }
 
 /**
