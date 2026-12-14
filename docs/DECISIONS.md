@@ -5371,7 +5371,9 @@ page's tasks during its glides: every timer, animation frame, idle callback,
 observer and event listener that runs for 1 ms or more, from the lift until the
 pane is still (`e2e-tests/ios/task-log.ts`). Each glide's attachment says
 whether its run logged, and holds the log if it did. `GLIDE_TASKS=1` or `0`
-decides instead of the draw.
+decides instead of the draw. A run ends by printing how many glides iOS cut
+short with no fault, which no test fails on, and where its report is
+(`e2e-tests/ios/cut-report.ts`).
 
 **Why:** iOS cuts glides in streaks, then not for hours, and runs aimed at a
 streak have not caught one. The page's changes before a stop are recorded, but

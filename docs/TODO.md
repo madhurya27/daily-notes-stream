@@ -25,7 +25,29 @@ there is a screen recording of them (D-099).
       happening. 20% were cut short after 3 or more frames over 50 ms in the 5 s
       before the flick, against 5% after fewer. A cut-short glide that stops
       before its day draws fails `stream.spec.ts`'s "glides on as math, Bases, a
-      wide table and code render ahead" (D-191).
+      wide table and code render ahead" (D-191). Half the iOS runs log the
+      page's tasks during each glide (D-270). A run with a cut that no fault
+      explains ends by printing how many, and its report's path. There, each
+      `glide` attachment with `tasksLogged` holds its `tasks`, timed from the
+      lift: compare a cut glide's with full ones from the same run. Cut and full
+      glides on 2026-12-13 had the same flick, starting layout and device state,
+      and no scroll write, freeze, scrollable box or second touch before the
+      stop. That day, cuts came only in a streak from 16:37 to 16:50, the third
+      to sixth runs. In it, new daily notes created at the top cut 12 of 12
+      glides toward it, from the third note, while 36 glides with saves, Bases
+      redrawing or a busy thread between them cut none. Every probe after 16:52
+      found no cut of any kind, so the causes it tested (indexing, file dates,
+      notes arriving as Obsidian Sync writes them, Bases restoring their scroll)
+      are not ruled out. Probe: `.dev/zsync-top.spec.ts`.
+- [ ] On an iPad, a flick that starts on a Base's toolbar button sometimes never
+      scrolls the page: 5 times on 2026-12-13, 4 of them in a row, with nothing
+      synced or drawn during the stroke. Every other flick that day started on
+      the same button and glided. Obsidian's tap handling may catch the drag, as
+      it does for `.clickable-icon` (D-113).
+- [ ] When `GlideCarry` runs near the top while the main thread is busy, as
+      during a sync, the text stops for about 330 ms: 2 of 6 iPad flicks on
+      2026-12-13 with 300 ms blocks of work. A step makes up at most 33 ms, so a
+      busy frame is lost instead of caught up (D-192's known limit).
 - [ ] Remove the outline Obsidian draws around a property under the pointer: it
       suggests the property can be edited, which the read-only stream doesn't
       allow. Check desktop and the phone layout.

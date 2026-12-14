@@ -27,5 +27,10 @@ export default defineConfig<DeviceOptions>({
     // Its own for each run, as in playwright.config.ts.
     outputDir: `test-results/ios-artifacts/${runStamp}`,
     projects: deviceProjects(process.env),
-    reporter: [["list"], ["json", { outputFile: `test-results/ios-runs/${runStamp}.json` }]],
+    reporter: [
+        ["list"],
+        ["json", { outputFile: `test-results/ios-runs/${runStamp}.json` }],
+        // Glides iOS cut short, which no test fails on (D-270).
+        ["./e2e-tests/ios/cut-report.ts", { report: `test-results/ios-runs/${runStamp}.json` }],
+    ],
 });
