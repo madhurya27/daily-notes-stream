@@ -16,6 +16,15 @@ there is a screen recording of them (D-099).
       not. Cuts come in streaks of a few minutes, then none for hours, so a
       probe run outside a streak rules nothing out. A run that sees one prints
       it at the end (D-270).
+    - **In a streak, follow this plan; don't start looking around.** Run
+      `.dev/webkit-streak.sh` at once: about 8 minutes of flicks toward the top,
+      near it, in rounds of five (nothing, a new note at the top mid-glide, the
+      same at zero height, the shift's transform alone held, and on and off).
+      Read its summary only when it ends. If the new note and the transform
+      alone cut, and zero height does not, the transform ends the glide: shift
+      another way. If only the new note cuts, the note arriving does. Also run
+      it first in a session, before other tests: the streak of 2026-12-14 came
+      with the morning's first run.
     - How often, in 2,046 glides from 2026-11-13 to 12-03: 0.7% over plain text,
       4% over a Base, 6–12% as math, Bases, a table and code render ahead. 20%
       after 3 or more frames over 50 ms in the 5 s before the flick, against 5%
@@ -24,12 +33,15 @@ there is a screen recording of them (D-099).
     - Not the page: cut and full glides had the same flick, starting layout and
       device state, and no scroll write, freeze, scrollable box or second touch
       before the stop. A log of every script task during three cut glides showed
-      nothing before the stop. Next: record WebKit's own work in Web Inspector's
-      timeline during a streak.
+      nothing before the stop. Nor the iPad's system log (2026-12-14): nothing
+      in it set cut glides or the streak apart. Recording WebKit's timeline
+      slowed WebKit too much to trust.
     - In the streak of 2026-12-13, 16:37–16:50, new daily notes created at the
       top cut 12 of 12 glides toward it, while 36 glides with saves, Bases
       redrawing or a busy thread cut none. In that of 2026-12-14, 01:03–01:08,
-      glides with no new notes were cut too.
+      glides with no new notes were cut too. In that of 2026-12-14, 09:35–10:00,
+      33 of 142 deep in the stream, nearly all as math, Bases, a table and code
+      drew ahead; holding Bases' redraws (an unmerged branch) did not help.
     - Probes: `.dev/zcut.spec.ts`, `.dev/zsync-top.spec.ts`. Obsidian's reading
       view of one long note had 0 cuts in 48 (`.dev/zcontrol.spec.ts`), but it
       loads and adds nothing during a glide, so it is no fair control.

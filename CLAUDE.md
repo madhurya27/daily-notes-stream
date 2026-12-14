@@ -85,6 +85,9 @@ The iPhone, iPad and memory tests run on this Mac.
   `transportType` `wired`. Ask me to plug in the other one only when the change
   touches what differs between them (the navbar, an iPad's keyboard) or how the
   tests touch the screen, and then once, at the end.
+- When an iOS run prints "glides cut short with no fault", a streak of cuts has
+  begun and lasts only minutes. Run `.dev/webkit-streak.sh` at once, before
+  anything else, as the glide-cut item in `docs/TODO.md` says.
 - **Look at a change to the screen before you hand it over.** Take screenshots
   with the e2e tests, on desktop and mobile, and look at them. Measurements
   prove that a rule was followed, not that the result looks right.
