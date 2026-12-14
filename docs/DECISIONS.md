@@ -5382,3 +5382,29 @@ report. The line says when a streak is happening.
 - Logging each script task of 1 ms or more during the glides of half the runs —
   on 2026-12-14 the three cut glides it logged showed nothing in script before
   the stop, and it cannot see WebKit's own style, layout or compositing work.
+
+## D-271 — On iOS, the memory WebKit keeps after the stream is used is accepted (2026-12-14)
+
+**Decision:** nothing is changed to lower the memory Obsidian keeps after the
+stream has been opened and scrolled on iOS.
+
+**Why:** measured on an iPad with `.dev/zmemory.spec.ts`, which reads Obsidian's
+memory with Instruments and the page's with Web Inspector:
+
+- Opening the stream, scrolling 20 notes and closing it leaves Obsidian's web
+  content process about 140 MB larger than at launch (120 to 260 MB). Reading
+  the same notes one by one without the plugin adds nothing.
+- Only 19 MB of that is the JavaScript heap, mostly compiled code. A forced
+  garbage collection frees nothing, and a second cycle adds 3 MB to the heap.
+  The plugin keeps no old note alive; the rest is memory WebKit keeps for reuse.
+- It levels off: with plain notes, three more cycles stayed at about 246 MB.
+  Notes with math, tables or code added 10 to 25 MB a cycle over three cycles.
+- Continuous strokes through a year of notes kept 281 MB: no more than 18 notes
+  were ever drawn at once, because drawing falls behind a fast scroll.
+
+**Rejected:**
+
+- Unloading hidden notes during a scroll on iOS — few pile up there (D-228's 960
+  were on desktop), and unloading could stop the glide.
+- Splitting WebKit's memory into layers, images, code and page — nothing found
+  would be acted on.
