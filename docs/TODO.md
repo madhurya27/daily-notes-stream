@@ -17,14 +17,17 @@ there is a screen recording of them (D-099).
       probe run outside a streak rules nothing out. A run that sees one prints
       it at the end (D-270).
     - **In a streak, follow this plan; don't start looking around.** Run
-      `.dev/webkit-streak.sh` at once: about 8 minutes of flicks toward the top,
-      near it, in rounds of five (nothing, a new note at the top mid-glide, the
-      same at zero height, the shift's transform alone held, and on and off).
-      Read its summary only when it ends. If the new note and the transform
-      alone cut, and zero height does not, the transform ends the glide: shift
-      another way. If only the new note cuts, the note arriving does. Also run
-      it first in a session, before other tests: the streak of 2026-12-14 came
-      with the morning's first run.
+      `.dev/webkit-streak.sh` at once. For about 8 minutes it flicks toward the
+      top, near it, in rounds of five (nothing, a new note at the top mid-glide,
+      the same at zero height, the shift's transform alone held, and on and
+      off). Then, for about 5 minutes, it flicks deep in the stream over one
+      kind at a time, in turn: plain text, math, a Base, a wide table, code, and
+      all of them. Read its summaries only when it ends. If the new note and the
+      transform alone cut, and zero height does not, the transform ends the
+      glide: shift another way. If only the new note cuts, the note arriving
+      does. The kinds that cut deep in the stream are the ones to look into
+      there. Also run it first in a session, before other tests: the streak of
+      2026-12-14 came with the morning's first run.
     - How often, in 2,046 glides from 2026-11-13 to 12-03: 0.7% over plain text,
       4% over a Base, 6–12% as math, Bases, a table and code render ahead. 20%
       after 3 or more frames over 50 ms in the 5 s before the flick, against 5%
