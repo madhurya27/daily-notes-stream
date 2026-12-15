@@ -123,7 +123,7 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         );
         this.stream = new NoteStream(this.service, this.renderer, plugin.layoutMemory, this.timers, () => {
             this.refreshSearch();
-            this.reading.recheckSoon();
+            this.holdReading();
         });
 
         this.reading = new ReadingNoteWatch(
@@ -276,7 +276,7 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
             this.registerDomEvent(this.contentEl, lift, () => this.stream.window.onFingerUp(), { passive: true });
         // A note above may change height with no scroll, moving another note
         // under the line (D-254).
-        this.stream.window.onLayoutMoved(() => this.reading.recheckSoon());
+        this.stream.window.onLayoutMoved(() => this.holdReading());
         this.stream.open(this.contentEl, streamContainerEl);
         this.lifecycle = "open";
         this.settleOpening(true);
@@ -354,7 +354,7 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
      */
     onResize(): void {
         if (this.lifecycle !== "open") return;
-        this.stream.window.onResize();
+        this.stream.onResize();
     }
 
     async onClose() {
@@ -379,6 +379,17 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         SEARCH_REFRESH_DEBOUNCE_MS,
         true
     );
+
+    /**
+     * The layout moved, or the notes changed, without the reader. The header
+     * keeps its note until the reader scrolls (D-273), unless the note is
+     * gone, so it is checked again once still.
+     */
+    private holdReading(): void {
+        const shown = this.reading.noteShown();
+        if (shown) this.stream.hold(shown);
+        this.reading.recheckSoon();
+    }
 
     /** Asks for a date, then jumps to it. */
     promptJumpToDate(): void {

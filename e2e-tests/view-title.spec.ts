@@ -114,7 +114,9 @@ const ABOVE = "Notes/2026-03-12.md";
 const BELOW = "Notes/2026-03-11.md";
 const LONG = Array.from({ length: 12 }, (_, i) => `Line ${i + 1} of a section tall enough to move the note below.`);
 
-test.describe("follows the note in the middle when the layout moves without a scroll", () => {
+// The reader didn't move, so the header doesn't either, even once another note
+// is under the middle. A resize is the reader's own (D-273).
+test.describe("when the layout moves without a scroll", () => {
     let before: string | null;
     test.beforeEach(async ({ obsidian }) => {
         before = await writeNote(obsidian.page, ABOVE, ["## Tall", "", ...LONG.map((l) => `${l}\n`)].join("\n"));
@@ -124,7 +126,7 @@ test.describe("follows the note in the middle when the layout moves without a sc
         await obsidian.page.evaluate(() => window.app.workspace.rightSplit.collapse());
     });
 
-    test("a note above grows", async ({ obsidian }) => {
+    test("keeps its note as a note above grows", async ({ obsidian }) => {
         const { page } = obsidian;
         const container = await openStream(page);
         await scrollToNote(container, BELOW);
@@ -137,11 +139,10 @@ test.describe("follows the note in the middle when the layout moves without a sc
             ["## Tall", "", ...LONG.map((l) => `${l}\n`), ...LONG.map((l) => `${l}\n`)].join("\n")
         );
 
-        const { title, middle } = await titleAndMiddle(page);
-        expect(title).toBe(middle);
+        expect(await titleAndMiddle(page)).toEqual({ title: "2026-03-11", middle: "2026-03-12" });
     });
 
-    test("a section above is folded", async ({ obsidian }) => {
+    test("keeps its note as a section above is folded", async ({ obsidian }) => {
         const { page } = obsidian;
         const container = await openStream(page);
         await scrollToNote(container, BELOW);
@@ -149,14 +150,21 @@ test.describe("follows the note in the middle when the layout moves without a sc
         expect(await titleAndMiddle(page)).toEqual({ title: "2026-03-12", middle: "2026-03-12" });
 
         const tall = container.locator(`.daily-note-block[data-source-path="${ABOVE}"] h2`, { hasText: "Tall" });
-        await tall.locator(".collapse-indicator").first().click();
+        // On a phone the arrow is above the screen. A click from Playwright
+        // would scroll it into view first, a scroll that is the reader's.
+        const fold = () =>
+            tall
+                .locator(".collapse-indicator")
+                .first()
+                .evaluate((el: HTMLElement) => el.click());
+        await fold();
 
-        const { title, middle } = await titleAndMiddle(page);
-        expect(title).toBe(middle);
-        await tall.locator(".collapse-indicator").first().click();
+        // A tap that scrolls nothing keeps the note (D-256).
+        expect(await titleAndMiddle(page)).toEqual({ title: "2026-03-12", middle: "2026-03-11" });
+        await fold();
     });
 
-    test("the pane narrows", async ({ obsidian }, testInfo) => {
+    test("follows the middle once the pane narrows", async ({ obsidian }, testInfo) => {
         test.skip(testInfo.project.name !== "desktop", "The phone's sidebar covers the stream without resizing it.");
         const { page } = obsidian;
         const container = await openStream(page);
@@ -167,22 +175,23 @@ test.describe("follows the note in the middle when the layout moves without a sc
 
         await page.evaluate(() => window.app.workspace.rightSplit.expand());
 
+        // Resizing is the reader's own action, so the header follows (D-273).
         const { title, middle } = await titleAndMiddle(page);
         expect(title).toBe(middle);
     });
 });
 
-test("follows a new note added above at the top of the stream", async ({ obsidian }) => {
+test("keeps its note when a new note is added above at the top of the stream", async ({ obsidian }) => {
     const { page } = obsidian;
     const path = "Notes/2026-12-31.md";
     await openStream(page);
     await page.locator(`${STREAM} .view-content`).evaluate((pane) => (pane.scrollTop = 0));
-    await titleAndMiddle(page);
+    const { title: named } = await titleAndMiddle(page);
 
     const before = await writeNote(page, path, "## Morning\n\nA new day.\n");
     try {
-        const { title, middle } = await titleAndMiddle(page);
-        expect(title).toBe(middle);
+        await expect(page.locator(`${STREAM} .daily-note-block`).first()).toHaveAttribute("data-source-path", path);
+        expect((await titleAndMiddle(page)).title).toBe(named);
     } finally {
         await restoreNote(page, path, before);
     }
@@ -328,4 +337,34 @@ test.describe("names the note a jump or a search step goes to", () => {
 
         expect((await titleAndMiddle(page)).title).toBe("2026-03-08");
     });
+
+    // A match near the stream's top can't be centered, so the pane stays at
+    // the top, where the first note is the one being read.
+    test("from a search step to the second note, at the stream's top", async ({ obsidian }) => {
+        const { page } = obsidian;
+        const container = await openStream(page);
+        const [first, second] = await container
+            .locator(".daily-note-block")
+            .evaluateAll((blocks) => blocks.slice(0, 2).map((b) => (b as HTMLElement).dataset.sourcePath!));
+        const shortFirst = await writeNote(page, first!, "A short day.\n");
+        const okapi = await writeNote(page, second!, "An okapi, first thing.\n");
+        try {
+            await clickInHeader(page, page.locator('.view-action[aria-label="Search"]'));
+            const bar = page.locator(".daily-notes-search");
+            await bar.locator("input").fill("okapi");
+            await expect(bar.locator(".document-search-count")).toHaveText("1 note");
+            await page.keyboard.press("Enter");
+            await expect(bar.locator(".document-search-count")).toHaveText("1 / 1");
+
+            const { title, middle } = await titleAndMiddle(page);
+            expect(middle, "the pane at the top names the first note").toBe(name(first!));
+            expect(title).toBe(name(second!));
+        } finally {
+            await restoreNote(page, second!, okapi);
+            await restoreNote(page, first!, shortFirst);
+        }
+    });
 });
+
+/** A note's name, as the header shows it in the seeded vault. */
+const name = (path: string) => path.split("/").pop()!.replace(/\.md$/, "");

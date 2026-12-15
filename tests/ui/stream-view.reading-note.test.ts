@@ -5,6 +5,7 @@ import { SCROLL_IDLE_MS } from "../../src/stream/scroll-anchor";
 import type { ReadingNote } from "../../src/stream/reading-notes";
 import { moment } from "../../src/notes/moment";
 import { JumpToDateModal } from "../../src/ui/jump-to-date-modal";
+import type { DailyNotesStreamView } from "../../src/ui/stream-view";
 
 // When the watch reports is tested in reading-note-watch.test.ts. This tests
 // what the view connects to it (ADR 0024).
@@ -146,22 +147,35 @@ describe("DailyNotesStreamView — the note being read", () => {
         }
         const later = new TFile("Notes/2026-03-10.md");
 
-        it("checks the note again when a note's height changes", async () => {
+        // The reader didn't move, so the header doesn't either (D-273). The
+        // stream lets go of the note once the reader scrolls, or the note is
+        // gone.
+        it.each([
+            [
+                "a note's height changes",
+                (view: DailyNotesStreamView) => vi.mocked(view["stream"].window.onLayoutMoved).mock.calls[0]![0](),
+            ],
+            ["a note is added, removed or saved", (view: DailyNotesStreamView) => view["stream"]["notesChanged"]()],
+        ])("holds the note it names when %s, and checks it again", async (_, change) => {
             const { view, titleEl } = await movedUnder();
+            const hold = vi.spyOn(view["stream"], "hold");
 
-            vi.mocked(view["stream"].window.onLayoutMoved).mock.calls[0]![0]();
+            change(view);
             vi.advanceTimersByTime(SCROLL_IDLE_MS);
 
+            expect(hold).toHaveBeenCalledWith(note);
+            // The stream answers with the note it holds; here, `later`.
             expect(titleEl.textContent).toBe("2026-03-10");
         });
 
-        it("checks the note again when a note is added, removed or saved", async () => {
-            const { view, titleEl } = await movedUnder();
+        // Until then, notes still settle from opening (D-254).
+        it("holds nothing before things have been still with a note", async () => {
+            const { view } = await openView();
+            const hold = vi.spyOn(view["stream"], "hold");
 
             view["stream"]["notesChanged"]();
-            vi.advanceTimersByTime(SCROLL_IDLE_MS);
 
-            expect(titleEl.textContent).toBe("2026-03-10");
+            expect(hold).not.toHaveBeenCalled();
         });
 
         // A phone's keyboard shortens the pane, which moves its middle. A

@@ -25,6 +25,15 @@ export class ReadingNoteWatch {
         this.stopped = timers.debounce(() => this.onStop(), SCROLL_IDLE_MS, true);
     }
 
+    /**
+     * The note last reported, to hold through a change the reader didn't make
+     * (D-273). None until things have been still with a note: on a phone,
+     * notes settle for about a second after opening (D-254).
+     */
+    noteShown(): TFile | null {
+        return this.lastStopped && this.lastScrolled;
+    }
+
     onScroll(): void {
         this.reportIfChanged();
         this.stopped();

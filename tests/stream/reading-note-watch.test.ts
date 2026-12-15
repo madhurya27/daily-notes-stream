@@ -26,6 +26,30 @@ describe("ReadingNoteWatch", () => {
         vi.useRealTimers();
     });
 
+    describe("the note it last reported, to hold through a change (D-273)", () => {
+        it("is none while notes still settle from opening", () => {
+            watch.onScroll();
+
+            expect(watch.noteShown()).toBeNull();
+        });
+
+        it("is the note reported once things were still", () => {
+            watch.onScroll();
+            vi.advanceTimersByTime(SCROLL_IDLE_MS);
+
+            expect(watch.noteShown()).toBe(a);
+        });
+
+        it("is the note reported while scrolling, since then", () => {
+            watch.onScroll();
+            vi.advanceTimersByTime(SCROLL_IDLE_MS);
+            under = b;
+            watch.onScroll();
+
+            expect(watch.noteShown()).toBe(b);
+        });
+    });
+
     it("reports a new note under the line at once, while scrolling", () => {
         watch.onScroll();
         under = b;

@@ -535,10 +535,21 @@ export class ScrollAnchor {
      * pixels: a correction leaves the text a fraction of a pixel off.
      */
     private stepUnanchored(top: Element | null): void {
+        this.lastReaderStep = 0;
+        if (!this.markedStream) return;
         const mark = this.stepMark;
-        const moved =
-            mark && this.markedStream!.contains(mark.block) ? mark.top - mark.block.getBoundingClientRect().top : 0;
+        // With no block marked, as on the first scroll after the stream opened
+        // empty, the scroll's own move: at the top, nothing was corrected
+        // (D-273). A marked block that left the stream was corrected for.
+        const moved = !mark
+            ? top
+                ? this.pane!.scrollTop - this.stepFrom
+                : 0
+            : this.markedStream.contains(mark.block)
+              ? mark.top - mark.block.getBoundingClientRect().top
+              : 0;
         this.lastReaderStep = Math.abs(moved) < 1 ? 0 : Math.trunc(moved);
+        this.stepFrom = this.pane!.scrollTop;
         this.mark(top);
     }
 

@@ -245,6 +245,11 @@ Checks:
 - Scroll to a note, then tap the pencil in the header. The note the header names
   opens for editing in the same tab, and Back returns to the same place in the
   stream (D-267). **[e2e]**
+- Scroll so a note's title is just above the middle, then edit the note above it
+  in another pane so it grows. The header keeps naming the note, though the note
+  above is now at the middle. A search step to a match near the top of the
+  second note names that note, with a short newest note above it (D-273).
+  **[e2e]**
 - Scroll so a paragraph below a note embed, a Base and an image is at the pane's
   middle, then tap the pencil. The editor opens with that paragraph at its
   middle, and it stays there as the embeds draw. Typing adds to the end of that

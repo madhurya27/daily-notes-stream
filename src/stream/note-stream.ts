@@ -107,10 +107,13 @@ export class NoteStream {
      */
     private moves = 0;
     /**
-     * The note a jump went to, which is the note being read until the reader
-     * scrolls (D-256). A short one never reaches the reading line.
+     * The note being read until the reader scrolls: the note a jump or search
+     * step went to (D-256), or the one named before a change the reader didn't
+     * make (D-273). A short one never reaches the reading line.
      */
-    private jumpedTo: string | null = null;
+    private held: string | null = null;
+    /** The pane's width when last seen with a size. */
+    private width = 0;
 
     /** Notes saved since the last flush, by path. */
     private readonly pendingModified = new Map<string, TFile>();
@@ -141,6 +144,7 @@ export class NoteStream {
      */
     open(scrollRoot: HTMLElement, container: HTMLElement): void {
         this.scrollRoot = scrollRoot;
+        this.width = scrollRoot.clientWidth;
         this.blocks.attach(container);
         this.window.attach(scrollRoot, container, this.loadedToEnd);
         // iOS stops scrolling early because of a scroll box, or a frame that
@@ -192,7 +196,7 @@ export class NoteStream {
     onScroll(): void {
         this.readerMoved();
         this.window.onScroll();
-        if (this.readerStep() !== 0) this.jumpedTo = null;
+        if (this.readerStep() !== 0) this.held = null;
     }
 
     /**
@@ -219,9 +223,23 @@ export class NoteStream {
         this.window.onWheel();
     }
 
+    /**
+     * The pane was resized. A new width reflows the notes, and resizing is the
+     * reader's own action, so the note held is let go (D-273). A new height
+     * alone keeps it: a phone's keyboard shortens the pane (D-257).
+     */
+    onResize(): void {
+        const width = this.scrollRoot.clientWidth;
+        // A hidden tab's pane has no size.
+        if (width === 0) return this.window.onResize();
+        if (width !== this.width) this.held = null;
+        this.width = width;
+        this.window.onResize();
+    }
+
     /** Scrolls smoothly to the top, the newest note. */
     scrollToTop(): void {
-        this.jumpedTo = null;
+        this.held = null;
         this.moveOn();
         this.window.scrollToTop();
     }
@@ -452,7 +470,7 @@ export class NoteStream {
         const block = await this.readyIndex(find);
         if (!block) return null;
         // From the first scroll, so the jump's own scroll events name it.
-        if (!superseded()) this.jumpedTo = block.dataset.sourcePath!;
+        if (!superseded()) this.held = block.dataset.sourcePath!;
         await scrollIntoPlace(block, "start", this.scrollRoot, this.layout, superseded);
         return block;
     }
@@ -494,8 +512,10 @@ export class NoteStream {
      * stream renders and, once centered, while the Bases around it fill in.
      */
     async center(range: Range): Promise<void> {
-        this.jumpedTo = null;
         const superseded = this.moveOn();
+        // From the first scroll, as for a jump.
+        this.held =
+            range.startContainer.parentElement!.closest<HTMLElement>("[data-source-path]")?.dataset.sourcePath ?? null;
         // Stryker disable StringLiteral: any placement except "start" centers.
         // Held from the first scroll: a Base hidden far away lays out again a
         // frame after it is shown, while the scroll is still settling.
@@ -544,13 +564,21 @@ export class NoteStream {
     }
 
     /**
-     * The note being read (D-220): the note a jump went to, until the reader
-     * scrolls (D-256). Null in an empty stream.
+     * Keeps `note` as the note being read until the reader scrolls, before a
+     * change the reader didn't make. A note already held stays (D-273).
+     */
+    hold(note: TFile): void {
+        this.held ??= note.path;
+    }
+
+    /**
+     * The note being read (D-220): the note held, until the reader scrolls
+     * (D-256, D-273). Null in an empty stream.
      */
     readingNote(): TFile | null {
         // Stryker disable next-line ConditionalExpression: indexOf(null) is -1, as for a note no longer listed.
-        const jumped = this.jumpedTo !== null && this.service.indexOf(this.jumpedTo) !== -1;
-        const path = jumped ? this.jumpedTo : readingPathAt(this.blocks.el, this.scrollRoot);
+        const held = this.held !== null && this.service.indexOf(this.held) !== -1;
+        const path = held ? this.held : readingPathAt(this.blocks.el, this.scrollRoot);
         // Stryker disable next-line ConditionalExpression: no listed note's path is null, so indexOf(null) is -1 too.
         const index = path === null ? -1 : this.service.indexOf(path);
         return index === -1 ? null : this.service.getBatch(index, 1)[0]!;

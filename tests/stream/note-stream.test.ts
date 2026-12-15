@@ -2230,6 +2230,116 @@ describe("what a search moves through", () => {
 
     // A short note a jump goes to never reaches the reading line, but the
     // reader asked for it (D-256).
+    /** A match like `matchAt`'s, in `file`'s block. */
+    function matchIn(file: TFile, top: number): Range {
+        const range = document.createRange();
+        range.selectNodeContents(stream.blockOf(file)!.createSpan().appendChild(document.createTextNode("milk")));
+        range.getBoundingClientRect = () => rect(top - pane.scrollTop, top + 20 - pane.scrollTop);
+        return range;
+    }
+
+    // Nothing the reader didn't do moves the header (D-273).
+    describe("the note held through a change the reader didn't make", () => {
+        /** Scrolled to the middle, with the second note under the line. */
+        async function scrolled() {
+            await stream.loadMoreNotes();
+            pane.getBoundingClientRect = () => rect(0, 800);
+            Object.defineProperties(pane, { scrollHeight: { value: 20_000 }, clientHeight: { value: 800 } });
+            pane.scrollTop = 5000;
+            stack(-400);
+        }
+
+        it("is the note being read, whatever is under the line", async () => {
+            await scrolled();
+
+            stream.hold(notes[0]!);
+
+            expect(stream.readingNote()).toBe(notes[0]);
+        });
+
+        it("is let go once the reader scrolls", async () => {
+            await scrolled();
+            stream.hold(notes[0]!);
+            noteWindow.readerStep.mockReturnValue(30);
+
+            stream.onScroll();
+
+            expect(stream.readingNote()).toBe(notes[1]);
+        });
+
+        it("keeps a note a jump went to", async () => {
+            HTMLElement.prototype.scrollIntoView = vi.fn();
+            await scrolled();
+            await stream.show(notes[3]!);
+
+            stream.hold(notes[1]!);
+
+            expect(stream.readingNote()).toBe(notes[3]);
+        });
+
+        // A narrower or wider pane reflows the notes, moving another note under
+        // the middle. Resizing is the reader's own action.
+        describe("as the pane is resized", () => {
+            let width: number;
+            beforeEach(async () => {
+                width = 400;
+                Object.defineProperty(pane, "clientWidth", { configurable: true, get: () => width });
+                // The pane had no width when the stream opened.
+                stream.onResize();
+                await scrolled();
+                stream.hold(notes[0]!);
+            });
+
+            it.each([
+                ["a new width", 300],
+                ["a new height", 400],
+                ["a hidden tab", 0],
+            ])("tells the window of the resize, for %s", (_, to) => {
+                noteWindow.onResize.mockClear();
+                width = to;
+
+                stream.onResize();
+
+                expect(noteWindow.onResize).toHaveBeenCalledOnce();
+            });
+
+            it("is let go once the pane's width changes", () => {
+                width = 300;
+                stream.onResize();
+
+                expect(stream.readingNote()).toBe(notes[1]);
+            });
+
+            // A phone's keyboard shortens the pane (D-257).
+            it("stays when only the height changes", () => {
+                stream.onResize();
+
+                expect(stream.readingNote()).toBe(notes[0]);
+            });
+
+            // A hidden tab's pane has no size, which says nothing of the
+            // pane the reader comes back to.
+            it("stays while the tab is hidden, and when it shows again", () => {
+                width = 0;
+                stream.onResize();
+                width = 400;
+                stream.onResize();
+
+                expect(stream.readingNote()).toBe(notes[0]);
+            });
+        });
+
+        it("is let go once the note leaves the stream", async () => {
+            await scrolled();
+            stream.hold(notes[0]!);
+
+            stream.onFileDelete(notes[0]!);
+            await flushPromises();
+
+            expect(stream.readingNote()).toBe(notes[1]);
+        });
+    });
+
     describe("the note a jump goes to", () => {
         /** Jumps to the fourth note, with the second under the line. */
         async function jumped() {
@@ -2286,12 +2396,14 @@ describe("what a search moves through", () => {
             expect(stream.readingNote()).toBe(notes[1]);
         });
 
-        it("is let go for a search step", async () => {
+        // A match the step can't center, as in a short note at the stream's
+        // top, leaves its note away from the middle.
+        it("gives way to a search step's own note", async () => {
             await jumped();
 
-            await stream.center(matchAt(5390));
+            await stream.center(matchIn(notes[5]!, 5390));
 
-            expect(stream.readingNote()).toBe(notes[1]);
+            expect(stream.readingNote()).toBe(notes[5]);
         });
 
         // It tells the reader so, and moves nothing.

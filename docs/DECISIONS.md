@@ -5004,6 +5004,8 @@ desktop and iPad the tab sits right above it, and the same date twice is noise.
 - Showing the first note on the first height change — the notes at the top are
   measured before a jump moves, and the header named the newest note.
 
+Changed by D-273: a change the reader didn't make holds the note.
+
 ## D-255 — The first batch is checked for empty notes before the rest (2026-12-02)
 
 **Decision:** on opening, `DailyNoteService.initialize` checks the newest notes,
@@ -5063,6 +5065,9 @@ in 30 runs.
 - Placing a jump's note at the middle — the note's start would not be at the
   top, where every jump puts it.
 
+Changed by D-273: a search step holds its match's note, and so does a change the
+reader didn't make.
+
 ## D-257 — Resizing the pane alone keeps the note being read (2026-12-02)
 
 **Decision:** changes D-254. A resize no longer checks the note being read
@@ -5078,6 +5083,8 @@ named the note above, though the reader had not moved.
 - Measuring the middle as if the keyboard were not there — the line would follow
   something the reader can't see, and the pane's top still moves with the search
   bar.
+
+Changed by D-273: a new width lets go of a note held.
 
 ## D-258 — The line between notes is 1 px, in a softened accent color (2026-12-02)
 
@@ -5433,3 +5440,39 @@ at 6. None was cut, so cuts were not compared.
   still for 4 frames, since 3 happen in glides that go on (65 times in 2,180
   glides). The text stopped for about 80 ms, then glided on, which looked no
   better than the cut (iPad, iPhone).
+
+## D-273 — The header keeps its note until the reader moves the stream (2026-12-15)
+
+**Decision:** changes D-254, D-256 and D-257. The note being read is held, so
+the header and Calendar keep naming it, until the reader scrolls, by the step
+`readerStep` counts (D-256). It is held:
+
+- after a jump, as before;
+- after a search step, on the match's note, even where the match can't be
+  centered, as near the stream's top;
+- before a change the reader didn't make: a note added, removed or saved, or a
+  note's height changing. The view holds the note it last showed, once things
+  have been still with a note. Before that, notes still settle from opening.
+
+A note that leaves the stream is let go. A resize that changes the pane's width
+lets it go too: resizing is the reader's own action, and the reflow moves
+another note under the middle. A new height alone keeps it (D-257).
+
+Where Chromium keeps the place, the first scroll after the stream opened empty
+had no block to measure from, so `readerStep` counted it as 0. It now counts the
+scroll's own move: at the top, nothing was corrected.
+
+**Why:** a note added above at the top moved the scroll without moving the text,
+and the header switched to the next note when the note being read was short. A
+note on screen growing, from an edit in another pane, did the same. The header
+said the reader had moved when they hadn't, and the edit button (D-267) followed
+it. A search step near the top named the first note, not the match's.
+
+**Rejected:**
+
+- Remembering only that a note landed above at the top — fixes one case of the
+  same fault.
+- Judging the top by what shows: the first note's start at the pane's top — a
+  glide passes each note's start, so the title could flicker.
+- Holding through a resize — the window was changed by the reader, and a
+  narrower pane can put another note in its place.

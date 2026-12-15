@@ -823,6 +823,22 @@ describe("ScrollAnchor", () => {
             /** A scroll, with the top block, as the window finds it. */
             const scrolled = () => anchor.onScroll(blockAt(stream, 0));
 
+            // The stream opens empty, so nothing is marked until the first
+            // scroll. At the top, Chromium corrects nothing (D-273).
+            it("is how far the pane moved, for the first scroll after opening empty", () => {
+                vi.stubGlobal("CSS", { supports: () => true });
+                const { pane, content, add } = makePane([]);
+                pane.scrollTop = 100;
+                anchor.attach(pane, content, moreBelow);
+                add(content, 400);
+                add(content, 400);
+
+                pane.scrollTop = 600;
+                anchor.onScroll(blockAt(content, 0));
+
+                expect(anchor.readerStep()).toBe(500);
+            });
+
             it("is how far the reader last moved the pane", () => {
                 const { pane } = attachUnanchored(500);
 
@@ -938,6 +954,8 @@ describe("ScrollAnchor", () => {
 
             it("is 0 once detached", () => {
                 const { pane } = attachUnanchored(500);
+                pane.scrollTop += 50;
+                scrolled();
                 anchor.detach();
 
                 pane.scrollTop += 50;
