@@ -22,9 +22,9 @@ stays smooth on desktop and mobile, even through years of notes. It uses your
 existing Daily notes or Periodic Notes settings, so there's nothing new to set
 up, and it never changes your notes. Each note appears in full, just as in
 reading view. That includes images, tables, embeds, Bases, Dataview tables,
-properties and linked mentions. Click a note's date or the pencil at the top to
+properties, and linked mentions. Click a note's date or the pencil at the top to
 edit it, and the stream updates as you type. You can also search every note at
 once or jump to any date. Sections you fold stay folded, and you can hide empty
 notes made from your template. On phones and tablets, wide tables and Bases turn
 into cards so one swipe always moves the whole stream. Daily Notes Stream never
-sends your notes anywhere and collects no data.
+sends your notes anywhere and doesn't collect any data.
