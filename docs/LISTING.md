@@ -10,9 +10,9 @@ letters, digits, spaces and `. , ! ? ' " -` are allowed.
 
 ## Short description
 
-Read your daily notes as one read-only journal timeline with smooth infinite
+Read your existing daily notes as one read-only journal timeline with infinite
 scroll on desktop and mobile. Uses your Daily notes or Periodic Notes settings.
-Search every note or jump to a date.
+Search all notes or jump to a date.
 
 ## Long description
 
