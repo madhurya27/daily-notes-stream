@@ -5429,3 +5429,7 @@ at 6. None was cut, so cuts were not compared.
 - Drawing nothing during a glide — it already draws about the notes it brings on
   screen, so drawing fewer leaves them blank until it stops. Holding changes to
   notes during a glide is another matter: they come from sync, not the scroll.
+- Carrying on a glide iOS cut short — a cut shows only once the scroll stands
+  still for 4 frames, since 3 happen in glides that go on (65 times in 2,180
+  glides). The text stopped for about 80 ms, then glided on, which looked no
+  better than the cut (iPad, iPhone).
