@@ -1,7 +1,7 @@
 {
     "id": "daily-notes-stream",
     "name": "Daily Notes Stream",
-    "version": "1.4.2",
+    "version": "1.5.0",
     "minAppVersion": "1.14.4",
     "description": "Read your daily notes as one read-only journal timeline with smooth infinite scroll on desktop and mobile. Uses your Daily notes or Periodic Notes settings. Search every note or jump to a date.",
     "author": "Madhurya",
