@@ -131,6 +131,7 @@ describe("offsetInSource", () => {
 
 describe("spotIn", () => {
     afterEach(() => {
+        delete (document as Partial<Document>).caretPositionFromPoint;
         delete (document as Partial<Document>).caretRangeFromPoint;
         document.body.empty();
     });
@@ -147,14 +148,20 @@ describe("spotIn", () => {
     /** Makes the browser's caret at any point land at `node`, `offset`. */
     function caretAt(node: Node | null, offset = 0): { x: number; y: number }[] {
         const asked: { x: number; y: number }[] = [];
-        document.caretRangeFromPoint = (x: number, y: number) => {
+        document.caretPositionFromPoint = (x: number, y: number) => {
             asked.push({ x, y });
-            if (!node) return null;
+            return node && ({ offsetNode: node, offset } as CaretPosition);
+        };
+        return asked;
+    }
+
+    /** The same, from the older call, for browsers without the standard one. */
+    function oldCaretAt(node: Node, offset: number): void {
+        document.caretRangeFromPoint = () => {
             const range = document.createRange();
             range.setStart(node, offset);
             return range;
         };
-        return asked;
     }
 
     it("is the text and character under the line, asked at the middle of the note's width", () => {
@@ -231,8 +238,25 @@ describe("spotIn", () => {
         caretAt(null);
         expect(spotIn(content, 300)).toEqual(none);
 
-        delete (document as Partial<Document>).caretRangeFromPoint;
+        delete (document as Partial<Document>).caretPositionFromPoint;
         expect(spotIn(content, 300)).toEqual(none);
+    });
+
+    it("asks the older call when the browser lacks the standard one, as before iOS 26.2", () => {
+        const content = contentOf("<p>Above</p><hr><p>Below</p>");
+        oldCaretAt(content.lastChild!.firstChild!, 2);
+        expect(spotIn(content, 300)).toMatchObject({ text: "Below", offset: 2 });
+
+        oldCaretAt(content, 2);
+        expect(spotIn(content, 300)).toMatchObject({ text: "Above", offset: 5 });
+    });
+
+    it("prefers the standard call to the older one", () => {
+        const content = contentOf("<p>First</p><p>Second</p>");
+        oldCaretAt(content.firstChild!.firstChild!, 1);
+        caretAt(content.lastChild!.firstChild, 3);
+
+        expect(spotIn(content, 300)).toMatchObject({ text: "Second", offset: 3 });
     });
 
     it.each([

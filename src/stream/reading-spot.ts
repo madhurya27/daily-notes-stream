@@ -43,6 +43,19 @@ function isOwnText(node: Node): node is Text {
     );
 }
 
+/**
+ * Where the browser would put a caret at (`x`, `y`), as a collapsed range.
+ * iOS before 26.2 has only the older, non-standard call.
+ */
+function caretAt(doc: Document, x: number, y: number): Range | null {
+    if (!("caretPositionFromPoint" in doc)) return (doc as Partial<Document>).caretRangeFromPoint?.(x, y) ?? null;
+    const position = doc.caretPositionFromPoint(x, y);
+    if (!position) return null;
+    const caret = doc.createRange();
+    caret.setStart(position.offsetNode, position.offset);
+    return caret;
+}
+
 /** The note's own text last before the browser's caret. */
 function lastOwnTextBefore(content: HTMLElement, caret: Range): Text | null {
     const walker = content.doc.createTreeWalker(content, NodeFilter.SHOW_TEXT);
@@ -76,7 +89,7 @@ export function spotIn(content: HTMLElement, y: number): ReadingSpot {
     const fraction = box.height > 0 ? Math.min(1, Math.max(0, (y - box.top) / box.height)) : 0;
     const none = { text: null, offset: 0, fraction, embeds: 0 };
     if (y < box.top || y > box.bottom) return none;
-    const caret = content.doc.caretRangeFromPoint?.(box.left + box.width / 2, y);
+    const caret = caretAt(content.doc, box.left + box.width / 2, y);
     if (!caret || !content.contains(caret.startContainer)) return none;
     const at = caret.startContainer;
     if (isOwnText(at)) return { text: at.data, offset: caret.startOffset, fraction, embeds: 0 };

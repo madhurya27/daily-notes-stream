@@ -140,12 +140,12 @@ async function showPointer(page: Page, resting?: { x: number; y: number }): Prom
             if (cursor === "pointer") return "hand";
             if (cursor === "text" || el.isContentEditable) return "beam";
             if (cursor !== "auto") return "arrow";
-            const caret = document.caretRangeFromPoint(x, y);
-            const text = caret?.startContainer;
+            const caret = document.caretPositionFromPoint(x, y);
+            const text = caret?.offsetNode;
             if (!caret || !text || text.nodeType !== Node.TEXT_NODE) return "arrow";
             const glyph = document.createRange();
-            glyph.setStart(text, Math.max(0, caret.startOffset - 1));
-            glyph.setEnd(text, Math.min(text.textContent?.length ?? 0, caret.startOffset + 1));
+            glyph.setStart(text, Math.max(0, caret.offset - 1));
+            glyph.setEnd(text, Math.min(text.textContent?.length ?? 0, caret.offset + 1));
             const box = glyph.getBoundingClientRect();
             return x >= box.left - 2 && x <= box.right + 2 && y >= box.top && y <= box.bottom ? "beam" : "arrow";
         };
