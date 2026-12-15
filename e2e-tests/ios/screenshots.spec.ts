@@ -242,13 +242,15 @@ test.describe("README screenshots on the phone", () => {
     test("a Base in a Sunday review", async ({ phone }) => {
         const sunday = note("Journal/2026-09-20.md");
         // Only notes near the screen are rendered, so bring the note on screen
-        // first, then its Reading heading to the top.
+        // first, then its first heading right under the header. The gap above
+        // that heading then lies behind the gaps between the header's buttons,
+        // where lower in the note a heading showed through.
         await center(phone, sunday);
         await phone.run((sel: string) => {
-            const headings = [...document.querySelectorAll(`${sel} h3`)];
-            headings.find((h) => h.textContent === "Reading")!.setAttribute("data-still-start", "");
+            const headings = [...document.querySelectorAll(`${sel} h2`)];
+            headings.find((h) => h.textContent === "Week in review")!.setAttribute("data-still-start", "");
         }, sunday);
-        await toTop(phone, `${sunday} [data-still-start]`, 8);
+        await toTop(phone, `${sunday} [data-still-start]`, 0);
         await expect.poll(() => phone.has(`${sunday} :is(.bases-thead, .bases-cards-item)`)).toBe(true);
         await capture(phone, "bases");
     });
