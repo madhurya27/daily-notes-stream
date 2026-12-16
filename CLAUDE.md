@@ -18,7 +18,8 @@ pnpm run format         # Prettier --write; format:check only checks. Markdown w
                         # Prettier never wraps comments: wrap them by hand at 80 columns, indentation included. Lint checks it (D-175).
 pnpm test               # check the types in tests/ (tests/tsconfig.json), then run vitest
 pnpm run test:coverage  # the same, and require 100% coverage
-pnpm run test:mutation  # Stryker on src/, only what changed; results in reports/ (D-141); no mutant may survive (D-149)
+pnpm run test:mutation  # Stryker on src/, only what changed; results in reports/ (D-141); on macOS, under the utility clamp (D-275);
+                        # no mutant may survive (D-149)
                         # Run it once per change, after its tests are final. After changing a test: --force --mutate <the src file it tests>; almost never a bare --force.
                         # To compare surviving mutants, copy reports/ first. Never run it again on main.
 pnpm run test:e2e       # build, check e2e types, then run Playwright against real Obsidian; downloads Dataview into .dev/ the first time

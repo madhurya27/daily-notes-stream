@@ -1,4 +1,6 @@
 // @ts-check
+import { mutationWorkers } from "./scripts/mutation.mjs";
+
 /** @type {import("@stryker-mutator/api/core").PartialStrykerOptions} */
 export default {
     testRunner: "vitest",
@@ -16,9 +18,9 @@ export default {
     clearTextReporter: { reportMutants: false, reportTests: false },
     htmlReporter: { fileName: "reports/mutation/report.html" },
     tempDirName: ".dev/stryker-tmp",
-    // A worker uses more than one core, so 30% of the cores leaves about half
-    // the machine free.
-    concurrency: "30%",
+    // On macOS, scripts/mutation.mjs runs Stryker under the utility clamp,
+    // where more workers fit (D-275).
+    concurrency: mutationWorkers(process.platform),
     // Only runs again the mutants whose code changed since the last run.
     incremental: true,
     // A static mutant runs every test again. There are few of them, and they

@@ -23,7 +23,7 @@
         "format:check": "prettier --check .",
         "test": "pnpm run typecheck:tests && vitest run",
         "test:coverage": "pnpm run typecheck:tests && vitest run --coverage",
-        "test:mutation": "stryker run",
+        "test:mutation": "node scripts/mutation.mjs",
         "typecheck:tests": "tsc -noEmit -p tests/tsconfig.json",
         "typecheck:e2e": "tsc -noEmit -p e2e-tests/tsconfig.json",
         "test:e2e": "pnpm run build && pnpm run typecheck:e2e && playwright test",

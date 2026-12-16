@@ -2588,6 +2588,8 @@ the 3 workers that 30% of a 10-core Mac gives.
 - Committing the results — about 10 MB changed on each run, for one machine and
   no CI. Stryker's own repo downloads them from its dashboard instead.
 
+Changed by D-275: on macOS, under the utility clamp, on 60% of the cores.
+
 ## D-142 — The phone tests open the stream again (2026-10-15)
 
 **Decision:** `phone.openStream()` closes the stream and opens it again, at its
@@ -5511,3 +5513,27 @@ scrolls down, so the arrow shows only once they scroll up or reach the top.
 - A dot beside a phone's title — too small, and it crowds the date.
 - Marking any note added above — an older day created mid-stream is rarely what
   the reader wants to see.
+
+## D-275 — Mutation testing runs under macOS's utility clamp, on 60% of the cores (2026-12-15)
+
+**Decision:** changes D-141. On macOS, `pnpm run test:mutation` runs Stryker
+through `scripts/mutation.mjs`, under `taskpolicy -c utility`, which every
+worker inherits, with workers for 60% of the cores. Elsewhere it runs Stryker
+plainly, on 30%.
+
+**Why:** utility work runs at lower clock speeds and gives way to the reader's
+apps, so it can spread over more cores. On a 10-core M5, the same 786 mutants:
+
+| Setup                        | Time      | Average power | Energy     |
+| ---------------------------- | --------- | ------------- | ---------- |
+| 3 workers, no clamp (before) | 156–161 s | 35.5–35.8 W   | 1.6 Wh     |
+| 6 workers, utility clamp     | 121–141 s | 18.4–28.8 W   | 0.7–1.0 Wh |
+
+Power is the whole system's, from the battery's sensor; idle was 7.3 W. Under
+the clamp, 6, 8 and 10 workers were the same within the noise; 4 was slower.
+
+**Rejected:**
+
+- Only the efficiency cores (`taskpolicy -b`) — 4.3 times slower.
+- 2 workers without the clamp — a quarter less power, but 40% slower.
+- 8 or 10 workers — no measurable gain over 6, and more processes.
