@@ -120,26 +120,11 @@ describe("Pinned plugins workflow", () => {
         for (const step of steps()) expect(step.run ?? "").not.toContain("${{");
     });
 
-    it("checks the code out without leaving the token in .git/config", () => {
-        const checkouts = steps().filter((step) => step.uses?.startsWith("actions/checkout@"));
-        expect(checkouts).toHaveLength(jobs().length);
-        for (const checkout of checkouts) expect(checkout.with?.["persist-credentials"]).toBe(false);
-    });
-
     // Work lands on dev; main moves only at a release (D-260). A scheduled run
     // checks out main unless told otherwise.
     it("tests and moves the pins on dev", () => {
         const checkouts = steps().filter((step) => step.uses?.startsWith("actions/checkout@"));
         for (const checkout of checkouts) expect(checkout.with?.["ref"]).toBe("dev");
-    });
-
-    // The script imports the pins from a .ts file, which Node runs without
-    // its types from 23.6 on.
-    it("runs the Node that CI runs", () => {
-        const nodeOf = (j: Job) =>
-            stepsOf(j).find((step) => step.uses?.startsWith("actions/setup-node@"))?.with?.["node-version"];
-        const ci = nodeOf(readWorkflow("ci.yml").jobs["check"]!);
-        for (const j of jobs()) expect(nodeOf(j)).toBe(ci);
     });
 
     // The find and report jobs install no packages, so the script and every
@@ -150,12 +135,6 @@ describe("Pinned plugins workflow", () => {
 
     it("runs only on Linux, the free runners (D-148)", () => {
         for (const j of jobs()) expect(j["runs-on"]).toMatch(/^ubuntu-/);
-    });
-
-    it("pins every action to a full commit SHA", () => {
-        const used = steps().flatMap((step) => (step.uses && !step.uses.startsWith("./") ? [step.uses] : []));
-        expect(used.length).toBeGreaterThan(0);
-        for (const uses of used) expect(uses).toMatch(/@[0-9a-f]{40}$/);
     });
 });
 

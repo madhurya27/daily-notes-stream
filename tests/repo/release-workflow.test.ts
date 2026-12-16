@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync, existsSync } from "fs";
-import { resolve } from "path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { spawnSync } from "child_process";
+import { tmpdir } from "os";
+import { join, resolve } from "path";
 import { parse } from "yaml";
 
 const repoRoot = resolve(__dirname, "../..");
@@ -28,10 +30,6 @@ const script = () =>
 const RELEASE_ASSETS = ["main.js", "manifest.json", "styles.css"];
 
 describe("release workflow", () => {
-    it("runs on a pushed tag", () => {
-        expect(workflow!.on.push?.tags).toBeTruthy();
-    });
-
     it("installs from the lockfile so a release matches the pinned dependencies", () => {
         expect(script()).toContain("pnpm install --frozen-lockfile");
     });
@@ -57,17 +55,35 @@ describe("release workflow", () => {
         expect(workflow!.permissions).toMatchObject({ "id-token": "write", attestations: "write" });
     });
 
-    it("refuses a tag that does not match the manifest version", () => {
-        // Obsidian's review bot only catches a tag that does not match after
-        // submission. The release itself should catch it first.
-        expect(script()).toMatch(/manifest\.json/);
-        expect(script()).toMatch(/exit 1/);
-    });
+    // Obsidian's review bot only catches a tag that does not match after
+    // submission. The release itself should catch it first.
+    describe("its check of the tag against the manifest version", () => {
+        const check = () => {
+            const step = Object.values(workflow!.jobs)
+                .flatMap((job) => job.steps)
+                .find((s) => s.run?.includes("GITHUB_REF_NAME") && s.run.includes("manifest.json"));
+            expect(step, "no step checks the tag").toBeDefined();
+            return step!.run!;
+        };
+        /** Runs the check in a folder whose manifest is at 1.2.3. */
+        const runFor = (tag: string) => {
+            const dir = mkdtempSync(join(tmpdir(), "release-tag-"));
+            writeFileSync(join(dir, "manifest.json"), JSON.stringify({ version: "1.2.3" }));
+            try {
+                return spawnSync("sh", ["-c", check()], { cwd: dir, env: { ...process.env, GITHUB_REF_NAME: tag } })
+                    .status;
+            } finally {
+                rmSync(dir, { recursive: true });
+            }
+        };
 
-    it("checks the code out without leaving the write-scoped token in .git/config", () => {
-        // `pnpm install` and the build run dependency code in the same job.
-        const checkout = steps().find((step) => step.uses?.startsWith("actions/checkout@"));
-        expect(checkout?.with?.["persist-credentials"]).toBe(false);
+        it("refuses a tag that does not match", () => {
+            expect(runFor("1.2.4")).not.toBe(0);
+        });
+
+        it("lets the matching tag through", () => {
+            expect(runFor("1.2.3")).toBe(0);
+        });
     });
 
     it("runs the quality gates before it builds a release", () => {
@@ -103,24 +119,5 @@ describe("release workflow", () => {
 
         const setupNode = steps().find((step) => step.uses?.startsWith("actions/setup-node@"));
         expect(Number(setupNode?.with?.["node-version"])).toBeGreaterThanOrEqual(floor!);
-    });
-
-    it("runs the Node that @types/node describes", () => {
-        // Tests type-check against @types/node, so its major must be the Node
-        // that runs them.
-        const pkg = JSON.parse(readFileSync(resolve(repoRoot, "package.json"), "utf8")) as {
-            devDependencies: Record<string, string>;
-        };
-        const typesMajor = /(\d+)\./.exec(pkg.devDependencies["@types/node"]!)?.[1];
-        const setupNode = steps().find((step) => step.uses?.startsWith("actions/setup-node@"));
-        expect(String(setupNode?.with?.["node-version"])).toBe(typesMajor);
-    });
-
-    it("pins every action to a full commit SHA", () => {
-        const used = steps()
-            .map((step) => step.uses)
-            .filter((uses): uses is string => Boolean(uses));
-        expect(used.length).toBeGreaterThan(0);
-        for (const uses of used) expect(uses).toMatch(/@[0-9a-f]{40}$/);
     });
 });

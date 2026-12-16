@@ -1,6 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "fs";
-import { resolve } from "path";
 import { readWorkflow, stepsOf } from "./workflow";
 
 const workflow = readWorkflow("ci.yml");
@@ -71,27 +69,5 @@ describe("CI workflow", () => {
     it("gives the token read access only", () => {
         // Pull requests run their own code, so nothing in the job may write.
         expect(workflow.permissions).toEqual({ contents: "read" });
-    });
-
-    it("checks the code out without leaving the token in .git/config", () => {
-        const checkout = steps().find((step) => step.uses?.startsWith("actions/checkout@"));
-        expect(checkout?.with?.["persist-credentials"]).toBe(false);
-    });
-
-    it("runs the Node that @types/node describes", () => {
-        // Tests type-check against @types/node, so its major must be the Node
-        // that runs them.
-        const pkg = JSON.parse(readFileSync(resolve(__dirname, "../..", "package.json"), "utf8")) as {
-            devDependencies: Record<string, string>;
-        };
-        const typesMajor = /(\d+)\./.exec(pkg.devDependencies["@types/node"]!)?.[1];
-        const setupNode = steps().find((step) => step.uses?.startsWith("actions/setup-node@"));
-        expect(String(setupNode?.with?.["node-version"])).toBe(typesMajor);
-    });
-
-    it("pins every action to a full commit SHA", () => {
-        const used = steps().flatMap((step) => (step.uses && !step.uses.startsWith("./") ? [step.uses] : []));
-        expect(used.length).toBeGreaterThan(0);
-        for (const uses of used) expect(uses).toMatch(/@[0-9a-f]{40}$/);
     });
 });

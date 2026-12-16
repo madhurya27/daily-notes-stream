@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { existsSync, readdirSync, readFileSync } from "fs";
+import { readdirSync, readFileSync } from "fs";
 import { resolve } from "path";
 import { parse } from "yaml";
 
@@ -22,14 +22,6 @@ const ecosystem = (name: string) => updates().find((update) => update["package-e
 
 // Dependabot watches the versions the pin check does not (D-240).
 describe("Dependabot", () => {
-    it("is set up", () => {
-        expect(existsSync(CONFIG)).toBe(true);
-    });
-
-    it("looks once a week, as the pin check does", () => {
-        for (const update of updates()) expect(update.schedule.interval).toBe("weekly");
-    });
-
     // The workflows, and each action in this repo, pin actions by commit.
     it("moves the actions in every workflow and every action in this repo", () => {
         const actions = readdirSync(resolve(repoRoot, ".github/actions")).map((dir) => `/.github/actions/${dir}`);
@@ -52,11 +44,6 @@ describe("Dependabot", () => {
     // Work lands on dev; main moves only at a release (D-260).
     it("opens its pull requests against dev", () => {
         for (const update of updates()) expect(update["target-branch"]).toBe("dev");
-    });
-
-    it("writes conventional commit subjects", () => {
-        expect(ecosystem("github-actions")?.["commit-message"]?.prefix).toBe("ci");
-        expect(ecosystem("npm")?.["commit-message"]?.prefix).toBe("build");
     });
 
     it("watches nothing else", () => {

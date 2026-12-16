@@ -45,7 +45,10 @@ async function scrollToOldest(page: Page, container: Locator) {
         .toBe(true);
 }
 
-/** How far the newest note is below the pane's top. */
+/**
+ * How far the newest note's top is below the pane's. Back at the top, it is
+ * where it was at opening, with no gap left above it.
+ */
 const newestOffset = (container: Locator) =>
     container
         .locator(".daily-note-block")
@@ -62,12 +65,13 @@ test.describe("tapping the header title", () => {
         test("glides back to the newest note", async ({ obsidian }) => {
             const { page } = obsidian;
             const container = await openStream(page);
+            const atOpen = await newestOffset(container);
             await scrollToOldest(page, container);
 
             await clickInHeader(page, title(page));
 
             await expect.poll(() => pane(container).evaluate((el) => el.scrollTop)).toBe(0);
-            expect(await newestOffset(container)).toBeGreaterThanOrEqual(0);
+            expect(await newestOffset(container)).toBe(atOpen);
         });
 
         test("leaves the scroll alone on a tap of a header action", async ({ obsidian }) => {
@@ -127,6 +131,7 @@ test.describe("tapping the header title", () => {
             test("reaches the top", async ({ obsidian }) => {
                 const { page } = obsidian;
                 const container = await openStream(page);
+                const atOpen = await newestOffset(container);
                 await expect(pane(container)).toHaveCSS("overflow-anchor", "none");
                 await scrollToOldest(page, container);
 
@@ -137,7 +142,7 @@ test.describe("tapping the header title", () => {
                 await expect.poll(() => pane(container).evaluate((el) => el.scrollTop)).toBe(0);
                 await untilSettled(page);
                 expect(await pane(container).evaluate((el) => el.scrollTop)).toBe(0);
-                expect(await newestOffset(container)).toBeGreaterThanOrEqual(0);
+                expect(await newestOffset(container)).toBe(atOpen);
             });
 
             // Each note between the oldest and the top gets the height it last
@@ -147,6 +152,7 @@ test.describe("tapping the header title", () => {
                 const { page } = obsidian;
                 await scrollThroughStream(await openStream(page));
                 const container = await openStream(page);
+                const atOpen = await newestOffset(container);
                 await scrollToOldest(page, container);
 
                 // By hand, with the wheel, until the pane is at its top. The
@@ -162,7 +168,7 @@ test.describe("tapping the header title", () => {
                 // remembered as laid out, so nothing is owed for them (D-105).
                 await untilSettled(page);
                 expect(await pane(container).evaluate((el) => el.scrollTop)).toBe(0);
-                expect(await newestOffset(container)).toBeGreaterThanOrEqual(0);
+                expect(await newestOffset(container)).toBe(atOpen);
             });
         });
     });
@@ -185,12 +191,13 @@ test("the Scroll to top button glides back to the newest note, on desktop", asyn
     test.skip(mobileLayout, "the title does it on mobile");
     const { page } = obsidian;
     const container = await openStream(page);
+    const atOpen = await newestOffset(container);
     await scrollToOldest(page, container);
 
     await clickInHeader(page, page.locator('.view-action[aria-label="Scroll to top"]'));
 
     await expect.poll(() => pane(container).evaluate((el) => el.scrollTop)).toBe(0);
-    expect(await newestOffset(container)).toBeGreaterThanOrEqual(0);
+    expect(await newestOffset(container)).toBe(atOpen);
 });
 
 test("there is no Scroll to top button in the phone layout", async ({ obsidian, mobileLayout }) => {
@@ -203,6 +210,7 @@ test("there is no Scroll to top button in the phone layout", async ({ obsidian, 
 test("the Scroll to top command glides back to the newest note", async ({ obsidian, mobileLayout }) => {
     const { page } = obsidian;
     const container = await openStream(page);
+    const atOpen = await newestOffset(container);
     await scrollToOldest(page, container);
 
     await page.evaluate(() => window.app.commands.executeCommandById("command-palette:open"));
@@ -210,7 +218,7 @@ test("the Scroll to top command glides back to the newest note", async ({ obsidi
     await page.keyboard.press("Enter");
 
     await expect.poll(() => pane(container).evaluate((el) => el.scrollTop)).toBe(0);
-    expect(await newestOffset(container)).toBeGreaterThanOrEqual(0);
+    expect(await newestOffset(container)).toBe(atOpen);
 });
 
 test("the Scroll to top command is not offered while a note has the focus", async ({ obsidian }) => {
