@@ -1008,6 +1008,41 @@ body:not(.is-mobile) :is(.daily-note-content, .daily-note-mention-excerpt) :is(t
     border-radius: var(--view-header-action-radius);
 }
 
+/* A note newer than any in the stream arrived above, out of sight: a dot on
+   Scroll to top, or on a phone, where a tap on the title scrolls to the top, an
+   arrow before the title. */
+.daily-notes-stream-newest-above {
+    display: none;
+}
+
+.is-newest-above .daily-notes-stream-newest-above {
+    display: flex;
+    color: var(--interactive-accent);
+}
+
+.is-newest-above .view-action > .daily-notes-stream-newest-above {
+    position: absolute;
+    top: var(--size-2-1);
+    right: var(--size-2-1);
+    width: var(--size-4-2);
+    height: var(--size-4-2);
+    border-radius: 50%;
+    background-color: var(--interactive-accent);
+    box-shadow: 0 0 0 var(--size-2-1) var(--background-primary);
+}
+
+.daily-notes-stream-to-top {
+    position: relative;
+}
+
+.is-newest-above .view-header-title-container > .daily-notes-stream-newest-above {
+    flex: none;
+    align-items: center;
+    margin-inline-end: var(--size-2-2);
+    --icon-size: var(--icon-s);
+    --icon-stroke: var(--icon-s-stroke-width);
+}
+
 /* Obsidian pushes the buttons right with an auto margin. Beside the title's
    two, it would leave the title twice the space on its right. */
 .is-phone

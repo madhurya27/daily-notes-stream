@@ -4,6 +4,7 @@ import {
     Platform,
     Scope,
     WorkspaceLeaf,
+    setIcon,
     type Hotkey,
     type HoverParent,
     type HoverPopover,
@@ -36,6 +37,7 @@ import { ReadingNoteWatch } from "../stream/reading-note-watch";
 import { moment, type Moment } from "../notes/moment";
 import { shortDate } from "./header-title";
 import { centerSpot } from "./edit-place";
+import { NewestAboveCue } from "./newest-above";
 
 export const VIEW_TYPE_DAILY_NOTES_STREAM = "daily-notes-stream-view";
 // A stack of cards (D-041).
@@ -70,6 +72,14 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
     private readonly reading: ReadingNoteWatch;
     private searchBar: SearchBar;
     private readonly idleReads: IdleNoteReader;
+    private readonly newestAbove: NewestAboveCue;
+    /**
+     * Checks the cue once the pane is still, in the task after the stream's own
+     * work then, which may still move the notes, as when a scroll to the top
+     * hands over the anchor's shift.
+     */
+    private readonly checkNewestAbove = () => this.stream.window.clock.whenStill(this.checkNewestAboveNext);
+    private readonly checkNewestAboveNext = () => this.timers.start(() => this.newestAbove.check(), 0);
     /**
      * Obsidian's hotkeys for "Search current file", read again whenever the
      * settings are saved.
@@ -124,7 +134,17 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         this.stream = new NoteStream(this.service, this.renderer, plugin.layoutMemory, this.timers, () => {
             this.refreshSearch();
             this.holdReading();
+            this.newestAbove.notesChanged();
+            this.checkNewestAbove();
         });
+        this.newestAbove = new NewestAboveCue(
+            {
+                newest: () => this.service.getBatch(0, 1)[0]?.path ?? null,
+                indexOf: (path) => this.service.indexOf(path),
+                newestInSight: () => this.stream.firstVisibleNote() === this.service.getBatch(0, 1)[0],
+            },
+            (shown) => this.containerEl.toggleClass("is-newest-above", shown)
+        );
 
         this.reading = new ReadingNoteWatch(
             // A delete or rename can be heard while the notes are still listed.
@@ -253,8 +273,15 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         // header has no room for the button. Elsewhere the title is a label:
         // on an iPad it sits under the tabs (D-215).
         const title = getViewTitle(this);
-        if (!Platform.isPhone) this.addAction("arrow-up-to-line", "Scroll to top", () => this.scrollToTop());
-        else if (title) {
+        if (!Platform.isPhone) {
+            const toTop = this.addAction("arrow-up-to-line", "Scroll to top", () => this.scrollToTop());
+            toTop.addClass("daily-notes-stream-to-top");
+            toTop.createSpan({ cls: "daily-notes-stream-newest-above" });
+        } else if (title) {
+            // Before the title, which is set again as the reader scrolls.
+            const arrow = createSpan({ cls: "daily-notes-stream-newest-above" });
+            setIcon(arrow, "arrow-up");
+            title.before(arrow);
             this.registerDomEvent(title, "click", () => this.scrollToTop());
             // Raised like the buttons beside it, as the text scrolls under it
             // (D-249).
@@ -266,6 +293,7 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         this.registerDomEvent(this.contentEl, "scroll", () => {
             this.stream.onScroll();
             this.reading.onScroll();
+            this.checkNewestAbove();
             reportScroll(this.app, this.contentEl, this.stream.readerStep());
         });
         this.registerDomEvent(this.contentEl, "pointerdown", (evt) => this.stream.onTouch(evt.target));
@@ -276,8 +304,12 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
             this.registerDomEvent(this.contentEl, lift, () => this.stream.window.onFingerUp(), { passive: true });
         // A note above may change height with no scroll, moving another note
         // under the line (D-254).
-        this.stream.window.onLayoutMoved(() => this.holdReading());
+        this.stream.window.onLayoutMoved(() => {
+            this.holdReading();
+            this.checkNewestAbove();
+        });
         this.stream.open(this.contentEl, streamContainerEl);
+        this.newestAbove.start();
         this.lifecycle = "open";
         this.settleOpening(true);
         this.reading.announceSoon();

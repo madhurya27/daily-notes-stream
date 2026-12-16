@@ -45,7 +45,14 @@ type Place = { el: Element; top: number; height: number }[];
  * directly made the page jump on a phone.
  */
 export class ScrollAnchor {
-    constructor(private readonly timers: ViewTimers) {}
+    constructor(
+        private readonly timers: ViewTimers,
+        /**
+         * Told once it hands a shift to the scroll. At the stream's top, that
+         * moves what shows with no scroll event.
+         */
+        private readonly handedOver: () => void = () => {}
+    ) {}
 
     private observer: ResizeObserver | null = null;
     /** The pane, while the anchor keeps the place in it. */
@@ -361,6 +368,19 @@ export class ScrollAnchor {
         this.touching = false;
         if (this.scrollRoot && this.scrollRoot.scrollTop >= 0) this.bouncing = false;
         if (this.owed !== 0 || this.reflowing) this.settleOnceStill();
+    }
+
+    /**
+     * Runs `add`, which adds a note. Where the platform keeps the place, it
+     * does not at a scroll of exactly 0: there a note added above would push
+     * the text down, so the scroll follows the note that was at the top. The
+     * reader is never moved (D-274).
+     */
+    keepingTop(add: () => void): void {
+        const top = this.markedStream && this.pane!.scrollTop === 0 ? this.markedStream.firstElementChild : null;
+        const before = top?.getBoundingClientRect().top;
+        add();
+        if (top) this.pane!.scrollTop += top.getBoundingClientRect().top - before!;
     }
 
     /**
@@ -866,11 +886,13 @@ export class ScrollAnchor {
     private settle(): void {
         const root = this.scrollRoot!;
         this.owe();
-        if (this.owed !== 0 && !(this.headedForTop && root.scrollTop === 0)) root.scrollTop += this.owed;
+        const owed = this.owed !== 0;
+        if (owed && !(this.headedForTop && root.scrollTop === 0)) root.scrollTop += this.owed;
         this.stepFrom = this.stillAt = root.scrollTop;
         this.headedForTop = false;
         this.unshift();
         this.pick();
+        if (owed) this.handedOver();
     }
 
     /**

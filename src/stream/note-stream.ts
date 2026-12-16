@@ -348,7 +348,7 @@ export class NoteStream {
 
         const next = this.service.getBatch(inserted.index + 1, 1)[0];
         // Stryker disable next-line OptionalChaining: a note in the stream always goes before a note already there.
-        this.blocks.insertBefore(file.path, this.window.add(file), next?.path);
+        this.window.keepingTop(() => this.blocks.insertBefore(file.path, this.window.add(file), next?.path));
     }
 
     /**

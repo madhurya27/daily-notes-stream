@@ -71,6 +71,7 @@ vi.mock("../../src/stream/note-window", () => ({
         layoutChanges = 0;
         memory: unknown;
         add = vi.fn((file: { path: string }) => placeholder(file.path));
+        keepingTop = vi.fn((add: () => void) => add());
         constructor(
             _renderer: unknown,
             readonly enqueue: (task: () => Promise<void>) => Promise<void>,
@@ -309,6 +310,19 @@ describe("loading a batch", () => {
         await load(note("2025-01-01"));
         await stream.loadMoreNotes();
         expect(emptyState()).toBeNull();
+    });
+
+    // At a scroll of exactly 0, Chromium lets a note added above push the
+    // text down; the window keeps the place there (D-274).
+    it("adds a note through the window's keeping of the top", async () => {
+        await load(note("2025-01-01"));
+        await stream.loadMoreNotes();
+
+        stream.onFileCreate(note("2025-01-02"));
+        await flushPromises();
+
+        expect(noteWindow.keepingTop).toHaveBeenCalledOnce();
+        expect(stream.blockOf(note("2025-01-02"))).not.toBeNull();
     });
 
     it("clears the empty state once notes exist", async () => {

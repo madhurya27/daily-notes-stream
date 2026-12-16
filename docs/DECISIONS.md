@@ -5476,3 +5476,38 @@ it. A search step near the top named the first note, not the match's.
   glide passes each note's start, so the title could flicker.
 - Holding through a resize — the window was changed by the reader, and a
   narrower pane can put another note in its place.
+
+## D-274 — A new newest note out of sight is marked on Scroll to top (2026-12-15)
+
+**Decision:** when a note newer than any in the stream arrives where the reader
+can't see it, as from a sync, a dot shows on Scroll to top. A phone has no such
+button, so an arrow shows before the title, which scrolls to the top when
+tapped. The mark goes once any of the newest note is in the pane, however the
+reader got there. It is checked once the pane is still, and again when
+`ScrollAnchor` hands its shift to the scroll, which at the stream's top moves
+what shows with no scroll event.
+
+The reader is never moved. Chromium keeps the place when a note is added above,
+except at a scroll of exactly 0, where the note pushes the text down. There
+`ScrollAnchor.keepingTop` moves the scroll by the new note's height in the same
+task, so nothing on screen moves and the note lands out of sight, as on iOS.
+Measured on desktop: at 0 the text moved 216 px; at 1 or 2 px it did not move.
+Android uses Chromium too, but was not tested.
+
+**Why:** the stream keeps the reader's place, so a note added above lands out of
+sight, at the very top too. The reader thinks they see the newest note, and
+nothing says otherwise. On a phone, the header slides away while the reader
+scrolls down, so the arrow shows only once they scroll up or reach the top.
+
+**Rejected:**
+
+- Moving the reader to the new note — the text moves under them, unasked.
+- Letting a note at the very top push the text down on desktop, as Chromium does
+  — the same unasked move, and it differs from iOS.
+- Stopping the scroll at 1 px instead of 0, so Chromium keeps the place — every
+  way of reaching the top would need to stop there, and code that treats 0 as
+  the top would change.
+- A pill floating over the stream — clear, but it covers the text it sits on.
+- A dot beside a phone's title — too small, and it crowds the date.
+- Marking any note added above — an older day created mid-stream is rarely what
+  the reader wants to see.

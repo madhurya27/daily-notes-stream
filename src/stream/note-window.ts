@@ -146,8 +146,11 @@ export class NoteWindowManager {
      * Rendering or unloading a note moves everything below it. Above the pane,
      * that would move the reader's place.
      */
-    private readonly anchor = new ScrollAnchor(this.timers);
-    /** Told whenever the anchor is told that heights moved. */
+    private readonly anchor = new ScrollAnchor(this.timers, () => this.layoutListener());
+    /**
+     * Told whenever the anchor is told that heights moved, and when it hands
+     * its shift to the scroll.
+     */
     private layoutListener: () => void = () => {};
     private scrollRoot: HTMLElement | null = null;
     private stream: HTMLElement | null = null;
@@ -499,7 +502,8 @@ export class NoteWindowManager {
 
     /**
      * `listener` hears each change in a note's height, in the task the anchor
-     * hears it. Replaces the last listener.
+     * hears it, and the anchor handing its shift to the scroll, which can move
+     * what shows with no scroll event. Replaces the last listener.
      */
     onLayoutMoved(listener: () => void): void {
         this.layoutListener = listener;
@@ -538,6 +542,14 @@ export class NoteWindowManager {
      */
     handOver(): void {
         this.anchor.handOver();
+    }
+
+    /**
+     * Runs `add`, which adds a note, keeping the note at the pane's very top in
+     * place where the platform would not (D-274).
+     */
+    keepingTop(add: () => void): void {
+        this.anchor.keepingTop(add);
     }
 
     /**

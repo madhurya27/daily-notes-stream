@@ -136,6 +136,11 @@ that `pnpm run test:ios` covers.
   Any change to where the scrolling stops needs one.
 - On iOS, a flick keeps scrolling until it slows to a natural stop, however far
   down the stream is. **[e2e]** for the wait; **[ios]**.
+- Scroll down a little, and create the note for the day after the newest, as
+  from another device. A dot shows on Scroll to top, or on a phone an arrow
+  before the title, and goes once the top is in view, whether you scroll there,
+  tap it, or run the command. **[e2e]** Do it again at the very top: the text
+  doesn't move, and the mark shows. **[e2e]** **[ios]**
 - The line between notes is 1 px, in the theme's border color. With **Line
   between notes** set to Accent color, it is in a softened accent color.
   **[e2e]**

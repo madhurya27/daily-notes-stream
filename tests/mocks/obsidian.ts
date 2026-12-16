@@ -190,7 +190,7 @@ export class ItemView extends Component {
     containerEl: HTMLElement;
     app: App;
     /** View actions, recorded so tests can call what onOpen() set up. */
-    actions: { icon: string; title: string; callback: (evt: MouseEvent) => unknown }[] = [];
+    actions: { icon: string; title: string; callback: (evt: MouseEvent) => unknown; el: HTMLElement }[] = [];
     leaf: WorkspaceLeaf;
     constructor(leaf: WorkspaceLeaf) {
         super();
@@ -205,8 +205,9 @@ export class ItemView extends Component {
     }
     setEphemeralState(_state: unknown): void {}
     addAction(icon: string, title: string, callback: (evt: MouseEvent) => unknown) {
-        this.actions.push({ icon, title, callback });
-        return document.createElement("div");
+        const el = document.createElement("div");
+        this.actions.push({ icon, title, callback, el });
+        return el;
     }
 }
 

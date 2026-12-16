@@ -170,6 +170,13 @@ a Base fills in, an image loads. These parts keep the reader's place:
   `GlideCarry` (`glide-carry.ts`) carries on from the glide's speed (D-192,
   D-198).
 
+A note newer than any in the stream that arrives out of sight is marked on
+Scroll to top, or before a phone's title (`ui/newest-above.ts`, D-274). The view
+checks the mark once the pane is still, and when `ScrollAnchor` hands its shift
+to the scroll, which it reports as a layout move. Where Chromium keeps the
+place, it doesn't at a scroll of 0, so `NoteStream` adds a note through
+`ScrollAnchor.keepingTop`, which moves the scroll by the note's height.
+
 Jumps, search steps and Back (`getEphemeralState`) go through
 `scroll-position.ts`. `scrollIntoPlace` sets the scroll again and again until
 the stream stops rendering, and `keepInPlace` keeps a centered match in place

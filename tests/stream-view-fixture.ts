@@ -6,6 +6,7 @@ import type { NoteRenderer } from "../src/render/note-renderer";
 import type { CollapsibleManager } from "../src/render/collapsible";
 import type { NoteWindowManager } from "../src/stream/note-window";
 import type { InfiniteScrollController } from "../src/stream/infinite-scroll";
+import { StillClock } from "../src/stream/still-clock";
 import { Component, WorkspaceLeaf, type App, type EventRef, type TFile } from "./mocks/obsidian";
 import { __setMockNotes } from "./mocks/daily-notes";
 import { CollapsibleStateStore } from "../src/render/collapse-store";
@@ -179,6 +180,7 @@ export function makeStubbedView(app: object = makeApp()) {
             handOver: vi.fn(),
             layoutChanges: 0,
             onLayoutMoved: vi.fn(),
+            clock: new StillClock(view["timers"], () => view.contentEl.scrollTop),
         }),
     });
     view["collapsible"] = fake<CollapsibleManager>({ delegate: vi.fn() });

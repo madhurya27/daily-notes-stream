@@ -325,6 +325,51 @@ describe("ScrollAnchor", () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
+    // At the stream's top, handing over moves what shows without a scroll
+    // event, so the view needs telling (the cue for a new note above).
+    describe("telling that it handed over", () => {
+        let handedOver: number;
+
+        beforeEach(() => {
+            anchor.detach();
+            handedOver = 0;
+            anchor = new ScrollAnchor(new ViewTimers(), () => handedOver++);
+        });
+
+        it("tells once it hands a shift to the scroll", () => {
+            const { blocks, resize } = watch([400, 400, 400], 900);
+
+            resize(blocks[1]!, 100);
+            anchor.resized();
+            anchor.handOver();
+
+            expect(handedOver).toBe(1);
+        });
+
+        it("tells nothing when nothing was owed", () => {
+            watch([400, 400, 400], 900);
+
+            anchor.handOver();
+
+            expect(handedOver).toBe(0);
+        });
+    });
+
+    // Here the anchor keeps the place itself, at the top too, once it hears
+    // the note's size (D-273).
+    it("leaves a note added above at the very top to its own keeping of the place", () => {
+        const { pane, content, add } = watch([400, 400, 400], 0);
+        let added = false;
+
+        anchor.keepingTop(() => {
+            content.prepend(add(content, 216));
+            added = true;
+        });
+
+        expect(added).toBe(true);
+        expect(pane.scrollTop).toBe(0);
+    });
+
     it("ignores being told to hand over before it is attached", () => {
         expect(() => anchor.handOver()).not.toThrow();
     });
@@ -837,6 +882,62 @@ describe("ScrollAnchor", () => {
                 anchor.onScroll(blockAt(content, 0));
 
                 expect(anchor.readerStep()).toBe(500);
+            });
+
+            // At a scroll of exactly 0, Chromium lets a note added above push
+            // the text down. The reader is never moved (D-274).
+            describe("adding a note", () => {
+                /** Adds a block `height` tall above the others. */
+                const addAbove = (content: HTMLElement, add: (parent: HTMLElement, h: number) => HTMLElement) => {
+                    const block = add(content, 216);
+                    content.prepend(block);
+                };
+
+                it("keeps the note at the very top in place when one is added above it", () => {
+                    const { pane, content, blocks, add } = attachUnanchored(0);
+
+                    anchor.keepingTop(() => addAbove(content, add));
+
+                    expect(pane.scrollTop).toBe(216);
+                    expect(blocks[0]!.getBoundingClientRect().top).toBe(0);
+                });
+
+                it("keeps the place in a pane lower in the window", () => {
+                    const { pane, content, blocks, add, movePane } = attachUnanchored(0);
+                    movePane(50);
+
+                    anchor.keepingTop(() => addAbove(content, add));
+
+                    expect(pane.scrollTop).toBe(216);
+                    expect(blocks[0]!.getBoundingClientRect().top).toBe(50);
+                });
+
+                it("leaves the scroll to the platform anywhere below the very top", () => {
+                    const { pane, content, add } = attachUnanchored(500);
+
+                    anchor.keepingTop(() => addAbove(content, add));
+
+                    expect(pane.scrollTop).toBe(500);
+                });
+
+                it("leaves the scroll alone when the note is added below", () => {
+                    const { pane, content, add } = attachUnanchored(0);
+
+                    anchor.keepingTop(() => add(content, 216));
+
+                    expect(pane.scrollTop).toBe(0);
+                });
+
+                it("adds the note into an empty stream", () => {
+                    vi.stubGlobal("CSS", { supports: () => true });
+                    const { pane, content, add } = makePane([]);
+                    anchor.attach(pane, content, moreBelow);
+
+                    anchor.keepingTop(() => add(content, 216));
+
+                    expect(content.children).toHaveLength(1);
+                    expect(pane.scrollTop).toBe(0);
+                });
             });
 
             it("is how far the reader last moved the pane", () => {

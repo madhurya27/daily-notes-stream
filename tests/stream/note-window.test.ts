@@ -1312,6 +1312,30 @@ describe("NoteWindowManager after the pane's width changes", () => {
         expect(listener).toHaveBeenCalledTimes(1);
     });
 
+    // At the stream's top, the hand-over moves what shows with no scroll event
+    // (D-274).
+    it("tells its listener when the anchor hands its shift to the scroll", () => {
+        const { manager } = makeManager();
+        const listener = vi.fn();
+        manager.onLayoutMoved(listener);
+
+        manager["anchor"]["handedOver"]();
+
+        expect(listener).toHaveBeenCalledOnce();
+    });
+
+    it("adds a note through the anchor's keeping of the top", () => {
+        const { manager } = makeManager();
+        const kept = vi.spyOn(ScrollAnchor.prototype, "keepingTop");
+        onTestFinished(() => kept.mockRestore());
+        const add = vi.fn();
+
+        manager.keepingTop(add);
+
+        expect(kept).toHaveBeenCalledWith(add);
+        expect(add).toHaveBeenCalledOnce();
+    });
+
     it("tells nobody when what it learned moves no placeholder, and waits for the next lesson", async () => {
         const { manager, learn } = makeResizable({ estimate: () => 900 });
         document.body.appendChild(manager.add(new TFile("b.md")));
