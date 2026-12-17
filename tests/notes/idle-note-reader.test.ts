@@ -57,7 +57,7 @@ describe("IdleNoteReader", () => {
         await finish();
 
         expect(started).toEqual(notes);
-        expect(timers.dueWithin(Infinity)).toBe(false);
+        expect(timers.lastDueIn(Infinity)).toBeNull();
     });
 
     it("waits out the idle time again after any input", async () => {

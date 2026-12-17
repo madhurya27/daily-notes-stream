@@ -4922,8 +4922,10 @@ never hid as Android. Only CI, on Linux, saw it.
 
 **Decision:** `untilSettled` in [obsidian.ts](../e2e-tests/obsidian.ts) waits
 until each stream view's queue is empty and none of its timers is due within 10
-s. `ViewTimers` keeps when each timer is due, and `dueWithin` reads it. Tests
-that waited 500–1500 ms for scrolling to stop use it instead.
+s. `ViewTimers` keeps when each timer is due, and `lastDueIn` tells how long
+until the last one runs. `untilSettled` awaits the queue, sleeps that long, and
+checks again, since either may have started more work. Tests that waited
+500–1500 ms for scrolling to stop use it instead.
 
 **Why:** everything the stream does once scrolling stops runs on a view timer,
 and only the midnight timer is longer than 10 s. A set time is a guess that a
@@ -4936,6 +4938,8 @@ slow machine can outlast, and it can fall short when a new wait is added.
 - Keeping the set times — none of these tests is flaky yet, but each guess is
   one.
 - Waiting for the stream's still clock — only some of the waits use it.
+- Checking again on Playwright's poll intervals (100, 250, 500, then 1000 ms) —
+  each call waited about 270 ms longer than the timers ran.
 
 Waits for what the stream doesn't run, such as Obsidian reporting a resize late
 or Bases filling a table, stay set times.

@@ -86,20 +86,26 @@ export const today = (page: Page) => page.evaluate(() => new Date().toLocaleDate
 export const todayNote = async (page: Page) => `Notes/${await today(page)}.md`;
 
 /**
- * Writes `text` to `path`, creating it if missing. Returns what it held before,
- * or null if nothing.
+ * Writes `text` to `path`, creating it if missing. A note is then awaited until
+ * Obsidian has indexed it: the stream hears of a change only then. Returns what
+ * it held before, or null if nothing.
  */
 export async function writeNote(page: Page, path: string, text: string): Promise<string | null> {
     return page.evaluate(
         async ({ path, text }) => {
-            const { vault } = window.app;
+            const { vault, metadataCache } = window.app;
             const file = vault.getFileByPath(path);
-            if (!file) {
-                await vault.create(path, text);
-                return null;
-            }
-            const before = await vault.read(file);
-            await vault.modify(file, text);
+            const before = file ? await vault.read(file) : null;
+            let ref: ReturnType<typeof metadataCache.on> | undefined;
+            const indexed = new Promise<void>((resolve) => {
+                ref = metadataCache.on("changed", (changed: { path: string }) => {
+                    if (changed.path === path) resolve();
+                });
+            });
+            await (file ? vault.modify(file, text) : vault.create(path, text));
+            // Obsidian indexes only Markdown, even the same text again.
+            if (path.endsWith(".md")) await indexed;
+            metadataCache.offref(ref!);
             return before;
         },
         { path, text }
@@ -1139,26 +1145,32 @@ export async function clickInHeader(page: Page, target: Locator): Promise<void> 
  * a view timer, and none is longer than that but the one at midnight (D-251).
  * A scroll or resize the test just made first reaches the stream: the browser
  * delivers both within the next frame, and the check runs in the task after.
+ * It waits for the queue and until the last timer is due, then checks again,
+ * since either may have started more work.
  */
 export async function untilSettled(page: Page): Promise<void> {
-    await expect
-        .poll(
-            () =>
-                page.evaluate(async () => {
-                    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
-                    const views = window.app.workspace
-                        .getLeavesOfType("daily-notes-stream-view")
-                        .map((leaf: { view: unknown }) => leaf.view);
-                    for (const view of views) {
-                        const queue = view.stream.queue;
-                        await queue;
-                        if (view.stream.queue !== queue || view.timers.dueWithin(10_000)) return false;
-                    }
-                    return true;
-                }),
-            { message: "the stream settles" }
-        )
-        .toBe(true);
+    await page.evaluate(async () => {
+        const deadline = Date.now() + 15_000;
+        const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+        for (;;) {
+            await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+            const views = window.app.workspace
+                .getLeavesOfType("daily-notes-stream-view")
+                .map((leaf: { view: unknown }) => leaf.view);
+            let busy = false;
+            let wait = 0;
+            for (const view of views) {
+                const queue = view.stream.queue;
+                await queue;
+                const due: number | null = view.timers.lastDueIn(10_000);
+                busy ||= view.stream.queue !== queue || due !== null;
+                wait = Math.max(wait, due ?? 0);
+            }
+            if (!busy) return;
+            if (Date.now() + wait > deadline) throw new Error("the stream did not settle within 15 s");
+            await sleep(wait);
+        }
+    });
 }
 
 export { expect };

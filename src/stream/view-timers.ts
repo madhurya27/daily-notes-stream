@@ -31,13 +31,15 @@ export class ViewTimers extends Component {
     }
 
     /**
-     * Whether a timer is due within `ms`, so whether the view still has work
-     * coming. The e2e tests wait for the stream to settle with it (D-251).
+     * How long until the last timer due within `ms` runs, or null if none is:
+     * the view's work still coming. The e2e tests wait that long for the stream
+     * to settle (D-251).
      */
-    dueWithin(ms: number): boolean {
-        const by = Date.now() + ms;
-        for (const due of this.running.values()) if (due <= by) return true;
-        return false;
+    lastDueIn(ms: number): number | null {
+        const now = Date.now();
+        let last: number | null = null;
+        for (const due of this.running.values()) if (due - now <= ms) last = Math.max(last ?? 0, due - now);
+        return last;
     }
 
     /** Works as Obsidian's `debounce`, on this view's timers. */

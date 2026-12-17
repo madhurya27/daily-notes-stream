@@ -139,6 +139,7 @@ test.describe("when the layout moves without a scroll", () => {
             ["## Tall", "", ...LONG.map((l) => `${l}\n`), ...LONG.map((l) => `${l}\n`)].join("\n")
         );
 
+        await untilSettled(page);
         expect(await titleAndMiddle(page)).toEqual({ title: "2026-03-11", middle: "2026-03-12" });
     });
 

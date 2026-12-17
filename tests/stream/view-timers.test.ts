@@ -152,12 +152,12 @@ describe("ViewTimers", () => {
         expect(run).not.toHaveBeenCalled();
     });
 
-    describe("dueWithin", () => {
-        it("tells a timer due within the time from one due later", () => {
+    describe("lastDueIn", () => {
+        it("tells how long until a timer due within the time", () => {
             timers.start(() => {}, 300);
 
-            expect(timers.dueWithin(299)).toBe(false);
-            expect(timers.dueWithin(300)).toBe(true);
+            expect(timers.lastDueIn(299)).toBeNull();
+            expect(timers.lastDueIn(300)).toBe(300);
         });
 
         it("counts down to a timer as time passes", () => {
@@ -165,7 +165,16 @@ describe("ViewTimers", () => {
 
             vi.advanceTimersByTime(100);
 
-            expect(timers.dueWithin(200)).toBe(true);
+            expect(timers.lastDueIn(Infinity)).toBe(200);
+        });
+
+        it("tells the last of the timers due within the time", () => {
+            timers.start(() => {}, 100);
+            timers.start(() => {}, 300);
+            timers.start(() => {}, 200);
+
+            expect(timers.lastDueIn(250)).toBe(200);
+            expect(timers.lastDueIn(Infinity)).toBe(300);
         });
 
         it("forgets a timer once it has run", () => {
@@ -173,13 +182,13 @@ describe("ViewTimers", () => {
 
             vi.advanceTimersByTime(300);
 
-            expect(timers.dueWithin(Infinity)).toBe(false);
+            expect(timers.lastDueIn(Infinity)).toBeNull();
         });
 
         it("forgets a timer once it is cancelled", () => {
             timers.cancel(timers.start(() => {}, 300));
 
-            expect(timers.dueWithin(Infinity)).toBe(false);
+            expect(timers.lastDueIn(Infinity)).toBeNull();
         });
 
         it("counts a debounce's wait from its last call", () => {
@@ -188,8 +197,7 @@ describe("ViewTimers", () => {
             vi.advanceTimersByTime(200);
             debounced();
 
-            expect(timers.dueWithin(299)).toBe(false);
-            expect(timers.dueWithin(300)).toBe(true);
+            expect(timers.lastDueIn(Infinity)).toBe(300);
         });
     });
 });
