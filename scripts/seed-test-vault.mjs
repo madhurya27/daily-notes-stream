@@ -477,8 +477,13 @@ export function testVault({ days }) {
     return vault;
 }
 
-export function main() {
-    const args = process.argv.slice(2);
+/**
+ * The vault and the count of days that `args` name: `[vault] [--days N]`, with
+ * `--days=N` too.
+ * @param {readonly string[]} args
+ * @returns {{ vault: string, days: number }}
+ */
+export function seedArgs(args) {
     /** Reads `--flag value` and `--flag=value` the same way. */
     const flagValue = (name) => {
         const inline = args.find((arg) => arg.startsWith(`${name}=`));
@@ -487,10 +492,18 @@ export function main() {
         return index === -1 ? undefined : args[index + 1];
     };
     const positional = args.filter((arg, index) => !arg.startsWith("--") && args[index - 1] !== "--days");
-    const vault = resolve(positional[0] ?? TEST_VAULT);
     const days = Number(flagValue("--days") ?? DEFAULT_DAYS);
-    if (!Number.isInteger(days) || days < 1) {
-        console.error(`--days wants a positive whole number, got: ${flagValue("--days")}`);
+    if (!Number.isInteger(days) || days < 1)
+        throw new Error(`--days wants a positive whole number, got: ${flagValue("--days")}`);
+    return { vault: resolve(positional[0] ?? TEST_VAULT), days };
+}
+
+export function main() {
+    let vault, days;
+    try {
+        ({ vault, days } = seedArgs(process.argv.slice(2)));
+    } catch (error) {
+        console.error(error.message);
         process.exit(1);
     }
 

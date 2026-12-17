@@ -5,23 +5,19 @@
 
 const proto = HTMLElement.prototype;
 
+// As Obsidian's, a class with a space in it throws, and a toggle with no
+// value removes the class (tests/stand-ins.test.ts).
 proto.addClass = function (this: HTMLElement, ...classes: string[]) {
-    for (const cls of classes) {
-        for (const c of cls.trim().split(/\s+/).filter(Boolean)) {
-            this.classList.add(c);
-        }
-    }
-    return this;
+    this.classList.add(...classes);
 };
 
 proto.removeClass = function (this: HTMLElement, ...classes: string[]) {
-    for (const cls of classes) this.classList.remove(cls);
-    return this;
+    this.classList.remove(...classes);
 };
 
-proto.toggleClass = function (this: HTMLElement, cls: string, value?: boolean) {
-    this.classList.toggle(cls, value);
-    return this;
+proto.toggleClass = function (this: HTMLElement, cls: string, value: boolean) {
+    if (value) this.addClass(cls);
+    else this.removeClass(cls);
 };
 
 proto.hasClass = function (this: HTMLElement, cls: string): boolean {
@@ -43,11 +39,7 @@ proto.empty = function (this: HTMLElement) {
 };
 
 proto.createDiv = function (this: HTMLElement, params?: { cls?: string; text?: string }) {
-    const el = document.createElement("div");
-    if (params?.cls) el.addClass(params.cls);
-    if (params?.text) el.setText(params.text);
-    this.appendChild(el);
-    return el;
+    return this.createEl("div", params);
 };
 
 proto.createEl = function <K extends keyof HTMLElementTagNameMap>(
@@ -63,7 +55,8 @@ proto.createEl = function <K extends keyof HTMLElementTagNameMap>(
     }
 ) {
     const el = document.createElement(tag);
-    if (params?.cls) el.addClass(params.cls);
+    // Obsidian's createEl takes several classes in one string.
+    if (params?.cls) el.className = params.cls;
     if (params?.text) el.setText(params.text);
     if (params?.href) el.setAttribute("href", params.href);
     if (params?.type) el.setAttribute("type", params.type);
@@ -126,8 +119,10 @@ window.activeDocument = document;
 /** jsdom does not scroll. Obsidian runs on Chromium, which does. */
 proto.scrollIntoView ??= function () {};
 
+/** As Obsidian's, it hears a middle click too. */
 proto.onClickEvent = function (this: HTMLElement, handler: (e: MouseEvent) => void) {
     this.addEventListener("click", handler);
+    this.addEventListener("auxclick", handler);
 };
 
 proto.prepend =

@@ -38,7 +38,10 @@ const scrollTo = (phone: Phone, px: number) =>
 
 test(`a new newest note above the screen is marked until a tap on ${TO_TOP.name} shows it`, async ({ phone }) => {
     await phone.openStream();
+    await scrollTo(phone, 0);
+    await phone.rest();
     const { newest, next } = await newestAndNext(phone);
+    const top = await offsetOf(phone, newest);
     // Just past the newest note, so none of it shows.
     const height = await phone.run(
         (s: string, p: string) =>
@@ -56,7 +59,7 @@ test(`a new newest note above the screen is marked until a tap on ${TO_TOP.name}
         await phone.rest();
 
         expect(await phone.scrollTop()).toBe(0);
-        expect(await offsetOf(phone, next)).toBeGreaterThanOrEqual(0);
+        expect(await offsetOf(phone, next)).toBe(top);
         await expect.poll(() => cueShown(phone)).toBe(false);
     } finally {
         await phone.restoreNote(next, before);
@@ -77,7 +80,7 @@ test("at the very top, a new newest note lands above the screen, and is marked",
         await phone.rest();
 
         expect(await offsetOf(phone, newest)).toBe(top);
-        expect(await offsetOf(phone, next)).toBeLessThan(0);
+        expect((await newestAndNext(phone)).newest, "the first note").toBe(next);
     } finally {
         await phone.restoreNote(next, before);
     }

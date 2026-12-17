@@ -54,7 +54,7 @@ function place(container: Locator): Promise<{ path: string; top: number }> {
         const block = [...stream.querySelectorAll<HTMLElement>(".daily-note-block")].find(
             (b) => b.getBoundingClientRect().bottom > paneTop
         )!;
-        return { path: block.dataset.sourcePath!, top: Math.round(block.getBoundingClientRect().top - paneTop) };
+        return { path: block.dataset.sourcePath!, top: block.getBoundingClientRect().top - paneTop };
     });
 }
 
@@ -123,7 +123,7 @@ test.describe("a phone turned", () => {
 
         const after = await place(container);
         expect(after.path).toBe(before.path);
-        expect(Math.abs(after.top)).toBeLessThan(5);
+        expect(Math.abs(after.top)).toBeLessThan(1);
     });
 
     // At the stream's end, the notes above shrink by more than there is below.
@@ -141,6 +141,6 @@ test.describe("a phone turned", () => {
         for (const [path, height] of now) expect(height, path).toBe(landscape[path]);
         const after = await place(container);
         expect(after.path).toBe(before.path);
-        expect(Math.abs(after.top - before.top)).toBeLessThan(5);
+        expect(Math.abs(after.top - before.top)).toBeLessThan(1);
     });
 });

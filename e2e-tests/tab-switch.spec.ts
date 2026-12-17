@@ -1,5 +1,13 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openStream, withoutScrollAnchoring, restoreScrollAnchoring, untilSettled } from "./obsidian";
+import {
+    test,
+    expect,
+    openStream,
+    withoutScrollAnchoring,
+    restoreScrollAnchoring,
+    untilSettled,
+    STREAM,
+} from "./obsidian";
 
 const READ = "Notes/2026-03-11.md";
 const OTHER = "Notes/2026-03-09.md";
@@ -85,6 +93,7 @@ async function switchTabs(page: Page): Promise<void> {
     await page.evaluate(async (path) => {
         await window.app.workspace.getLeaf("tab").openFile(window.app.vault.getFileByPath(path)!, { active: true });
     }, OTHER);
+    await expect(page.locator(STREAM)).toBeHidden();
     await untilSettled(page);
     await page.evaluate(() => {
         window.app.workspace.setActiveLeaf(window.app.workspace.getLeavesOfType("daily-notes-stream-view")[0]!, {

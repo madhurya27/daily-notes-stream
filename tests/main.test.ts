@@ -72,14 +72,17 @@ function makeLeaf(app: ReturnType<typeof makeApp>) {
     return { app, setViewState: vi.fn().mockResolvedValue(undefined) };
 }
 
+/**
+ * Loads `plugin` as Obsidian does, and waits for its onload. Obsidian's load
+ * returns that promise, though its .d.ts says `void`.
+ */
+const load = (plugin: DailyNotesStreamPlugin) => plugin.load() as unknown as Promise<void>;
+
 async function loadPlugin(data: unknown = null) {
     const app = makeApp();
     const plugin = new DailyNotesStreamPlugin(asApp(app), { id: "daily-notes-stream" } as PluginManifest);
     plugin.data = data;
-    // Obsidian marks a plugin as loaded before onload runs, so it even unloads
-    // one whose onload failed.
-    plugin.load();
-    await plugin.onload();
+    await load(plugin);
     return { plugin, app };
 }
 
@@ -519,8 +522,9 @@ describe("DailyNotesStreamPlugin — layout memory", () => {
     it("unloads cleanly when its settings failed to load", async () => {
         const plugin = new DailyNotesStreamPlugin(asApp(makeApp()), { id: "daily-notes-stream" } as PluginManifest);
         plugin.loadData = () => Promise.reject(new Error("data.json unreadable"));
-        plugin.load();
-        await expect(plugin.onload()).rejects.toThrow("data.json unreadable");
+        // Obsidian marks a plugin as loaded before onload runs, so it even
+        // unloads one whose onload failed.
+        await expect(load(plugin)).rejects.toThrow("data.json unreadable");
 
         expect(() => plugin.unload()).not.toThrow();
     });

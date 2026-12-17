@@ -574,21 +574,35 @@ export function writeVault(vault, files, folders) {
     }
 }
 
-export function main() {
-    const args = process.argv.slice(2);
+/**
+ * The vault, the count of days and the last day that `args` name:
+ * `[vault] [--days N] [--until YYYY-MM-DD]`. The last day is `now`'s local
+ * date unless given.
+ * @param {readonly string[]} args
+ * @param {Date} now
+ * @returns {{ vault: string, days: number, until: Date }}
+ */
+export function demoArgs(args, now) {
     const flag = (name) => {
         const index = args.indexOf(name);
         return index === -1 ? undefined : args[index + 1];
     };
     const positional = args.filter((arg, index) => !arg.startsWith("--") && !args[index - 1]?.startsWith("--"));
-    const vault = resolve(positional[0] ?? DEMO_VAULT);
     const days = Number(flag("--days") ?? 90);
-    const now = new Date();
     const until = flag("--until")
         ? new Date(`${flag("--until")}T00:00:00Z`)
         : new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
-    if (!Number.isInteger(days) || days < 1 || Number.isNaN(until.getTime())) {
-        console.error("Usage: pnpm run seed [vault] [--days N] [--until YYYY-MM-DD]");
+    if (!Number.isInteger(days) || days < 1 || Number.isNaN(until.getTime()))
+        throw new Error("Usage: pnpm run seed [vault] [--days N] [--until YYYY-MM-DD]");
+    return { vault: resolve(positional[0] ?? DEMO_VAULT), days, until };
+}
+
+export function main() {
+    let vault, days, until;
+    try {
+        ({ vault, days, until } = demoArgs(process.argv.slice(2), new Date()));
+    } catch (error) {
+        console.error(error.message);
         process.exit(1);
     }
 

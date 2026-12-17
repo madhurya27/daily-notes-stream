@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
-import { dirname, join } from "path";
-import { DAILY_TEMPLATE, demoVault, writeVault } from "../../scripts/demo-vault.mjs";
+import { dirname, join, resolve } from "path";
+import { DAILY_TEMPLATE, demoArgs, demoVault, writeVault } from "../../scripts/demo-vault.mjs";
+import { DEMO_VAULT } from "../../scripts/vaults.mjs";
 
 const UNTIL = new Date(Date.UTC(2026, 8, 25)); // a Friday
 const vault = demoVault({ until: UNTIL, days: 90 });
@@ -185,5 +186,39 @@ describe("writeVault", () => {
 
         expect(existsSync(join(root, "Journal/2026-06-01.md"))).toBe(false);
         expect(existsSync(join(root, "Inbox/mine.md"))).toBe(true);
+    });
+});
+
+describe("demoArgs", () => {
+    // Late in the evening. West of Greenwich, as on the Mac, it is already the
+    // next day in UTC, so a UTC date would fail; in UTC, as on CI, both agree.
+    const now = new Date(2026, 11, 17, 23, 30);
+    const USAGE = "Usage: pnpm run seed [vault] [--days N] [--until YYYY-MM-DD]";
+
+    it("seeds 90 days up to today into the demo vault by default", () => {
+        expect(demoArgs([], now)).toEqual({
+            vault: resolve(DEMO_VAULT),
+            days: 90,
+            until: new Date(Date.UTC(2026, 11, 17)),
+        });
+    });
+
+    it("reads --days and --until", () => {
+        expect(demoArgs(["--days", "30", "--until", "2026-09-25"], now)).toMatchObject({
+            days: 30,
+            until: new Date(Date.UTC(2026, 8, 25)),
+        });
+    });
+
+    it("takes the vault from among the flags, never a flag's value", () => {
+        expect(demoArgs(["--days", "30", "Other", "--until", "2026-09-25"], now).vault).toBe(resolve("Other"));
+    });
+
+    it("refuses a count of days that is not a positive whole number", () => {
+        for (const days of ["0", "1.5", "many"]) expect(() => demoArgs(["--days", days], now)).toThrow(USAGE);
+    });
+
+    it("refuses an --until that is not a date", () => {
+        expect(() => demoArgs(["--until", "someday"], now)).toThrow(USAGE);
     });
 });

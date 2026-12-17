@@ -138,22 +138,16 @@ How the checks run, not the plugin.
     - a note drawn from its end, its top in the upper half of the pane or not
       (`pickIn`);
     - a Base's top at the pane's top (`movedSince`'s `crossed`).
-- [ ] Review the tests that mutation testing doesn't check, for ones that would
-      pass with the rule broken. Unit tests of `src/` are checked by Stryker;
-      these are not. List each weak test with a fix, then drop or strengthen it.
-    - Every e2e test in `e2e-tests/` and `e2e-tests/ios/`. Look for checks that
-      accept a range when the result is exact, such as `>= 0` after Scroll to
-      top. Look for checks that compare two measured values, which can both be
-      wrong: the fold test in `view-title.spec.ts` compared the header with the
-      middle while Playwright's own click had scrolled the stream to the top.
-    - `tests/scripts/`, which no coverage or mutation run measures.
-    - Fakes the unit tests lean on, such as the layout in
-      `scroll-anchor.test.ts` (below), checked against the real behavior.
-    - A test written after its code never failed. Break the code by hand once,
-      and see the test fail.
 - [ ] Check the fake layout in `scroll-anchor.test.ts` against `styles.css`. It
       made a held Base's height a minimum, where the CSS fixes it, so no unit
       test could draw rows past the box, and nothing noticed.
+- [ ] Decide whether `NoteWindowManager` should stay quiet on a resize report
+      where nothing changed. A browser's `ResizeObserver` reports each element
+      once as it starts watching it, so after notes are drawn and pinned, the
+      anchor is told `resized()` once more with nothing moved (the
+      `heard && !told` branch). The unit tests' observer stubs never send that
+      first report, so "tells the anchor in that task" passes while Obsidian
+      tells it twice. Then make the stubs send it.
 
 ## Code
 

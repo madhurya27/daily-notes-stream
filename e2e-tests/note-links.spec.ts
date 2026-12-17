@@ -156,8 +156,12 @@ test.describe("links in a note", () => {
 
         await expect(missing).toHaveClass(/\bis-unresolved\b/);
         await expect(existing).not.toHaveClass(/\bis-unresolved\b/);
-        const opacity = await missing.evaluate((el) => Number(getComputedStyle(el).opacity));
-        expect(opacity).toBeLessThan(1);
+        const { opacity, theme } = await missing.evaluate((el) => ({
+            opacity: Number(getComputedStyle(el).opacity),
+            theme: getComputedStyle(el).getPropertyValue("--link-unresolved-opacity").trim(),
+        }));
+        expect(theme).not.toBe("");
+        expect(opacity).toBe(Number(theme));
     });
 
     test("unfade the link once its note is created", async ({ obsidian }) => {

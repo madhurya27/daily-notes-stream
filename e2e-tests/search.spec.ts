@@ -152,7 +152,9 @@ test.describe("search the stream", () => {
             leaf.locator(".view-content").boundingBox(),
         ]);
 
-        expect(input!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+        // Where a note's text starts: 7 px below the header's border, as in
+        // full-screen.spec.ts.
+        expect(barBox!.y).toBe(header!.y + header!.height + 7);
         expect(Math.abs(content!.y - (barBox!.y + barBox!.height))).toBeLessThanOrEqual(1);
     });
 

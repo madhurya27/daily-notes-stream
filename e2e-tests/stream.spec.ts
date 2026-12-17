@@ -361,7 +361,7 @@ test.describe("daily notes stream in real Obsidian", () => {
             above: parseFloat(getComputedStyle(el).paddingBottom),
             below: el.nextElementSibling!.getBoundingClientRect().top - el.getBoundingClientRect().bottom,
         }));
-        expect(below).toBeLessThan(above);
+        expect({ above, below }).toEqual({ above: 64, below: 48 });
     });
 
     // Twice the space below a note's properties, so the date starts a new note
@@ -557,7 +557,7 @@ test.describe("daily notes stream in real Obsidian", () => {
             await expect(top.locator(".daily-note-content")).toHaveCount(0);
             // The empty block keeps the space the note had, so nothing below
             // moves.
-            expect((await top.boundingBox())!.height).toBeCloseTo(renderedHeight, -1);
+            expect((await top.boundingBox())!.height).toBeCloseTo(renderedHeight, 0);
         });
 
         // On iOS, unloading a note while scrolling stops the scroll, so nothing
@@ -626,17 +626,20 @@ test.describe("daily notes stream in real Obsidian", () => {
             const container = await openStream(page);
             const top = container.locator(".daily-note-block").first();
             const reading = container.locator(".daily-note-block").nth(3);
-
-            await reading.scrollIntoViewIfNeeded();
-            await expect(top).toHaveClass(/is-unloaded/);
-
             const offset = () =>
                 reading.evaluate(
                     (el) =>
                         el.getBoundingClientRect().top - el.parentElement!.parentElement!.getBoundingClientRect().top
                 );
-            const before = await offset();
-            await page.waitForTimeout(500);
+
+            // Scrolled and read in one task, before the observer that unloads
+            // the note above can run.
+            const before = await reading.evaluate((el) => {
+                el.scrollIntoView({ block: "center" });
+                return el.getBoundingClientRect().top - el.parentElement!.parentElement!.getBoundingClientRect().top;
+            });
+            await expect(top).toHaveClass(/is-unloaded/);
+            await untilSettled(page);
 
             expect(await offset()).toBeCloseTo(before, 0);
         });
@@ -798,12 +801,23 @@ test.describe("daily notes stream in real Obsidian", () => {
             await expect.poll(top).toBeCloseTo(0, 0);
             const before = await top();
 
-            await blocks.first().evaluate(async (el) => {
-                el.appendChild(document.createElement("div")).style.height = "1000px";
-                // One frame for the resize to be observed, and a second for the
-                // scroll it sets.
-                for (let frame = 0; frame < 2; frame++) await new Promise((r) => requestAnimationFrame(r));
+            const grew = await blocks.first().evaluate(async (el) => {
+                const height = el.getBoundingClientRect().height;
+                // In its text: the block itself is pinned, and does not grow
+                // with what is added beside the text.
+                el.querySelector(".daily-note-content")!.appendChild(document.createElement("div")).style.height =
+                    "1000px";
+                const frame = () => new Promise((r) => requestAnimationFrame(r));
+                // The resize is observed in a frame, or a later one on a busy
+                // machine. Then one more frame for the scroll it sets.
+                for (let frames = 0; frames < 60 && el.getBoundingClientRect().height - height < 1000; frames++)
+                    await frame();
+                await frame();
+                return el.getBoundingClientRect().height - height;
             });
+            // Pinned, the note grows only once it is pinned again. Without the
+            // growth, the place would stay put with nothing to keep.
+            expect(grew, "how much the note above grew").toBeGreaterThanOrEqual(1000);
             return { before, after: await top() };
         }
 

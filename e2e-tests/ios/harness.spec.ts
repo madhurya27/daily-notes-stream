@@ -103,12 +103,13 @@ test("a stream opened from deep in it is at its top, over a long newest note", a
     const original = await phone.writeNote(path, longNote(10000));
     try {
         await phone.openStream();
+        const atTop = await phone.newestOffset();
         await phone.jumpTo("2026-09-10");
 
         await phone.openStream();
 
         expect(await phone.scrollTop()).toBe(0);
-        expect(await phone.newestOffset()).toBeGreaterThan(0);
+        expect(await phone.newestOffset()).toBe(atTop);
     } finally {
         await phone.restoreNote(path, original);
     }

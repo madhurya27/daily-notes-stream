@@ -116,17 +116,25 @@ export class Component {
     children: Component[] = [];
     loaded = false;
 
-    load() {
+    // As Obsidian's: itself, then its children, and unloading in the reverse
+    // order (tests/stand-ins.test.ts). Its .d.ts says `void`, but it returns
+    // what any of them waits for, such as a plugin's async onload.
+    load(): void {
         if (this.loaded) return;
         this.loaded = true;
-        for (const child of this.children) child.load();
+        const waits = [this.onload(), ...this.children.slice().map((child) => child.load() as unknown)].filter(
+            (wait) => wait instanceof Promise
+        );
+        if (waits.length > 0) return Promise.all(waits).then(() => {}) as unknown as void;
     }
+
+    onload(): Promise<void> | void {}
 
     unload() {
         if (!this.loaded) return;
         this.loaded = false;
-        while (this.children.length) this.removeChild(this.children[0]!);
-        for (const cb of this.cleanups.splice(0)) cb();
+        while (this.children.length) this.children.pop()!.unload();
+        while (this.cleanups.length) this.cleanups.pop()!();
         this.onunload();
     }
 
@@ -140,7 +148,8 @@ export class Component {
 
     removeChild<T extends Component>(child: T): T {
         const index = this.children.indexOf(child);
-        if (index !== -1) this.children.splice(index, 1);
+        if (index === -1) return child;
+        this.children.splice(index, 1);
         child.unload();
         return child;
     }

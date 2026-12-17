@@ -247,7 +247,7 @@ test.describe("editing the note being read", () => {
         await expect(lines.filter({ hasText: "Paragraph 40 of the day" })).toBeInViewport();
         await expect(lines.filter({ hasText: "Fed the cat" }).last()).toBeInViewport();
         const cursor = await page.evaluate(() => window.app.workspace.activeEditor!.editor!.getCursor().line);
-        expect(cursor).toBeGreaterThanOrEqual(LINES.lastIndexOf("- Fed the cat"));
+        expect(cursor).toBe(LINES.length - 1);
         await page.screenshot({ path: info.outputPath("editor.png") });
     });
 

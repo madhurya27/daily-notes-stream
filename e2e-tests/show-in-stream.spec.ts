@@ -51,7 +51,7 @@ test.describe("show in stream", () => {
         await page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:show-in-stream"));
 
         await expect(page.locator(STREAM)).toBeVisible();
-        await expect.poll(() => distanceFromTop(page, OLDEST)).toBeLessThan(40);
+        await expect.poll(() => distanceFromTop(page, OLDEST)).toBeCloseTo(0, 0);
         // The note's tab became the stream; no tab was added.
         expect(await page.evaluate(() => window.app.workspace.getLeavesOfType("markdown").length)).toBe(0);
 
@@ -71,7 +71,7 @@ test.describe("show in stream", () => {
             await page.locator(`.nav-file-title[data-path="${OLDEST}"]`).click({ button: "right" });
             await page.locator(".menu").getByText("Show in stream").click();
 
-            await expect.poll(() => distanceFromTop(page, OLDEST)).toBeLessThan(40);
+            await expect.poll(() => distanceFromTop(page, OLDEST)).toBeCloseTo(0, 0);
         });
     });
 

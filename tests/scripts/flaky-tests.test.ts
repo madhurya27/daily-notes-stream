@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { failedTests, flakyTests, warningFor } from "../../scripts/flaky-tests.mjs";
+import { mkdtempSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+import { failedTests, flakyTests, newestReport, warningFor } from "../../scripts/flaky-tests.mjs";
 
 /** A spec as Playwright's JSON report writes it, run in each of `results`. */
 function spec(title: string, line: number, results: [project: string, status: string][]) {
@@ -78,6 +81,22 @@ describe("failedTests", () => {
             "[desktop] history.spec.ts:2 › failed",
             "[mobile] history.spec.ts:12 › inner",
         ]);
+    });
+});
+
+describe("newestReport", () => {
+    it("reads the JSON report whose name sorts last", () => {
+        const runs = mkdtempSync(join(tmpdir(), "runs-"));
+        writeFileSync(join(runs, "2026-12-17T10-00.json"), '{"run":"older"}');
+        writeFileSync(join(runs, "2026-12-17T11-00.json"), '{"run":"newer"}');
+        writeFileSync(join(runs, "2026-12-17T12-00.log"), "not a report");
+
+        expect(newestReport(runs)).toEqual({ run: "newer" });
+    });
+
+    it("is null when there is no report", () => {
+        expect(newestReport(mkdtempSync(join(tmpdir(), "runs-")))).toBeNull();
+        expect(newestReport(join(tmpdir(), "no-such-folder"))).toBeNull();
     });
 });
 

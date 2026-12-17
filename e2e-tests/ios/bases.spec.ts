@@ -73,16 +73,17 @@ test("a Base gaining a row just above the screen's top leaves the text below sti
     expect(Math.max(...tops.map(Math.abs)), `on screen at ${path(tops).join(", ")}`).toBeLessThan(2);
 });
 
-// Bases fills a view in a task of its own, which moves the text below it inside
-// its pinned note. While scrolling, a scroll event can come before the report
-// that fixes the note's height again. Both are made here, in that order, in one
-// task.
-test("a Base filling in above the screen's top, a scroll before its report, leaves the next note still", async ({
+// Content growing in a note moves the text below it inside the pinned note.
+// While scrolling, a scroll event can come before the report that fixes the
+// note's height again. Both are made here, in that order, in one task. A Base
+// itself re-pins its note in the task it grows (D-108), so the growth here is
+// beside it, as an embed loading would be.
+test("text growing beside a Base above the screen's top, a scroll before its report, leaves the next note still", async ({
     phone,
 }) => {
     await phone.openStream();
     await phone.jumpTo(SHORT_NOTE.slice("Journal/".length, -".md".length));
-    const { scrolled, reported } = await phone.runAsync(
+    const { before, scrolled, reported, grew } = await phone.runAsync(
         async (title: string, slot: string) => {
             const pane = document.querySelector(title)!.closest(".view-content")!;
             const top = () =>
@@ -90,21 +91,29 @@ test("a Base filling in above the screen's top, a scroll before its report, leav
                     document.querySelector(title)!.getBoundingClientRect().top - pane.getBoundingClientRect().top
                 );
             const frame = () => new Promise((done) => requestAnimationFrame(done));
-            const filled = document.createElement("div");
-            filled.style.height = "600px";
-            document.querySelector(slot)!.append(filled);
+            const text = document.querySelector(slot)!.closest(".daily-note-content")!;
+            const height = text.getBoundingClientRect().height;
+            const before = top();
+            const grown = document.createElement("div");
+            grown.style.height = "600px";
+            document.querySelector(slot)!.after(grown);
             pane.scrollTop -= 100;
             pane.dispatchEvent(new Event("scroll"));
             const scrolled = top();
             await frame();
             await frame();
-            return { scrolled, reported: top() };
+            return { before, scrolled, reported: top(), grew: text.getBoundingClientRect().height - height };
         },
         after,
         SHORT_KANBAN
     );
 
-    expect(reported).toBe(scrolled);
+    // Without the growth, the next note would stay still with nothing to keep.
+    expect(grew, "how much the note's text grew").toBeGreaterThanOrEqual(600);
+    // Measured from before the text grew: the scroll event may already have
+    // re-pinned the note, so a jump would be in both later reads. Only the
+    // reader's 100 px moves it.
+    expect({ scrolled, reported }).toEqual({ scrolled: before + 100, reported: before + 100 });
 });
 
 /**

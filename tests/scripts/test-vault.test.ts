@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { DAILY_TEMPLATE, testVault } from "../../scripts/seed-test-vault.mjs";
+import { resolve } from "path";
+import { DAILY_TEMPLATE, seedArgs, testVault } from "../../scripts/seed-test-vault.mjs";
+import { TEST_VAULT } from "../../scripts/vaults.mjs";
 
 const vault = testVault({ days: 120 });
 const paths = Object.keys(vault);
@@ -114,5 +116,26 @@ describe("testVault", () => {
                 true
             );
         });
+    });
+});
+
+describe("seedArgs", () => {
+    it("seeds 120 days into the test vault by default", () => {
+        expect(seedArgs([])).toEqual({ vault: resolve(TEST_VAULT), days: 120 });
+    });
+
+    it("reads --days with its value after a space or an equals sign", () => {
+        expect(seedArgs(["--days", "30"]).days).toBe(30);
+        expect(seedArgs(["--days=30"]).days).toBe(30);
+    });
+
+    it("takes the vault from before or after --days, never its value", () => {
+        expect(seedArgs(["Other", "--days", "30"]).vault).toBe(resolve("Other"));
+        expect(seedArgs(["--days", "30", "Other"]).vault).toBe(resolve("Other"));
+    });
+
+    it("refuses a count of days that is not a positive whole number", () => {
+        for (const days of ["0", "-3", "1.5", "many"])
+            expect(() => seedArgs(["--days", days])).toThrow(`--days wants a positive whole number, got: ${days}`);
     });
 });

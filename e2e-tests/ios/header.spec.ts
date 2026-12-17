@@ -78,7 +78,7 @@ for (const [action, opened] of [
         await phone.rest();
 
         // As the turn checks allow: one pixel of rounding is not a jump.
-        expect(Math.abs((await phone.scrollTop()) - before)).toBeLessThan(5);
+        expect(Math.abs((await phone.scrollTop()) - before)).toBeLessThanOrEqual(1);
         await phone.escape(opened);
         await expect.poll(() => phone.has(opened)).toBe(false);
     });

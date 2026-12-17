@@ -36,7 +36,7 @@ describe("emulateDevice", () => {
      * `waitForFunction` gives up instead of checking again and again: in this
      * window, a condition that is not already true never becomes true.
      */
-    const fakePage = (isMobile: boolean, { reloads = true } = {}) => {
+    const fakePage = (isMobile: boolean, { reloads = true, layoutReady = true } = {}) => {
         const emulated: boolean[] = [];
         (window as unknown as { app: unknown }).app = {
             isMobile,
@@ -47,7 +47,7 @@ describe("emulateDevice", () => {
                     for (const key of Object.keys(window))
                         if (key.startsWith("__")) delete (window as unknown as Record<string, unknown>)[key];
             },
-            workspace: { layoutReady: true },
+            workspace: { layoutReady },
         };
         return {
             emulated,
@@ -66,6 +66,11 @@ describe("emulateDevice", () => {
 
     it("waits for the document the reload brings back, not the one that answered first", async () => {
         const page = fakePage(false, { reloads: false });
+        await expect(emulateDevice(page, true)).rejects.toThrow("timed out");
+    });
+
+    it("waits for the new document's layout to be ready", async () => {
+        const page = fakePage(false, { layoutReady: false });
         await expect(emulateDevice(page, true)).rejects.toThrow("timed out");
     });
 

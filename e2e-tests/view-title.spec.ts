@@ -176,8 +176,9 @@ test.describe("when the layout moves without a scroll", () => {
         await page.evaluate(() => window.app.workspace.rightSplit.expand());
 
         // Resizing is the reader's own action, so the header follows (D-273).
-        const { title, middle } = await titleAndMiddle(page);
-        expect(title).toBe(middle);
+        // The text above rewraps taller, and the note above reaches the middle
+        // once the sidebar is open.
+        await expect.poll(() => titleAndMiddle(page)).toEqual({ title: "2026-03-12", middle: "2026-03-12" });
     });
 });
 

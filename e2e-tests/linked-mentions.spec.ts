@@ -257,7 +257,8 @@ test.describe("linked mentions", () => {
         });
 
         expect(heights.rendered).toBe(true);
-        expect(Math.min(...heights.seen)).toBeGreaterThanOrEqual(height - 1);
+        expect(heights.seen.length).toBeGreaterThan(0);
+        for (const seen of heights.seen) expect(seen).toBeCloseTo(height, 0);
     });
 });
 

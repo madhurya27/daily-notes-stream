@@ -1059,9 +1059,14 @@ export async function withoutScrollAnchoring(page: Page) {
     });
 }
 
+/**
+ * Does nothing where `withoutScrollAnchoring` did not run, as after a test that
+ * skipped first.
+ */
 export async function restoreScrollAnchoring(page: Page) {
     await page.evaluate(() => {
-        CSS.supports = (window as unknown as { realSupports: typeof CSS.supports }).realSupports;
+        const { realSupports } = window as unknown as { realSupports?: typeof CSS.supports };
+        if (realSupports) CSS.supports = realSupports;
     });
 }
 

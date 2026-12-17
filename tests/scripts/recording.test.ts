@@ -25,12 +25,16 @@ describe("pickFrames", () => {
         ]);
     });
 
-    it("thins continuous motion to about one frame per interval", () => {
+    it("thins continuous motion to one frame per interval", () => {
         const motion = at(...Array.from({ length: 26 }, (_, i) => i * 0.02));
         const kept = pickFrames(motion, options);
-        expect(kept.length).toBeGreaterThanOrEqual(5);
-        expect(kept.length).toBeLessThanOrEqual(7);
-        for (const frame of kept.slice(0, -1)) expect(frame.delay).toBeGreaterThanOrEqual(0.1 - 1e-9);
+        expect(kept.map(({ index }) => index)).toEqual([0, 5, 10, 15, 20, 25]);
+        for (const frame of kept.slice(0, -1)) expect(frame.delay).toBeCloseTo(0.1);
+    });
+
+    // 0.3 - 0.2 is 0.09999999999999998 in floating point.
+    it("keeps a frame shown for the interval, despite floating-point rounding", () => {
+        expect(pickFrames(at(0.15, 0.2, 0.3), options).map(({ index }) => index)).toEqual([0, 1, 2]);
     });
 
     it("returns nothing for no frames", () => {

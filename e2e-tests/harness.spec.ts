@@ -1,4 +1,4 @@
-import { test, expect, HIDES_WINDOW, LAYOUT_VIEWPORT, openWindow } from "./obsidian";
+import { test, expect, HIDES_WINDOW, LAYOUT_VIEWPORT, openWindow, restoreScrollAnchoring } from "./obsidian";
 import { watchForFreeze } from "./freeze-watch";
 
 test("the test window follows the system color scheme", async ({ obsidian }) => {
@@ -87,6 +87,19 @@ test.describe("after a test without the pane's top", () => {
     test("the next test has it before opening a stream", async ({ obsidian }) => {
         expect(await obsidian.page.evaluate(() => typeof window.visibleTop)).toBe("function");
     });
+});
+
+// A test that skips before turning scroll anchoring off still restores it in
+// its afterEach. In a window that never turned it off, as one opened for a
+// new worker, that must leave CSS.supports as it is: the next stream to open
+// calls it.
+test("restoring scroll anchoring that was never turned off leaves it on", async ({ obsidian }) => {
+    const { page } = obsidian;
+    await page.evaluate(() => delete (window as { realSupports?: unknown }).realSupports);
+
+    await restoreScrollAnchoring(page);
+
+    expect(await page.evaluate(() => CSS.supports("overflow-anchor", "auto"))).toBe(true);
 });
 
 // When a session is detached, its viewport setting goes with it, and the page

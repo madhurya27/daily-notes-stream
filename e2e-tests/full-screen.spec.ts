@@ -19,10 +19,11 @@ function headerBottom(page: Page): Promise<number> {
 }
 
 /**
- * Obsidian leaves this much room below a phone's floating header, above a
- * view's content (`--view-top-spacing`).
+ * How far below a phone's floating header a view's content starts. Obsidian's
+ * `--view-top-spacing` leaves 8 px below the header's 44 px, and the header's
+ * 1 px border reaches into that room.
  */
-const GAP_BELOW_HEADER = 8;
+const GAP_BELOW_HEADER = 7;
 
 /** How far below the header's end the stream puts its top. */
 async function lineBelowHeader(page: Page, container: Locator): Promise<number> {
@@ -104,9 +105,8 @@ for (const os of ["ios", "android"] as const) {
             await expect(page.locator("body")).toHaveClass(new RegExp(`\\b${HIDDEN}\\b`));
             const hidden = await lineBelowHeader(page, container);
 
-            expect(shown).toBeGreaterThanOrEqual(0);
-            expect(shown).toBeLessThanOrEqual(GAP_BELOW_HEADER);
-            expect(hidden).toBeCloseTo(shown, 1);
+            expect(shown).toBeCloseTo(GAP_BELOW_HEADER, 1);
+            expect(hidden).toBeCloseTo(GAP_BELOW_HEADER, 1);
         });
 
         // A note's text starts below the floating header, runs under it, and
@@ -148,8 +148,7 @@ for (const os of ["ios", "android"] as const) {
             const below = () => note.evaluate((el) => el.getBoundingClientRect().top);
             await expect
                 .poll(async () => (await below()) - header, { message: "note below the header" })
-                .toBeGreaterThanOrEqual(0);
-            expect((await below()) - header).toBeLessThanOrEqual(GAP_BELOW_HEADER);
+                .toBeCloseTo(GAP_BELOW_HEADER, 0);
         });
 
         // The text scrolls under the title, as under the buttons beside it.
