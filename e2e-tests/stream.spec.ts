@@ -1289,6 +1289,9 @@ test.describe("daily notes stream in real Obsidian", () => {
             await vault.create("Notes/2026-03-20.md", "## Later\n\nA newer day.\n");
         });
 
+        // The stream applies the create after a debounce (D-278); its render
+        // deletes the note, and the delete waits out the debounce too.
+        await untilSettled(page);
         await expect(container.locator(".daily-note-title").first()).toHaveText("2026-03-14");
         await expect(container).not.toContainText("Error rendering note");
         expect(errors.filter((text) => text.includes("DailyNotesStream"))).toEqual([]);

@@ -150,7 +150,7 @@ test("a glide owing the notes above hands over what it owes, the text never jump
             seen.some((f) => f.shift !== 0),
             "the glide owed the notes above"
         ).toBe(true);
-        expect(seen.at(-1)!.shift).toBe(0);
+        expect(seen.at(-1)!.shift, path(seen)).toBe(0);
         expect(Math.max(...drifts.map(Math.abs)), `drifts: ${drifts.join(", ")}`).toBeLessThan(5);
     } finally {
         await forgetFrames(phone);

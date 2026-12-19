@@ -27,10 +27,16 @@ import {
 } from "./scroll-position";
 
 /**
- * Obsidian saves as you type, so re-rendering the note on every save would
- * waste work.
+ * Obsidian saves as you type, and Sync writes a new note, then its text, so
+ * applying every change at once would render a note again and again.
  */
-const MODIFY_DEBOUNCE_MS = 300;
+export const CHANGE_DEBOUNCE_MS = 300;
+
+/**
+ * What waits to happen to the note at one path: its block removed, then the
+ * note shown as it is by then. A later change to the path merges into it.
+ */
+type NoteChange = { removed?: { file: TFile; renderedPath: string }; shown?: TFile };
 
 /**
  * The date format field saves on every key, and a half-typed format rebuilds
@@ -115,8 +121,11 @@ export class NoteStream {
     /** The pane's width when last seen with a size. */
     private width = 0;
 
-    /** Notes saved since the last flush, by path. */
-    private readonly pendingModified = new Map<string, TFile>();
+    /**
+     * Changes to notes not yet applied, one for each path, in the order each
+     * path last changed (D-278).
+     */
+    private readonly pending = new Map<string, NoteChange>();
 
     constructor(
         private readonly service: DailyNoteService,
@@ -136,6 +145,7 @@ export class NoteStream {
         );
         this.scrollBoxes = new ScrollBoxGuard(this.window.clock, (view) => renderer.onBaseLayout(view));
         this.frames = new FrameDeferral(this.window.clock, youtubeThumbnail, webPageLink);
+        renderer.holdWhileScrolling(this.window.clock);
     }
 
     /**
@@ -258,25 +268,51 @@ export class NoteStream {
     onFileModify(file: TAbstractFile) {
         // Stryker disable next-line ConditionalExpression: Obsidian only sends modify for files.
         if (!(file instanceof TFile)) return;
-        // Keyed by path, so saves to two notes still re-render both, while
-        // repeated saves of one note become a single render.
-        this.pendingModified.set(file.path, file);
-        this.flushModified();
+        this.change(file.path, { shown: file });
     }
 
-    private flushModified: Debouncer<[], void> = this.timers.debounce(
-        () => {
-            const files = [...this.pendingModified.values()];
-            this.pendingModified.clear();
-            for (const file of files) void this.enqueueChange(() => this.applyModify(file));
-        },
-        MODIFY_DEBOUNCE_MS,
+    /**
+     * Merges `change` into what waits for `path`, and moves that to the end.
+     * Keyed by path, so changes to two notes still apply to both, while
+     * repeated changes to one note apply once.
+     */
+    private change(path: string, change: NoteChange): void {
+        const waiting = this.pending.get(path);
+        this.pending.delete(path);
+        // A removal drops a note shown before it; a note shown keeps the
+        // removal before it, which may be of another file at that path.
+        this.pending.set(path, change.removed ? change : { ...waiting, ...change });
+        this.applyChanges();
+    }
+
+    private readonly applyChanges: Debouncer<[], void> = this.timers.debounce(
+        () => this.applyChangesOnceStill(),
+        CHANGE_DEBOUNCE_MS,
         true
     );
 
     /**
-     * A save may hide a note, or show it again (ADR 0011). Otherwise the note
-     * is re-rendered.
+     * Queues what waits for each path. On iOS, only once the pane is still:
+     * until then, more changes to a note merge into its one change (D-278).
+     */
+    private readonly applyChangesOnceStill = () => {
+        if (Platform.isIosApp && !this.window.clock.isStill()) {
+            this.window.clock.whenStill(this.applyChangesOnceStill);
+            return;
+        }
+        const changes = [...this.pending.values()];
+        this.pending.clear();
+        for (const change of changes) void this.enqueueChange(() => this.applyChange(change));
+    };
+
+    private async applyChange({ removed, shown }: NoteChange): Promise<void> {
+        if (removed) this.removeNote(removed.file, removed.renderedPath);
+        if (shown) await this.applyModify(shown);
+    }
+
+    /**
+     * A new note is inserted. A save may hide a note, or show it again (ADR
+     * 0011). Otherwise the note is re-rendered.
      */
     private async applyModify(file: TFile): Promise<void> {
         if (await this.reconsider(file)) return;
@@ -299,13 +335,17 @@ export class NoteStream {
 
     /**
      * Queues a change the reader did not make. If the day changed, the stream
-     * catches up on that first.
+     * catches up on that first. On iOS, it waits for the pane to be still; the
+     * clock keeps the order they came in (D-278).
      */
     private enqueueChange(task: () => Promise<void>): Promise<void> {
-        return this.enqueue(async () => {
-            await this.catchUpDay();
-            await task();
-        });
+        const change = () =>
+            this.enqueue(async () => {
+                await this.catchUpDay();
+                await task();
+            });
+        if (!Platform.isIosApp) return change();
+        return new Promise((resolve) => this.window.clock.whenStill(() => resolve(change())));
     }
 
     /**
@@ -331,12 +371,14 @@ export class NoteStream {
     }
 
     onFileCreate(file: TAbstractFile) {
+        // Stryker disable next-line ConditionalExpression: the service refuses a folder too, as it has no .md extension.
         if (!(file instanceof TFile)) return;
-        void this.enqueueChange(async () => this.insertNote(file));
+        this.change(file.path, { shown: file });
     }
 
     private insertNote(file: TFile): void {
         const inserted = this.service.insertSorted(file);
+        // Stryker disable next-line ConditionalExpression: reconsider inserts only a note it found unlisted and belonging, with no wait between.
         if (!inserted) return;
         this.notesChanged();
         if (!inserted.inStream) {
@@ -367,15 +409,14 @@ export class NoteStream {
 
     onFileDelete(file: TAbstractFile) {
         if (!(file instanceof TFile)) return;
-        // A save still waiting would list the note again.
-        this.pendingModified.delete(file.path);
-        void this.enqueueChange(async () => this.removeNote(file, file.path));
+        this.change(file.path, { removed: { file, renderedPath: file.path } });
     }
 
+    /** The block at the old path goes, then the note shows at its new one. */
     onFileRename(file: TAbstractFile, oldPath: string) {
         if (!(file instanceof TFile)) return;
-        void this.enqueueChange(async () => this.removeNote(file, oldPath));
-        this.onFileCreate(file);
+        this.change(oldPath, { removed: { file, renderedPath: oldPath } });
+        this.change(file.path, { shown: file });
     }
 
     loadMoreNotes(): Promise<void> {

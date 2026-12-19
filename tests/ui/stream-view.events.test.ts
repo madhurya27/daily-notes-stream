@@ -1,10 +1,14 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { TFile } from "../mocks/obsidian";
-import { flushPromises, makeApp, makeStubbedView, makeViewSetup } from "../stream-view-fixture";
+import { makeApp, makeStubbedView, makeViewSetup } from "../stream-view-fixture";
 import { LinkChanges } from "../../src/notes/link-changes";
+import { CHANGE_DEBOUNCE_MS } from "../../src/stream/note-stream";
 
 // What each event does to the stream is tested in note-stream.test.ts. This
 // tests how the events are connected.
+
+afterEach(() => vi.useRealTimers());
+
 describe("DailyNotesStreamView — vault events", () => {
     /**
      * Opens a view whose vault and metadataCache keep the callbacks registered
@@ -87,28 +91,31 @@ describe("DailyNotesStreamView — vault events", () => {
         // missed, the stream stayed wrong until a refresh.
         it("applies a delete heard meanwhile once the stream opens", async () => {
             const { service, callbacks, listed, opened } = openSlowly();
+            vi.useFakeTimers();
 
             callbacks()["delete"]?.(new TFile("Notes/2025-01-01.md"));
-            await flushPromises();
+            await vi.advanceTimersByTimeAsync(CHANGE_DEBOUNCE_MS);
             expect(service.removeSorted).not.toHaveBeenCalled();
 
             listed();
             await opened;
-            await flushPromises();
+            await vi.advanceTimersByTimeAsync(0);
             expect(service.removeSorted).toHaveBeenCalledWith("Notes/2025-01-01.md");
         });
 
         it("applies a create heard meanwhile once the stream opens", async () => {
             const { service, callbacks, listed, opened } = openSlowly();
+            vi.mocked(service.belongs).mockResolvedValue(true);
+            vi.useFakeTimers();
 
             const file = new TFile("Notes/2025-01-01.md");
             callbacks()["create"]?.(file);
-            await flushPromises();
+            await vi.advanceTimersByTimeAsync(CHANGE_DEBOUNCE_MS);
             expect(service.insertSorted).not.toHaveBeenCalled();
 
             listed();
             await opened;
-            await flushPromises();
+            await vi.advanceTimersByTimeAsync(0);
             expect(service.insertSorted).toHaveBeenCalledWith(file);
         });
     });

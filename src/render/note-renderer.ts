@@ -23,6 +23,7 @@ import { fallBackToSmallThumbnail } from "./video-thumbnails";
 import { extractBases, type BaseSource } from "./bases/bases-as-cards";
 import { changedSpan, noteChunks, noteSections, type ChangedSpan } from "./note-sections";
 import { TimeSlice } from "./time-slice";
+import type { PaneStillness } from "../stream/still-clock";
 import { NoteBases } from "./bases/note-bases";
 import { NoteWidths } from "./note-widths";
 import type { BaseMeasurements } from "./bases/base-measurements";
@@ -644,6 +645,11 @@ export class NoteRenderer {
      */
     onBaseModified(file: TAbstractFile): Promise<void> {
         return this.bases.onBaseModified(file);
+    }
+
+    /** Has the Bases it draws wait for the pane's clock (D-278). */
+    holdWhileScrolling(still: PaneStillness): void {
+        this.bases.holdWhileScrolling(still);
     }
 
     /**

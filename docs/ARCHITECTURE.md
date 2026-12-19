@@ -88,8 +88,10 @@ So when a view's own handler runs, the shared indexes are already up to date.
    ([ADR 0022](adr/0022-draw-long-notes-from-the-end-met.md)).
 4. **Change.** Vault and metadata events become `NoteStream` mutations: insert a
    note, remove one, re-render one, or check again whether a note is hidden.
-   Saves to the same path are debounced. An open search searches again once the
-   stream says its notes changed.
+   Each path has at most one change waiting, applied 300 ms after the last. On
+   iOS, changes wait for the pane to be still, and a settled Base grows only
+   then (D-278). An open search searches again once the stream says its notes
+   changed.
 
 Every mutation of the stream, whether a batch, an event, a render, a jump or a
 rebuild, runs through one promise queue, so none interleaves at an `await`
@@ -159,9 +161,10 @@ a Base fills in, an image loads. These parts keep the reader's place:
   turned, it waits until the anchor has finished handling the turn (D-160).
 - `StillClock` (`still-clock.ts`), owned by `NoteWindowManager`, knows when the
   pane last scrolled or resized, and counts a scroll that moved with no event as
-  a move (D-219). Re-reserving, loading frames' pages and checking for scroll
-  boxes wait on it together. Work asked for once the pane is still runs in the
-  next task (D-185). Unloading and `ScrollAnchor` keep their own waits.
+  a move (D-219). Re-reserving, loading frames' pages, checking for scroll
+  boxes, and on iOS changes to notes and Bases growing, wait on it together.
+  Work asked for once the pane is still runs in the next task (D-185). Unloading
+  and `ScrollAnchor` keep their own waits.
 - `ScrollAnchor` undoes changes in height above the reader, on platforms that
   don't do this themselves. Chromium does it itself; iOS's WebKit stops partway
   through a glide (D-036). It keeps the element at the pane's top still,

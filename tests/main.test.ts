@@ -19,6 +19,7 @@ import {
 } from "./mocks/obsidian";
 import { asApp, fake, makeService, makeView } from "./stream-view-fixture";
 import { __mockSettings, __mockMarkdownFiles, __setMockNotes, __setMockSettings } from "./mocks/daily-notes";
+import { CHANGE_DEBOUNCE_MS } from "../src/stream/note-stream";
 
 function makeApp() {
     return {
@@ -1014,7 +1015,10 @@ describe("DailyNotesStreamPlugin — two open streams", () => {
 
         const created = new TFile("Notes/2026-08-28.md");
         __setMockNotes(["Notes/2026-08-27.md", created.path]);
+        vi.useFakeTimers();
         for (const stream of streams) stream.onFileCreate(created);
+        await vi.advanceTimersByTimeAsync(CHANGE_DEBOUNCE_MS);
+        vi.useRealTimers();
         await Promise.all(streams.map((stream) => stream.refresh()));
 
         expect(streams.map((stream) => stream.blockOf(created) !== null)).toEqual([true, true]);
@@ -1025,7 +1029,10 @@ describe("DailyNotesStreamPlugin — two open streams", () => {
         const streams = await openTwoViews();
 
         const deleted = streams[0]!["service"].streamedNotes()[0]!;
+        vi.useFakeTimers();
         for (const stream of streams) stream.onFileDelete(deleted);
+        await vi.advanceTimersByTimeAsync(CHANGE_DEBOUNCE_MS);
+        vi.useRealTimers();
         await Promise.all(streams.map((stream) => stream.refresh()));
 
         expect(streams.map((stream) => stream["service"].streamedNotes().map((f) => f.path))).toEqual([

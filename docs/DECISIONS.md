@@ -5587,3 +5587,32 @@ logs was caught only by a later flick. Two saves about a minute a run.
   flick would start somewhere else, so a test would pass or fail by chance
   (D-216).
 - Stopping the idle note reader before each flick — saved about 0.1 s.
+
+## D-278 — On iOS, changes to notes wait for the pane to be still (2026-12-18)
+
+**Decision:** each note has at most one change waiting, keyed by its path: its
+block removed, then the note shown as it is by then. A create and a save merge
+into one insert; a delete drops what waited before it. The changes apply 300 ms
+after the last one. In the iOS app, they also wait until the pane is still, as
+do a link that shows or hides a note and a settings change. A Base that has
+settled grows, or is let go, only once the pane is still, clipped at its height
+until then. A Base filling in for the first time still grows at once (D-200).
+
+**Why:** a note or a Base row that lands above the reader mid-glide moved the
+text on screen. On an iPad in portrait, climbing to the top in gentle swipes
+while Sync wrote a note on each lift, the text jumped 4 times in 6 climbs, by up
+to about 650 px in one frame; holding changes, 0 times in 12 (2026-12-18).
+Holding did not cut fewer glides: 6 in 51 against 7 in 74. A change made while
+the reader scrolls usually comes from sync, so showing it a moment later costs
+little. Sync writes a new note, then its text, so merging renders it once.
+
+**Rejected:**
+
+- Holding only changes above the reader — where a new or edited note lands is
+  known only once it is applied, and the reader cannot edit in the stream.
+- A list of waiting changes — a note saved again mid-glide rendered once for
+  each save.
+- Growing a Base once it comes on screen — the shift would return mid-glide.
+- Holding Bases' own redraws — reaches into Bases' internals.
+- Keeping the place by setting the scroll mid-glide — iOS stops the glide
+  (D-036).

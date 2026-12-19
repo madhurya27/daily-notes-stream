@@ -1,4 +1,14 @@
-import { App, Component, type Debouncer, MarkdownRenderer, TAbstractFile, TFile, debounce, setIcon } from "obsidian";
+import {
+    App,
+    Component,
+    type Debouncer,
+    MarkdownRenderer,
+    Platform,
+    TAbstractFile,
+    TFile,
+    debounce,
+    setIcon,
+} from "obsidian";
 import { HOLD_LIMIT_MS, SETTLE_MS } from "../../stream/height-hold";
 import { baseDigest, type BaseKey, type BaseMeasurements } from "./base-measurements";
 import { layoutOf } from "../../stream/layout-memory";
@@ -6,6 +16,7 @@ import { asCards, BASE_SLOT_CLASS, type BaseSource } from "./bases-as-cards";
 import { fitBaseToWidth, laidOutWidth } from "./bases-fit";
 import { narrowestTableWidth, type HeaderMetrics } from "./bases-width";
 import type { WidthWatch } from "../note-widths";
+import type { PaneStillness } from "../../stream/still-clock";
 
 /**
  * Bases' largest card size: one card fills a whole row in any note wide enough
@@ -47,6 +58,8 @@ export class NoteBases {
      * Embedded Bases in rendered notes, by the path of the Base file they copy.
      */
     private readonly copies = new Map<string, Set<BaseSlot>>();
+    /** The pane's clock, once the stream has one. */
+    private still: PaneStillness | null = null;
 
     constructor(
         private readonly app: App,
@@ -56,6 +69,14 @@ export class NoteBases {
         /** jsdom has no layout, so tests replace this function to measure. */
         private readonly measureHeaders: (host: HTMLElement) => HeaderMetrics | null = measureHeaderMetrics
     ) {}
+
+    /**
+     * Has each Base drawn from now on wait for the pane to be still before it
+     * grows, once it has settled (D-278).
+     */
+    holdWhileScrolling(still: PaneStillness): void {
+        this.still = still;
+    }
 
     /**
      * Draws each of `sources` into the placeholder that `extractBases` left for
@@ -81,7 +102,8 @@ export class NoteBases {
                 noteComponent,
                 source,
                 cardSize,
-                definition
+                definition,
+                this.still
             );
             this.slots.set(placeholder, slot);
             if (base) this.track(base.path, slot, noteComponent);
@@ -224,6 +246,8 @@ class BaseSlot {
      * note must not change size there, or WebKit logs an error (D-159).
      */
     private laidOut = 0;
+    /** It has been let go once: it filled in. */
+    private settled = false;
 
     constructor(
         private readonly app: App,
@@ -234,7 +258,8 @@ class BaseSlot {
         private readonly source: BaseSource,
         /** The size its cards are drawn at. If undefined, Bases chooses. */
         private readonly cardSize: number | undefined,
-        public definition: string | null
+        public definition: string | null,
+        private readonly still: PaneStillness | null
     ) {
         // Stryker disable next-line ConditionalExpression: a code block has no view to read.
         this.view = source.kind === "embed" ? source.view : undefined;
@@ -247,6 +272,8 @@ class BaseSlot {
             this.letGoOnceStill.cancel();
             window.clearTimeout(this.limit);
             window.clearTimeout(this.growing);
+            this.still?.cancel(this.resizedOnceStill);
+            this.still?.cancel(this.letGoOncePaneStill);
             this.placeholder.style.removeProperty("--daily-note-held-height");
         });
     }
@@ -277,6 +304,7 @@ class BaseSlot {
         // While it is measured, it is clipped, so it shows the height it is
         // held at.
         const shown = this.measuring ? this.laidOut : Math.max(this.laidOut, this.height());
+        // Stryker disable next-line ConditionalExpression: removing a component never added does nothing.
         if (this.component) this.noteComponent.removeChild(this.component);
         this.placeholder.empty();
         this.measure(mode === "table" && this.mode === "cards" && shown > 0);
@@ -319,8 +347,26 @@ class BaseSlot {
      * box in the next task.
      */
     private resized(): void {
+        if (this.waitsForStill()) {
+            this.still!.whenStill(this.resizedOnceStill);
+            return;
+        }
         this.growing ||= window.setTimeout(() => this.grow());
         this.waitForStill();
+    }
+
+    private readonly resizedOnceStill = () => this.resized();
+    private readonly letGoOncePaneStill = () => this.letGo();
+
+    /**
+     * On iOS, a Base that has settled changes size only once the pane is
+     * still, whether it grew or its wait to be let go ended: rows it gains
+     * above the reader would move the screen mid-glide (D-278). Until then it
+     * is clipped at its height. One filling in for the first time grows at
+     * once (D-200).
+     */
+    private waitsForStill(): boolean {
+        return Platform.isIosApp && this.settled && this.still !== null && !this.still.isStill();
     }
 
     /**
@@ -356,6 +402,11 @@ class BaseSlot {
         this.letGoOnceStill.cancel();
         window.clearTimeout(this.limit);
         this.limit = 0;
+        // A wait that began while the pane was still can end mid-glide.
+        if (this.waitsForStill()) {
+            this.still!.whenStill(this.letGoOncePaneStill);
+            return;
+        }
         // Out of the layout, in a note far from the screen (ADR 0023), it has
         // no height to let go into. It keeps its hold, so rows Bases adds when
         // the note is shown again stay inside it (D-159).
@@ -363,6 +414,7 @@ class BaseSlot {
         this.measure(false);
         this.placeholder.style.removeProperty("--daily-note-held-height");
         this.holdAt(this.height());
+        this.settled = true;
         this.told();
     }
 

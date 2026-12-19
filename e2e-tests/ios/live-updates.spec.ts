@@ -31,3 +31,110 @@ test("a note on screen edited elsewhere re-renders in place", async ({ phone }) 
         await rewrite(phone, before);
     }
 });
+
+// A note arriving above the reader mid-glide would move the text on screen
+// (D-278).
+test("a note synced at the top during a glide up shows once the glide ends", async ({ phone }) => {
+    await phone.openStream();
+    const top = await phone.run(() =>
+        [...document.querySelectorAll<HTMLElement>(".daily-note-block")].slice(0, 3).map((b) => b.dataset.sourcePath!)
+    );
+    // The day after the newest note.
+    const newest = Date.parse(top[0]!.slice("Journal/".length, -".md".length));
+    const made = `Journal/${new Date(newest + 86_400_000).toISOString().slice(0, 10)}.md`;
+    await phone.placeAt(`.daily-note-block[data-source-path="${top[2]}"]`, 0);
+    // Created 50 ms after the lift. The page counts the scroll events after
+    // the note was added: a glide sends one each frame.
+    await phone.run((path: string) => {
+        const seen = { added: false, scrollsAfter: 0 };
+        (window as unknown as { arrival: typeof seen }).arrival = seen;
+        const stream = document.querySelector(".daily-notes-stream-container")!;
+        stream.parentElement!.addEventListener("scroll", () => (seen.scrollsAfter += Number(seen.added)), {
+            passive: true,
+        });
+        new MutationObserver(() => {
+            seen.added ||= !!stream.querySelector(`[data-source-path="${path}"]`);
+        }).observe(stream, { childList: true });
+        document.addEventListener(
+            "touchend",
+            () => setTimeout(() => void window.app.vault.create(path, "A new day from another device.\n"), 50),
+            { once: true, capture: true }
+        );
+    }, made);
+
+    try {
+        await phone.glide("down");
+        await phone.rest();
+        const arrival = () =>
+            phone.run(() => (window as unknown as { arrival: { added: boolean; scrollsAfter: number } }).arrival);
+        await expect.poll(async () => (await arrival()).added).toBe(true);
+        await phone.rest();
+
+        // At most the stream's own: undoing the note's height above, and
+        // handing over what it owed.
+        expect((await arrival()).scrollsAfter, "scroll events after the note was added").toBeLessThanOrEqual(2);
+    } finally {
+        await phone.runAsync(async (path: string) => {
+            const file = window.app.vault.getFileByPath(path);
+            if (file) await window.app.vault.delete(file);
+        }, made);
+    }
+});
+
+// A note above the reader edited elsewhere mid-glide grows, which would move
+// the screen as it does (D-278). The glide goes on to older notes, so the note
+// stays above it throughout.
+test("a note above edited during a glide grows once the glide ends", async ({ phone }) => {
+    await phone.openStream();
+    const [, above, reading] = await phone.run(() =>
+        [...document.querySelectorAll<HTMLElement>(".daily-note-block")].slice(1, 4).map((b) => b.dataset.sourcePath!)
+    );
+    const before = await phone.runAsync(async (path: string) => window.app.vault.adapter.read(path), above!);
+    await phone.placeAt(`.daily-note-block[data-source-path="${reading}"]`, 0);
+    // Edited 50 ms after the lift, with paragraphs that make the note grow.
+    // The page counts the scroll events after the edit shows: a glide sends
+    // one each frame.
+    await phone.run((path: string) => {
+        const seen = { shown: false, scrollsAfter: 0 };
+        (window as unknown as { edit: typeof seen }).edit = seen;
+        const stream = document.querySelector(".daily-notes-stream-container")!;
+        const block = stream.querySelector(`[data-source-path="${path}"]`)!;
+        stream.parentElement!.addEventListener("scroll", () => (seen.scrollsAfter += Number(seen.shown)), {
+            passive: true,
+        });
+        new MutationObserver(() => {
+            seen.shown ||= block.textContent!.includes("Added from another device");
+        }).observe(block, { childList: true, subtree: true, characterData: true });
+        document.addEventListener(
+            "touchend",
+            () =>
+                setTimeout(() => {
+                    const file = window.app.vault.getFileByPath(path)!;
+                    const more = Array.from({ length: 8 }, (_, i) => `Added from another device, paragraph ${i + 1}.`);
+                    void window.app.vault.append(file, `\n\n${more.join("\n\n")}\n`);
+                }, 50),
+            { once: true, capture: true }
+        );
+    }, above!);
+
+    try {
+        // A gentle flick, so the note above stays drawn.
+        await phone.glide("up", { share: 0.35, ms: 100 });
+        await phone.rest();
+        const edit = () =>
+            phone.run(() => (window as unknown as { edit: { shown: boolean; scrollsAfter: number } }).edit);
+        await expect.poll(async () => (await edit()).shown).toBe(true);
+        await phone.rest();
+
+        // At most the stream's own: undoing the note's growth above, and
+        // handing over what it owed.
+        expect((await edit()).scrollsAfter, "scroll events after the edit showed").toBeLessThanOrEqual(2);
+    } finally {
+        await phone.runAsync(
+            async (path: string, text: string) =>
+                void (await window.app.vault.modify(window.app.vault.getFileByPath(path)!, text)),
+            above!,
+            before
+        );
+    }
+});

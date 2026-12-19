@@ -1465,6 +1465,15 @@ describe("NoteRenderer Bases", () => {
         await vi.waitFor(() => expect(render.mock.lastCall?.[1]).toContain("cardSize: 800"));
     });
 
+    it("has its Bases wait for the pane's clock", () => {
+        const hold = vi.spyOn(NoteBases.prototype, "holdWhileScrolling");
+        const clock = { isStill: () => true, whenStill: () => {}, cancel: () => {} };
+
+        renderer.holdWhileScrolling(clock);
+
+        expect(hold).toHaveBeenCalledWith(clock);
+    });
+
     it("fits a Base it did not draw", () => {
         const view = document.createElement("div");
         Object.defineProperty(view, "clientWidth", { get: () => 300 });

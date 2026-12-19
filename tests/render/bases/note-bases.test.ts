@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from "vitest";
-import { Component, MarkdownRenderer, TFile } from "obsidian";
+import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance, type Mocked } from "vitest";
+import { Component, MarkdownRenderer, Platform, TFile } from "obsidian";
 import { BaseMeasurements } from "../../../src/render/bases/base-measurements";
 import { BASE_RESIZED, NoteBases, measureHeaderMetrics } from "../../../src/render/bases/note-bases";
 import { HOLD_LIMIT_MS, SETTLE_MS } from "../../../src/stream/height-hold";
@@ -7,6 +7,7 @@ import { extractBases } from "../../../src/render/bases/bases-as-cards";
 import type { HeaderMetrics } from "../../../src/render/bases/bases-width";
 import { asApp } from "../../stream-view-fixture";
 import { FakeWidths } from "../fake-widths";
+import type { PaneStillness } from "../../../src/stream/still-clock";
 
 const lines = (...l: string[]) => l.join("\n");
 
@@ -1047,6 +1048,122 @@ describe("NoteBases changing a Base's height in a pinned note", () => {
 
         expect(heard.count).toBe(0);
         expect(held(slotOf(content))).toBe("");
+    });
+
+    // Rows a Base gains above the reader would move the text on screen
+    // mid-glide (D-278).
+    describe("on iOS, once it settled, while the pane scrolls", () => {
+        let clock: Mocked<PaneStillness>;
+
+        beforeEach(() => {
+            Platform.isIosApp = true;
+            clock = { isStill: vi.fn(() => false), whenStill: vi.fn(), cancel: vi.fn() };
+            bases.holdWhileScrolling(clock);
+        });
+        afterEach(() => {
+            Platform.isIosApp = false;
+        });
+
+        /** A Base laid out at 300px, and let go there. */
+        async function settled(component = loaded()): Promise<Element> {
+            const content = await renderNote(BLOCK, component);
+            layOutAt(slotOf(content), 300);
+            vi.advanceTimersByTime(SETTLE_MS);
+            return slotOf(content);
+        }
+
+        /** The pane stops: what waited for it runs. */
+        function stop(): void {
+            clock.isStill.mockReturnValue(true);
+            for (const [task] of clock.whenStill.mock.calls.splice(0)) task();
+            vi.advanceTimersByTime(0);
+        }
+
+        it("grows only once the pane is still, telling its note then", async () => {
+            const slot = await settled();
+            const heard = told(slot);
+
+            layOutAt(slot, 500);
+            const scrolling = { held: held(slot), told: heard.count };
+            stop();
+
+            expect(scrolling).toEqual({ held: "300px", told: 0 });
+            expect(held(slot)).toBe("500px");
+            expect(heard.count).toBe(1);
+        });
+
+        it("grows at once while the pane is still", async () => {
+            const slot = await settled();
+            clock.isStill.mockReturnValue(true);
+
+            layOutAt(slot, 500);
+
+            expect(held(slot)).toBe("500px");
+        });
+
+        it("loses rows only once the pane is still, if it lost them while still", async () => {
+            const slot = await settled();
+            clock.isStill.mockReturnValue(true);
+            layOutAt(slot, 200);
+            clock.isStill.mockReturnValue(false);
+
+            vi.advanceTimersByTime(SETTLE_MS);
+            const scrolling = held(slot);
+            stop();
+
+            expect(scrolling).toBe("300px");
+            expect(held(slot)).toBe("200px");
+        });
+
+        // A note drawn mid-glide grows as it fills in (D-200).
+        it("grows as it first fills in", async () => {
+            const content = await renderNote(BLOCK);
+
+            layOutAt(slotOf(content), 300);
+
+            expect(held(slotOf(content))).toBe("300px");
+        });
+
+        it("stops waiting once unloaded", async () => {
+            const component = loaded();
+            const slot = await settled(component);
+            layOutAt(slot, 500);
+
+            component.unload();
+
+            expect(clock.cancel).toHaveBeenCalledWith(clock.whenStill.mock.calls[0]![0]);
+        });
+
+        it("stops waiting to be let go once unloaded", async () => {
+            const component = loaded();
+            const slot = await settled(component);
+            clock.isStill.mockReturnValue(true);
+            layOutAt(slot, 200);
+            clock.isStill.mockReturnValue(false);
+            vi.advanceTimersByTime(SETTLE_MS);
+
+            component.unload();
+
+            expect(clock.cancel).toHaveBeenCalledWith(clock.whenStill.mock.calls[0]![0]);
+        });
+
+        it("grows at once with no clock to wait for", async () => {
+            bases = new NoteBases(asApp(app), new BaseMeasurements(), widths, () => oneCardPerRow, measure);
+            const slot = await settled();
+
+            layOutAt(slot, 500);
+
+            expect(held(slot)).toBe("500px");
+        });
+
+        it("grows mid-scroll outside iOS", async () => {
+            Platform.isIosApp = false;
+            const slot = await settled();
+
+            layOutAt(slot, 500);
+
+            expect(held(slot)).toBe("500px");
+        });
     });
 
     it("tells its note nothing for a table that fits, never measured", async () => {

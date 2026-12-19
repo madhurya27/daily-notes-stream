@@ -15,7 +15,9 @@ import { webPageLink } from "../../src/render/web-page-links";
 import { BASE_SLOT_CLASS } from "../../src/render/bases/bases-as-cards";
 import { flushPromises } from "../stream-view-fixture";
 import { SCROLL_IDLE_MS } from "../../src/stream/scroll-anchor";
+import type { PaneStillness } from "../../src/stream/still-clock";
 import { STALL_MS } from "../../src/stream/stall-warning";
+import { CHANGE_DEBOUNCE_MS } from "../../src/stream/note-stream";
 import { ViewTimers } from "../../src/stream/view-timers";
 import { SETTLE_MS } from "../../src/stream/height-hold";
 
@@ -67,7 +69,8 @@ vi.mock("../../src/stream/note-window", () => ({
             this.handOver();
             move();
         });
-        clock = {};
+        // Still unless a test says otherwise; the real one has its own tests.
+        clock = { isStill: vi.fn(() => true), whenStill: vi.fn(), cancel: vi.fn() };
         layoutChanges = 0;
         memory: unknown;
         add = vi.fn((file: { path: string }) => placeholder(file.path));
@@ -183,7 +186,7 @@ let noteWindow: FakeWindow;
 let infiniteScroll: FakeScroll;
 let guard: FakeGuard;
 let frames: FakeFrames;
-let renderer: { onBaseLayout: ReturnType<typeof vi.fn> };
+let renderer: { onBaseLayout: ReturnType<typeof vi.fn>; holdWhileScrolling: ReturnType<typeof vi.fn> };
 let heights: NoteHeights;
 let notesChanged: ReturnType<typeof vi.fn<() => void>>;
 
@@ -201,7 +204,7 @@ beforeEach(() => {
         signature: () => [...hidden].join("\n"),
     };
     service = new DailyNoteService(() => vault, __mockSettings, new ParsedDates(), filter);
-    renderer = { onBaseLayout: vi.fn() };
+    renderer = { onBaseLayout: vi.fn(), holdWhileScrolling: vi.fn() };
     heights = new NoteHeights();
     notesChanged = vi.fn<() => void>();
     stream = new NoteStream(
@@ -249,6 +252,14 @@ const hide = (...files: TFile[]) => files.forEach((file) => hidden.add(file.path
 const shown = () => [...container.querySelectorAll<HTMLElement>("[data-source-path]")].map((b) => b.dataset.sourcePath);
 
 const emptyState = () => container.querySelector(".daily-notes-empty-state");
+
+/**
+ * Lets the changes heard so far apply: they wait out their debounce (D-278).
+ * Needs the fake clock from before the changes.
+ */
+async function applied(): Promise<void> {
+    await vi.advanceTimersByTimeAsync(CHANGE_DEBOUNCE_MS);
+}
 
 /**
  * Lays out the blocks as the browser stacks them, each 540px tall, with the
@@ -318,8 +329,9 @@ describe("loading a batch", () => {
         await load(note("2025-01-01"));
         await stream.loadMoreNotes();
 
+        vi.useFakeTimers();
         stream.onFileCreate(note("2025-01-02"));
-        await flushPromises();
+        await applied();
 
         expect(noteWindow.keepingTop).toHaveBeenCalledOnce();
         expect(stream.blockOf(note("2025-01-02"))).not.toBeNull();
@@ -327,7 +339,9 @@ describe("loading a batch", () => {
 
     it("clears the empty state once notes exist", async () => {
         await load();
+        vi.useFakeTimers();
         stream.onFileCreate(note("2025-01-01"));
+        await applied();
         await stream.loadMoreNotes();
         expect(emptyState()).toBeNull();
     });
@@ -345,10 +359,11 @@ describe("loading a batch", () => {
         const doomed = note("2025-01-02");
         await listed(kept, doomed);
 
+        vi.useFakeTimers();
         const loading = stream.loadMoreNotes();
         stream.onFileDelete(doomed);
         await loading;
-        await flushPromises();
+        await applied();
 
         expect(shown()).toEqual([kept.path]);
         expect(service.streamLength).toBe(1);
@@ -430,8 +445,9 @@ describe("notes checked after the first batch", () => {
     it("applies a vault change at once, without waiting for the check", async () => {
         await stream.loadMoreNotes();
 
+        vi.useFakeTimers();
         stream.onFileCreate(note("2025-01-31"));
-        await flushPromises();
+        await applied();
 
         expect(shown()[0]).toBe("Notes/2025-01-31.md");
     });
@@ -496,14 +512,16 @@ describe("notes checked after the first batch", () => {
 describe("a note created", () => {
     it("does nothing for a non-TFile argument", async () => {
         const insert = vi.spyOn(service, "insertSorted");
+        vi.useFakeTimers();
         stream.onFileCreate(new TAbstractFile("not-a-tfile"));
-        await flushPromises();
+        await applied();
         expect(insert).not.toHaveBeenCalled();
     });
 
     it("ignores files that are not daily notes", async () => {
+        vi.useFakeTimers();
         stream.onFileCreate(new TFile("Notes/Template.md"));
-        await flushPromises();
+        await applied();
 
         expect(shown()).toEqual([]);
         expect(service.length).toBe(0);
@@ -512,8 +530,9 @@ describe("a note created", () => {
     it("lands in its place within the loaded range, and the next batch starts after it", async () => {
         await load(note("2025-01-04"), note("2025-01-03"));
 
+        vi.useFakeTimers();
         stream.onFileCreate(note("2025-01-05"));
-        await flushPromises();
+        await applied();
 
         expect(shown()).toEqual(["Notes/2025-01-05.md", "Notes/2025-01-04.md", "Notes/2025-01-03.md"]);
         expect(service.streamLength).toBe(3);
@@ -522,8 +541,9 @@ describe("a note created", () => {
     it("is left to the sentinel when it lands beyond the loaded range", async () => {
         await load(...makeNotes());
 
+        vi.useFakeTimers();
         stream.onFileCreate(note("2024-12-01"));
-        await flushPromises();
+        await applied();
 
         expect(shown()).toHaveLength(10);
         expect(infiniteScroll.recheck).toHaveBeenCalledOnce();
@@ -532,16 +552,18 @@ describe("a note created", () => {
     it("inserts two rapidly created notes in order, each seeing the previous insert", async () => {
         await load(note("2025-01-01"));
 
+        vi.useFakeTimers();
         stream.onFileCreate(note("2025-01-03"));
         stream.onFileCreate(note("2025-01-02"));
-        await flushPromises();
+        await applied();
 
         expect(shown()).toEqual(["Notes/2025-01-03.md", "Notes/2025-01-02.md", "Notes/2025-01-01.md"]);
     });
 
     it("is left to the sentinel when it is the first note in an empty stream", async () => {
+        vi.useFakeTimers();
         stream.onFileCreate(note("2025-01-01"));
-        await flushPromises();
+        await applied();
 
         expect(shown()).toEqual([]);
         expect(infiniteScroll.recheck).toHaveBeenCalledOnce();
@@ -554,8 +576,9 @@ describe("a note created", () => {
             throw new Error("create failed");
         });
 
+        vi.useFakeTimers();
         stream.onFileCreate(note("2025-01-05"));
-        await flushPromises();
+        await applied();
 
         expect(consoleSpy).toHaveBeenCalled();
         consoleSpy.mockRestore();
@@ -575,12 +598,13 @@ describe("an event before the stream opens", () => {
         const doomed = note("2025-01-01");
         await listed(doomed);
 
+        vi.useFakeTimers();
         unopened.onFileDelete(doomed);
-        await flushPromises();
+        await applied();
         expect(service.length).toBe(1);
 
         unopened.open(document.createElement("div"), document.createElement("div"));
-        await flushPromises();
+        await applied();
         expect(service.length).toBe(0);
     });
 });
@@ -588,8 +612,9 @@ describe("an event before the stream opens", () => {
 describe("a note deleted", () => {
     it("does nothing for a non-TFile argument", async () => {
         const remove = vi.spyOn(service, "removeSorted");
+        vi.useFakeTimers();
         stream.onFileDelete(new TAbstractFile("not-a-tfile"));
-        await flushPromises();
+        await applied();
         expect(remove).not.toHaveBeenCalled();
     });
 
@@ -598,8 +623,9 @@ describe("a note deleted", () => {
         await load(doomed);
         const block = stream.blockOf(doomed);
 
+        vi.useFakeTimers();
         stream.onFileDelete(doomed);
-        await flushPromises();
+        await applied();
 
         expect(noteWindow.remove).toHaveBeenCalledExactlyOnceWith(block);
         expect(shown()).toEqual([]);
@@ -611,8 +637,9 @@ describe("a note deleted", () => {
         const notes = makeNotes();
         await load(...notes);
 
+        vi.useFakeTimers();
         stream.onFileDelete(notes[25]!);
-        await flushPromises();
+        await applied();
 
         expect(noteWindow.remove).not.toHaveBeenCalled();
         expect(shown()).toEqual(notes.slice(0, 10).map((n) => n.path));
@@ -623,8 +650,9 @@ describe("a note deleted", () => {
         const last = note("2025-01-01");
         await load(last);
 
+        vi.useFakeTimers();
         stream.onFileDelete(last);
-        await flushPromises();
+        await applied();
 
         expect(emptyState()).not.toBeNull();
     });
@@ -633,8 +661,9 @@ describe("a note deleted", () => {
         const doomed = note("2025-01-01");
         await load(doomed, note("2024-12-31"));
 
+        vi.useFakeTimers();
         stream.onFileDelete(doomed);
-        await flushPromises();
+        await applied();
 
         expect(emptyState()).toBeNull();
     });
@@ -643,8 +672,9 @@ describe("a note deleted", () => {
 describe("a note renamed", () => {
     it("does nothing for a non-TFile argument", async () => {
         const remove = vi.spyOn(service, "removeSorted");
+        vi.useFakeTimers();
         stream.onFileRename(new TAbstractFile("x"), "old.md");
-        await flushPromises();
+        await applied();
         expect(remove).not.toHaveBeenCalled();
     });
 
@@ -653,8 +683,9 @@ describe("a note renamed", () => {
         const renamed = note("2025-01-01");
         await load(note("2025-01-02"), renamed);
 
+        vi.useFakeTimers();
         stream.onFileRename(renameInPlace(renamed, "Notes/2025-01-05.md"), "Notes/2025-01-01.md");
-        await flushPromises();
+        await applied();
 
         expect(shown()).toEqual(["Notes/2025-01-05.md", "Notes/2025-01-02.md"]);
         expect(service.streamLength).toBe(2);
@@ -664,8 +695,9 @@ describe("a note renamed", () => {
         const renamed = note("2025-01-01");
         await load(renamed);
 
+        vi.useFakeTimers();
         stream.onFileRename(renameInPlace(renamed, "Notes/Template.md"), "Notes/2025-01-01.md");
-        await flushPromises();
+        await applied();
 
         expect(shown()).toEqual([]);
         expect(service.streamLength).toBe(0);
@@ -834,6 +866,186 @@ describe("a note modified", () => {
 
         expect(consoleSpy).toHaveBeenCalledWith("DailyNotesStream: Failed to update the stream", expect.any(Error));
         consoleSpy.mockRestore();
+    });
+});
+
+// Each note has at most one change waiting, which reads the note as it is
+// when it applies (D-278).
+describe("changes to one note that come together", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it("wait out the same window as saves", async () => {
+        await load(note("2025-01-01"));
+
+        stream.onFileCreate(note("2025-01-02"));
+        await vi.advanceTimersByTimeAsync(299);
+        expect(shown()).toEqual(["Notes/2025-01-01.md"]);
+        await vi.advanceTimersByTimeAsync(1);
+
+        expect(shown()).toEqual(["Notes/2025-01-02.md", "Notes/2025-01-01.md"]);
+    });
+
+    it("insert a note created, then saved, rendering it once", async () => {
+        const made = note("2025-01-02");
+        await load(note("2025-01-01"));
+
+        stream.onFileCreate(made);
+        stream.onFileModify(made);
+        await vi.runAllTimersAsync();
+
+        expect(shown()).toEqual(["Notes/2025-01-02.md", "Notes/2025-01-01.md"]);
+        expect(noteWindow.add).toHaveBeenCalledTimes(1);
+        expect(noteWindow.refresh).not.toHaveBeenCalled();
+    });
+
+    it("show nothing for a note created, then deleted", async () => {
+        const made = note("2025-01-02");
+        await load(note("2025-01-01"));
+
+        stream.onFileCreate(made);
+        stream.onFileDelete(made);
+        await vi.runAllTimersAsync();
+
+        expect(shown()).toEqual(["Notes/2025-01-01.md"]);
+        expect(noteWindow.add).not.toHaveBeenCalled();
+    });
+
+    it("list the new file for a note deleted, then made again", async () => {
+        const [old, made] = [note("2025-01-02"), note("2025-01-02")];
+        await load(old, note("2025-01-01"));
+
+        stream.onFileDelete(old);
+        stream.onFileCreate(made);
+        await vi.runAllTimersAsync();
+
+        expect(shown()).toEqual(["Notes/2025-01-02.md", "Notes/2025-01-01.md"]);
+        expect(service.getBatch(0, 1)[0]).toBe(made);
+    });
+
+    it("logs no error for a note deleted", async () => {
+        const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+        const doomed = note("2025-01-01");
+        await load(doomed);
+
+        stream.onFileDelete(doomed);
+        await applied();
+
+        expect(consoleSpy).not.toHaveBeenCalled();
+        consoleSpy.mockRestore();
+    });
+
+    // The block at the old path must go before the note shows at the new one.
+    it("moves a note renamed onto the path of one deleted just before", async () => {
+        const [gone, moved] = [note("2025-01-02"), note("2025-01-01")];
+        await load(gone, moved, note("2024-12-31"));
+
+        stream.onFileDelete(gone);
+        stream.onFileRename(renameInPlace(moved, "Notes/2025-01-02.md"), "Notes/2025-01-01.md");
+        await applied();
+
+        expect(shown()).toEqual(["Notes/2025-01-02.md", "Notes/2024-12-31.md"]);
+        expect(service.getBatch(0, 1)[0]).toBe(moved);
+    });
+});
+
+// While the pane scrolls on iOS, a change could move what is above the reader,
+// and the text on screen would jump (D-278).
+describe("on iOS, a change that comes while the pane scrolls", () => {
+    let clock: Mocked<PaneStillness>;
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        Platform.isIosApp = true;
+        clock = noteWindow.clock as unknown as typeof clock;
+        clock.isStill.mockReturnValue(false);
+    });
+    afterEach(() => {
+        Platform.isIosApp = false;
+        vi.useRealTimers();
+    });
+
+    /** The pane stops: what waited for it runs, and what that asked for. */
+    async function stop(): Promise<void> {
+        clock.isStill.mockReturnValue(true);
+        do {
+            for (const [task] of clock.whenStill.mock.calls.splice(0)) task();
+            await vi.runAllTimersAsync();
+        } while (clock.whenStill.mock.calls.length > 0);
+    }
+
+    it("waits for the pane to be still", async () => {
+        await load(note("2025-01-01"));
+
+        stream.onFileCreate(note("2025-01-02"));
+        await vi.runAllTimersAsync();
+        expect(shown()).toEqual(["Notes/2025-01-01.md"]);
+        await stop();
+
+        expect(shown()).toEqual(["Notes/2025-01-02.md", "Notes/2025-01-01.md"]);
+    });
+
+    it("renders a note saved again and again only once, when the pane stops", async () => {
+        const file = note("2025-01-01");
+        await load(file);
+
+        for (let i = 0; i < 3; i++) {
+            stream.onFileModify(file);
+            await vi.runAllTimersAsync();
+        }
+        await stop();
+
+        expect(noteWindow.refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it("is applied once the saves settle, when the pane is still", async () => {
+        await load(note("2025-01-01"));
+        clock.isStill.mockReturnValue(true);
+
+        stream.onFileCreate(note("2025-01-02"));
+        await stop();
+
+        expect(shown()).toEqual(["Notes/2025-01-02.md", "Notes/2025-01-01.md"]);
+    });
+
+    it("to links waits for the pane too", async () => {
+        const shownAgain = note("2025-01-02");
+        hide(shownAgain);
+        await load(shownAgain, note("2025-01-01"));
+        hidden.clear();
+
+        void stream.onLinksChanged([shownAgain]);
+        await vi.runAllTimersAsync();
+        expect(shown()).toEqual(["Notes/2025-01-01.md"]);
+        await stop();
+
+        expect(shown()).toEqual(["Notes/2025-01-02.md", "Notes/2025-01-01.md"]);
+    });
+
+    it("is dropped when the stream closes", async () => {
+        await load(note("2025-01-01"));
+        stream.onFileCreate(note("2025-01-02"));
+        await vi.runAllTimersAsync();
+
+        stream.close();
+        await stop();
+
+        expect(noteWindow.add).not.toHaveBeenCalled();
+    });
+});
+
+describe("outside iOS, a change that comes while the pane scrolls", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it("is applied once the saves settle", async () => {
+        await load(note("2025-01-01"));
+        (noteWindow.clock as unknown as Mocked<PaneStillness>).isStill.mockReturnValue(false);
+
+        stream.onFileCreate(note("2025-01-02"));
+        await vi.runAllTimersAsync();
+
+        expect(shown()).toEqual(["Notes/2025-01-02.md", "Notes/2025-01-01.md"]);
     });
 });
 
@@ -1306,6 +1518,10 @@ describe("the pane", () => {
 
     // A scrolling box stops iOS's scrolling early. Android follows the same
     // rule (ADR 0008).
+    it("has the notes' Bases wait for its pane's clock", () => {
+        expect(renderer.holdWhileScrolling).toHaveBeenCalledWith(noteWindow.clock);
+    });
+
     it("keeps scroll boxes out of the notes it holds on mobile", () => {
         Platform.isMobile = true;
         try {
@@ -2228,7 +2444,9 @@ describe("what a search moves through", () => {
             await drawn(notes[1]!, 200, 600);
             vault = vault.filter((file) => file !== notes[1]);
 
+            vi.useFakeTimers();
             stream.onFileDelete(notes[1]!);
+            await applied();
 
             expect(await stream.readingSpot(notes[1]!)).toBeNull();
         });
@@ -2347,8 +2565,9 @@ describe("what a search moves through", () => {
             await scrolled();
             stream.hold(notes[0]!);
 
+            vi.useFakeTimers();
             stream.onFileDelete(notes[0]!);
-            await flushPromises();
+            await applied();
 
             expect(stream.readingNote()).toBe(notes[1]);
         });
@@ -2444,8 +2663,9 @@ describe("what a search moves through", () => {
         it("is let go once the note leaves the stream", async () => {
             await jumped();
 
+            vi.useFakeTimers();
             stream.onFileDelete(notes[3]!);
-            await flushPromises();
+            await applied();
 
             expect(stream.readingNote()).toBe(notes[1]);
         });

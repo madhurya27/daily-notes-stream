@@ -1,6 +1,9 @@
 import { SCROLL_IDLE_MS } from "./scroll-anchor";
 import type { ViewTimers } from "./view-timers";
 
+/** What a part outside the stream needs of the clock. */
+export type PaneStillness = Pick<StillClock, "isStill" | "whenStill" | "cancel">;
+
 /**
  * Runs work that must wait for the pane to stop scrolling or resizing. All of
  * it shares one wait, from the last move: work asked for once the pane has
