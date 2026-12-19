@@ -26,6 +26,8 @@ describe("DailyNotesStreamView — a new note above", () => {
         vi.mocked(service.getBatch).mockImplementation((offset, limit) => notes.slice(offset, offset + limit));
         vi.mocked(service.indexOf).mockImplementation((path) => notes.findIndex((n) => n.path === path));
         const firstVisible = vi.spyOn(view["stream"], "firstVisibleNote").mockReturnValue(newest);
+        vi.spyOn(view["stream"], "blockOf").mockReturnValue(document.createElement("div"));
+        const drawn = vi.mocked(view["stream"].window.isDrawn);
         await view.onOpen();
         /** A note newer than the newest arrives out of sight and is applied. */
         const arrive = () => {
@@ -33,7 +35,7 @@ describe("DailyNotesStreamView — a new note above", () => {
             view["stream"]["notesChanged"]();
         };
         const marked = () => view.containerEl.hasClass("is-newest-above");
-        return { view, titleEl, firstVisible, arrive, marked };
+        return { view, titleEl, firstVisible, drawn, arrive, marked };
     }
 
     /** Past the pane's wait to be still, and the task after it. */
@@ -47,6 +49,46 @@ describe("DailyNotesStreamView — a new note above", () => {
         stillAndNext();
 
         expect(marked()).toBe(true);
+    });
+
+    // Before it is drawn, the new note's block holds an estimate of its height,
+    // which may reach into the pane before the stream keeps the reader's place.
+    it("marks a new note not drawn yet, even where its estimate reaches the pane", async () => {
+        const { firstVisible, drawn, arrive, marked } = await openView();
+        firstVisible.mockReturnValue(newer);
+        drawn.mockReturnValue(false);
+
+        arrive();
+        stillAndNext();
+
+        expect(marked()).toBe(true);
+    });
+
+    // As in a stream shorter than the pane, where the scroll cannot move by the
+    // new note's height.
+    it("unmarks it once it is drawn in sight", async () => {
+        const { view, firstVisible, drawn, arrive, marked } = await openView();
+        firstVisible.mockReturnValue(newer);
+        drawn.mockReturnValue(false);
+        arrive();
+        stillAndNext();
+
+        drawn.mockReturnValue(true);
+        vi.mocked(view["stream"].window.onLayoutMoved).mock.calls[0]![0]();
+        stillAndNext();
+
+        expect(marked()).toBe(false);
+    });
+
+    it("checks a stream with no notes left without asking for a block", async () => {
+        const { view, marked } = await openView();
+        vi.mocked(view["stream"].blockOf).mockRestore();
+        vi.mocked(view["service"].getBatch).mockReturnValue([]);
+
+        view.contentEl.dispatchEvent(new Event("scroll"));
+        stillAndNext();
+
+        expect(marked()).toBe(false);
     });
 
     it("unmarks it once a scroll brings the newest note into sight", async () => {

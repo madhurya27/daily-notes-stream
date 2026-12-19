@@ -174,6 +174,7 @@ export function makeStubbedView(app: object = makeApp()) {
             onFingerDown: vi.fn(),
             onBaseResized: vi.fn(),
             onFingerUp: vi.fn(),
+            isDrawn: vi.fn(() => true),
             onWheel: vi.fn(),
             scrollToTop: vi.fn(),
             forgetHeights: vi.fn(),

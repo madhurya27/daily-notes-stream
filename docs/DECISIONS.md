@@ -5491,7 +5491,9 @@ button, so an arrow shows before the title, which scrolls to the top when
 tapped. The mark goes once any of the newest note is in the pane, however the
 reader got there. It is checked once the pane is still, and again when
 `ScrollAnchor` hands its shift to the scroll, which at the stream's top moves
-what shows with no scroll event.
+what shows with no scroll event. A newest note not drawn yet counts as out of
+sight: its block holds only an estimate of its height, and drawing it moves the
+layout, which checks again.
 
 The reader is never moved. Chromium keeps the place when a note is added above,
 except at a scroll of exactly 0, where the note pushes the text down. There
@@ -5517,6 +5519,9 @@ scrolls down, so the arrow shows only once they scroll up or reach the top.
 - A dot beside a phone's title — too small, and it crowds the date.
 - Marking any note added above — an older day created mid-stream is rarely what
   the reader wants to see.
+- Deciding at the first check after a note arrives — its block then held an
+  estimate reaching into the pane, before the stream kept the reader's place, so
+  a note that landed out of sight went unmarked: 2 of 3 iPad runs (2026-12-18).
 
 ## D-275 — Mutation testing runs under macOS's utility clamp, on 60% of the cores (2026-12-15)
 

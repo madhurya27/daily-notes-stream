@@ -141,7 +141,17 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
             {
                 newest: () => this.service.getBatch(0, 1)[0]?.path ?? null,
                 indexOf: (path) => this.service.indexOf(path),
-                newestInSight: () => this.stream.firstVisibleNote() === this.service.getBatch(0, 1)[0],
+                newestInSight: () => {
+                    const newest = this.service.getBatch(0, 1)[0];
+                    // Until it is drawn, its block holds only an estimate of
+                    // its height, which may reach into the pane before the
+                    // stream keeps the reader's place. Drawing it moves the
+                    // layout, so the cue is checked again then.
+                    // Stryker disable next-line ConditionalExpression: a note with no block is never the first visible note either.
+                    const block = newest && this.stream.blockOf(newest);
+                    if (!block || !this.stream.window.isDrawn(block)) return false;
+                    return this.stream.firstVisibleNote() === newest;
+                },
             },
             (shown) => this.containerEl.toggleClass("is-newest-above", shown)
         );
