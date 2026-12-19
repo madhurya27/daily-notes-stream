@@ -510,6 +510,12 @@ export class Phone {
      * top leaves the anchor keeping a place from further down (D-142).
      */
     async openStream(): Promise<void> {
+        await this.reopen();
+        await this.rest();
+    }
+
+    /** Opens the stream again, and returns once it shows a note. */
+    private async reopen(): Promise<void> {
         await this.run(() => {
             // Pulling past the top, which a flick up the stream can end in,
             // opens Obsidian's command palette.
@@ -521,7 +527,6 @@ export class Phone {
         await expect
             .poll(() => this.run((s: string) => document.querySelectorAll(`${s} .daily-note-block`).length, STREAM))
             .toBeGreaterThan(0);
-        await this.rest();
     }
 
     /**
@@ -565,7 +570,10 @@ export class Phone {
      * scrolling through the notes on the way.
      */
     async startInLane(target = "", depth = 300): Promise<void> {
-        await this.openStreamFresh();
+        await this.run(() => window.app.plugins.plugins["daily-notes-stream"].layoutMemory.forgetAll());
+        // Not still yet: the jump waits behind the opening in the stream's
+        // queue, and rests once there.
+        await this.reopen();
         await this.jumpTo(LANE_SLOT.slice("Journal/".length, -".md".length));
         await this.placeAt(`.daily-note-block[data-source-path="${LANE_SLOT}"] ${target}`.trim(), depth);
     }

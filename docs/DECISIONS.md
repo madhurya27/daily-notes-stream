@@ -5568,3 +5568,22 @@ one that looked for a Base before its note was drawn.
   check, which change nothing the next test sees.
 - Closing without waiting for the update running — an error it logs would fail
   the next test.
+
+## D-277 — Each glide test flicks twice (2026-12-19)
+
+**Decision:** the glide tests in `e2e-tests/ios/stream.spec.ts` make two flicks,
+each from the same start, instead of three.
+
+**Why:** each flick takes about 6 to 9 s on an iPad. A fault that hits 6 flicks
+in 10, as MathJax's layers once did (D-085), is caught 83% of the time with two
+flicks and 93% with three. Most checks also run in both directions and both
+orientations, and the suite runs for every change to scrolling. No fault in the
+logs was caught only by a later flick. Two saves about a minute a run.
+
+**Rejected:**
+
+- One flick — misses that fault 4 times in 10 in each test.
+- Flicks in a row from where the last ended, as the climb probe does — each
+  flick would start somewhere else, so a test would pass or fail by chance
+  (D-216).
+- Stopping the idle note reader before each flick — saved about 0.1 s.

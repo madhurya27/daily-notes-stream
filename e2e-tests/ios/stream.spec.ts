@@ -51,9 +51,9 @@ test("flicks past the embeds note and back change a rendered note's height only 
 });
 
 /**
- * Three flicks `direction` from `depth` px into `target` in the lane's slot,
- * which holds `markdown` above its plain text. Three, because what stops
- * scrolling stops some flicks, not all (D-085). Each starts the same way, in
+ * Two flicks `direction` from `depth` px into `target` in the lane's slot,
+ * which holds `markdown` above its plain text. Two, because what stops
+ * scrolling stops some flicks, not all (D-277). Each starts the same way, in
  * the same notes (`startInLane`).
  */
 async function glidesInLane(
@@ -63,7 +63,7 @@ async function glidesInLane(
 ): Promise<void> {
     await phone.fillSlot(markdown ? `${markdown}\n\n${LANE_TEXT}` : undefined);
     try {
-        for (const flick of [1, 2, 3]) {
+        for (const flick of [1, 2]) {
             await phone.startInLane(target, depth);
             await ready();
             const glide = await phone.glide(direction);
@@ -76,7 +76,7 @@ async function glidesInLane(
 }
 
 /**
- * Three flicks `direction` from the plain slot, onto `markdown` in a day
+ * Two flicks `direction` from the plain slot, onto `markdown` in a day
  * further along, chosen for this screen so it renders while the stream is
  * moving (D-191).
  */
@@ -92,7 +92,7 @@ async function glidesOnto(phone: Phone, direction: "up" | "down", markdown: stri
     const day = laneDayAhead(direction, days);
     await phone.fillSlot(`${markdown}\n\n${LANE_TEXT}`, day);
     try {
-        for (const flick of [1, 2, 3]) {
+        for (const flick of [1, 2]) {
             await phone.startInLane("", depth);
             const glide = await phone.glide(direction);
             expect(glide.faults, `flick ${flick}`).toEqual([]);
