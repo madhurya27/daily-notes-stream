@@ -14,6 +14,7 @@ import { tmpdir } from "os";
 import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
 import { watchForFreeze } from "./freeze-watch";
+import { closeStreams, resetPluginInPage, restoreInPage, settleStreams } from "./settle";
 import { TARGET_PHONE_WORKLOAD_MS, WORKLOAD_NOTE, cpuSlowdown, timeWorkload } from "./phone-speed";
 
 const OBSIDIAN = process.env.OBSIDIAN_PATH ?? "/Applications/Obsidian.app/Contents/MacOS/Obsidian";
@@ -117,15 +118,7 @@ export async function writeNote(page: Page, path: string, text: string): Promise
  * nothing.
  */
 export async function restoreNote(page: Page, path: string, before: string | null): Promise<void> {
-    await page.evaluate(
-        async ({ path, before }) => {
-            const { vault } = window.app;
-            const file = vault.getFileByPath(path)!;
-            if (before === null) await vault.delete(file);
-            else await vault.modify(file, before);
-        },
-        { path, before }
-    );
+    await page.evaluate(restoreInPage, { path, before });
 }
 
 /** The core Daily notes settings every test vault starts with. */
@@ -751,15 +744,7 @@ async function defineVisibleTop(page: Page): Promise<void> {
 }
 
 async function resetPluginState(page: Page): Promise<void> {
-    await page.evaluate(async (pluginId) => {
-        const plugin = window.app.plugins.plugins[pluginId];
-        await plugin.saveData({});
-        await plugin.loadSettings();
-        for (const file of window.app.vault.getMarkdownFiles()) plugin.collapseStore.clearForFile(file.path);
-        plugin.layoutMemory.notes.restore(null);
-        plugin.layoutMemory.bases.restore(null);
-        document.querySelectorAll(".notice").forEach((notice) => notice.remove());
-    }, PLUGIN_ID);
+    await page.evaluate(resetPluginInPage, PLUGIN_ID);
     await page.mouse.move(0, 0);
 }
 
@@ -780,6 +765,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
             await defineVisibleTop(obsidian.page);
             const stopWatching = await watchForFreeze(obsidian.page, (text) => console.log(text));
             await use();
+            await obsidian.page.evaluate(closeStreams);
             await stopWatching();
             if (testInfo.status !== testInfo.expectedStatus) testFailed = true;
         },
@@ -1139,38 +1125,9 @@ export async function clickInHeader(page: Page, target: Locator): Promise<void> 
     await target.click();
 }
 
-/**
- * Waits until every stream view has settled: its queue is empty and no timer
- * is due within 10 s. Everything the stream does once scrolling stops runs on
- * a view timer, and none is longer than that but the one at midnight (D-251).
- * A scroll or resize the test just made first reaches the stream: the browser
- * delivers both within the next frame, and the check runs in the task after.
- * It waits for the queue and until the last timer is due, then checks again,
- * since either may have started more work.
- */
+/** Waits until every stream view has settled (see `settleStreams`). */
 export async function untilSettled(page: Page): Promise<void> {
-    await page.evaluate(async () => {
-        const deadline = Date.now() + 15_000;
-        const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-        for (;;) {
-            await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
-            const views = window.app.workspace
-                .getLeavesOfType("daily-notes-stream-view")
-                .map((leaf: { view: unknown }) => leaf.view);
-            let busy = false;
-            let wait = 0;
-            for (const view of views) {
-                const queue = view.stream.queue;
-                await queue;
-                const due: number | null = view.timers.lastDueIn(10_000);
-                busy ||= view.stream.queue !== queue || due !== null;
-                wait = Math.max(wait, due ?? 0);
-            }
-            if (!busy) return;
-            if (Date.now() + wait > deadline) throw new Error("the stream did not settle within 15 s");
-            await sleep(wait);
-        }
-    });
+    await page.evaluate(settleStreams);
 }
 
 export { expect };

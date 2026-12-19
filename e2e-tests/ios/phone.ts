@@ -27,6 +27,8 @@ type FlickHeard = {
 export type Glide = { ending: GlideEnding; faults: string[]; changes: GlideChange[] };
 import { keyboardAfterRun } from "./keyboard";
 import { connect, OBSIDIAN } from "./session";
+import { closeStreams, resetPluginInPage, restoreInPage, settleStreams } from "../settle";
+import { PLUGIN_ID } from "./vault-config";
 import { LANE_SLOT, LANE_TEXT, useVault } from "./vault";
 
 /**
@@ -456,16 +458,7 @@ export class Phone {
 
     /** Puts back what `writeNote` returned: the note's old text, or no note. */
     async restoreNote(path: string, original: string | null): Promise<void> {
-        await this.runAsync(
-            async (path: string, original: string | null) => {
-                const file = window.app.vault.getFileByPath(path);
-                if (!file) return;
-                if (original === null) await window.app.vault.delete(file);
-                else await window.app.vault.modify(file, original);
-            },
-            path,
-            original
-        );
+        await this.runAsync(restoreInPage, { path, before: original });
     }
 
     /**
@@ -1870,8 +1863,9 @@ export class Phone {
      * Then waits for it to stay still there. Only notes near the screen are
      * rendered (ADR 0006), so it moves a screen at a time until one is found.
      * If the target names a block, which is always in the stream, it goes there
-     * at once. What is rendered, such as a Base filling in above the target,
-     * may move it, so it scrolls again until the target is where it was put.
+     * at once, and back there while the block is not drawn. What is rendered,
+     * such as a Base filling in above the target, may move it, so it scrolls
+     * again until the target is where it was put.
      */
     async placeAt(target: string, depth: number): Promise<void> {
         const block = blockOf(target);
@@ -1893,18 +1887,27 @@ export class Phone {
         }
         for (let steps = 0; steps < SCREENS; steps++) {
             const off = await this.run(
-                (s: string, t: string, d: number) => {
+                (s: string, t: string, d: number, b: string | null) => {
                     const stream = document.querySelector(s)!;
                     const pane = stream.parentElement!;
                     const top = (el: Element) => el.getBoundingClientRect().top - window.visibleTop(pane);
                     const el = [...stream.querySelectorAll(t)].find((e) => top(e) + pane.scrollTop > pane.clientHeight);
                     const off = el ? top(el) + d : null;
-                    if (off === null || Math.abs(off) > 1) pane.scrollTop += off ?? pane.clientHeight;
+                    const note = b === null ? null : stream.querySelector(b);
+                    // Missing because its note is not drawn yet, or no longer:
+                    // back to the note, not further down the stream.
+                    const away =
+                        off === null &&
+                        note !== null &&
+                        (note.classList.contains("is-unloaded") || Math.abs(top(note)) > pane.clientHeight);
+                    if (away) pane.scrollTop += top(note);
+                    else if (off === null || Math.abs(off) > 1) pane.scrollTop += off ?? pane.clientHeight;
                     return off;
                 },
                 STREAM,
                 target,
-                depth
+                depth,
+                block ?? null
             );
             // Already there after a step while still: nothing moved, so there
             // is nothing to wait for.
@@ -1993,8 +1996,8 @@ export class Phone {
      * Waits until the pane has been still for half a second, so scrolling,
      * turning and the loads they start are over. The stream's shift counts: a
      * note above that grows once the scroll is still is owed until the stream
-     * hands it over, without changing the scroll. Fails if it is still moving
-     * after 10 s.
+     * hands it over, without changing the scroll. Then waits until the stream
+     * has settled. Fails if it is still moving after 10 s.
      */
     async rest(): Promise<void> {
         const moving = await this.runAsync(async (s: string) => {
@@ -2012,6 +2015,9 @@ export class Phone {
             return last;
         }, STREAM);
         if (moving !== null) throw new Error(`The stream is still moving after 10 s, last at ${moving}.`);
+        // What the stream does once still, such as letting a Base's height go,
+        // runs on its timers, some after more than half a second.
+        await this.runAsync(settleStreams);
     }
 
     private async inWebView(): Promise<void> {
@@ -2029,7 +2035,10 @@ export class Phone {
 /** Set for each project in `playwright.ios.config.ts`. */
 export type DeviceOptions = { orientation: Orientation };
 
-export const test = base.extend<{ quietConsole: void; screenNoted: void }, { phone: Phone } & DeviceOptions>({
+export const test = base.extend<
+    { quietConsole: void; screenNoted: void; freshStreams: void },
+    { phone: Phone } & DeviceOptions
+>({
     orientation: ["PORTRAIT", { option: true, scope: "worker" }],
     screenNoted: [
         async ({ phone }, use) => {
@@ -2045,6 +2054,17 @@ export const test = base.extend<{ quietConsole: void; screenNoted: void }, { pho
         async ({ phone }, use) => {
             await use();
             expect(await phone.consoleErrors(), "errors in Obsidian's console").toEqual([]);
+        },
+        { auto: true },
+    ],
+    // Each test starts with the plugin's saved state forgotten, and ends with
+    // its streams closed. After the console check is set up, so it is torn
+    // down first, and an error from an update still running fails this test.
+    freshStreams: [
+        async ({ phone }, use) => {
+            await phone.runAsync(resetPluginInPage, PLUGIN_ID);
+            await use();
+            await phone.runAsync(closeStreams);
         },
         { auto: true },
     ],

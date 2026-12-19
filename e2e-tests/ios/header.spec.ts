@@ -71,14 +71,18 @@ for (const [action, opened] of [
     test(`a tap on ${action} leaves the scroll alone`, async ({ phone }) => {
         await phone.openStream();
         await phone.jumpTo(OLD);
-        const before = await phone.scrollTop();
+        const before = await phone.place();
 
         await phone.tapInHeader(`${HEADER} .view-action[aria-label="${action}"]`);
         await expect.poll(() => phone.has(opened), `${action} did not open`).toBe(true);
         await phone.rest();
 
-        // As the turn checks allow: one pixel of rounding is not a jump.
-        expect(Math.abs((await phone.scrollTop()) - before)).toBeLessThanOrEqual(1);
+        // The text, not the scroll: notes drawn as the pane changes size are
+        // measured, and the stream moves the scroll to keep the text still. As
+        // the turn checks allow, one pixel of rounding is not a jump.
+        const after = await phone.place();
+        expect(after.path).toBe(before.path);
+        expect(Math.abs(after.offset - before.offset)).toBeLessThanOrEqual(1);
         await phone.escape(opened);
         await expect.poll(() => phone.has(opened)).toBe(false);
     });

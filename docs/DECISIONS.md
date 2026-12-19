@@ -5541,3 +5541,25 @@ the clamp, 6, 8 and 10 workers were the same within the noise; 4 was slower.
 - Only the efficiency cores (`taskpolicy -b`) — 4.3 times slower.
 - 2 workers without the clamp — a quarter less power, but 40% slower.
 - 8 or 10 workers — no measurable gain over 6, and more processes.
+
+## D-276 — Each e2e test starts from the same state (2026-12-18)
+
+**Decision:** after each test, the fixture closes every stream view, which
+cancels its timers and the changes still waiting, then waits for the update
+already running. Before each test, the phone forgets the plugin's saved state,
+as the desktop already did. `restoreNote` waits until the stream is told of the
+restore. The phone's `rest()` also waits for the stream's timers, and `placeAt`
+goes back to a note not drawn yet.
+
+**Why:** a test could leave work for the next one. On desktop, a create the test
+never waited for left its note in the vault. On the iPad, heights remembered
+from earlier tests hid four tests that acted before the stream had settled, and
+one that looked for a Base before its note was drawn.
+
+**Rejected:**
+
+- Waiting after each test until every stream timer has run — the desktop suite
+  took 8.5 min instead of 4.8, mostly for the idle note reader and a config
+  check, which change nothing the next test sees.
+- Closing without waiting for the update running — an error it logs would fail
+  the next test.
