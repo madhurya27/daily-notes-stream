@@ -75,6 +75,18 @@ describe("onVaultConfigChange", () => {
         expect(handler).not.toHaveBeenCalled();
     });
 
+    // Obsidian saves the layout about a second after each tab change.
+    it("ignores the saved workspace layout, desktop's and mobile's", () => {
+        const { app, fire } = makeVaultApp(".obsidian");
+        const handler = vi.fn();
+        onVaultConfigChange(app, handler);
+
+        fire(".obsidian/workspace.json");
+        fire(".obsidian/workspace-mobile.json");
+
+        expect(handler).not.toHaveBeenCalled();
+    });
+
     it("returns the event ref, so the caller can register it for cleanup", () => {
         const { app, ref } = makeVaultApp(".obsidian");
         expect(onVaultConfigChange(app, vi.fn())).toBe(ref);

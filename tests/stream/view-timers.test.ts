@@ -41,6 +41,7 @@ describe("ViewTimers", () => {
         view.addChild(timers as never);
         view.load();
         timers.start(run, 100);
+        timers.startInBackground(run, 100);
 
         view.unload();
         vi.advanceTimersByTime(100);
@@ -189,6 +190,15 @@ describe("ViewTimers", () => {
             timers.cancel(timers.start(() => {}, 300));
 
             expect(timers.lastDueIn(Infinity)).toBeNull();
+        });
+
+        it("leaves out a timer started in the background, which still runs", () => {
+            const run = vi.fn();
+            timers.startInBackground(run, 300);
+
+            expect(timers.lastDueIn(Infinity)).toBeNull();
+            vi.advanceTimersByTime(300);
+            expect(run).toHaveBeenCalledOnce();
         });
 
         it("counts a debounce's wait from its last call", () => {

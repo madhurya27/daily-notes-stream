@@ -29,16 +29,22 @@ export function getReadableLineLength(app: App): boolean {
 }
 
 /**
- * Fires when anything in the vault's config folder is written. This is the only
- * way to know that Obsidian's daily notes format or folder changed. The
- * undocumented "raw" vault event fires for every file in the vault, so paths
- * are filtered here.
+ * The workspace layout, which Obsidian saves about a second after each tab
+ * change. It holds no settings.
+ */
+const LAYOUT_FILES = new Set(["workspace.json", "workspace-mobile.json"]);
+
+/**
+ * Fires when a file in the vault's config folder is written, except the saved
+ * layout. This is the only way to know that Obsidian's daily notes format or
+ * folder changed. The undocumented "raw" vault event fires for every file in
+ * the vault, so paths are filtered here.
  */
 export function onVaultConfigChange(app: App, handler: () => void): EventRef {
     const vault = vaultOf(app) as VaultInternal;
     const { configDir } = vault;
     return vault.on("raw", (path) => {
-        if (path.startsWith(`${configDir}/`)) handler();
+        if (path.startsWith(`${configDir}/`) && !LAYOUT_FILES.has(path.slice(configDir.length + 1))) handler();
     });
 }
 

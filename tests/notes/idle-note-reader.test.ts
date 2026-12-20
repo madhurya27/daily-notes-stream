@@ -60,6 +60,14 @@ describe("IdleNoteReader", () => {
         expect(timers.lastDueIn(Infinity)).toBeNull();
     });
 
+    // The reads change nothing on screen, so the e2e tests' wait for the
+    // stream to settle need not wait for them.
+    it("waits in the background, apart from the view's work", () => {
+        reader.start();
+
+        expect(timers.lastDueIn(Infinity)).toBeNull();
+    });
+
     it("waits out the idle time again after any input", async () => {
         reader.start();
         await vi.advanceTimersByTimeAsync(IDLE_MS - 1);

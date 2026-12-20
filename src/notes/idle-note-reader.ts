@@ -42,7 +42,7 @@ export class IdleNoteReader {
 
     private waitForIdle(): void {
         const left = this.lastInput + IDLE_MS - Date.now();
-        this.timers.start(() => void this.readWhileIdle(), left);
+        this.timers.startInBackground(() => void this.readWhileIdle(), left);
     }
 
     private async readWhileIdle(): Promise<void> {

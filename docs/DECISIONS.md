@@ -4923,9 +4923,10 @@ never hid as Android. Only CI, on Linux, saw it.
 **Decision:** `untilSettled` in [obsidian.ts](../e2e-tests/obsidian.ts) waits
 until each stream view's queue is empty and none of its timers is due within 10
 s. `ViewTimers` keeps when each timer is due, and `lastDueIn` tells how long
-until the last one runs. `untilSettled` awaits the queue, sleeps that long, and
-checks again, since either may have started more work. Tests that waited
-500–1500 ms for scrolling to stop use it instead.
+until the last one runs, leaving out background ones (D-280). `untilSettled`
+awaits the queue, sleeps that long, and checks again, since either may have
+started more work. Tests that waited 500–1500 ms for scrolling to stop use it
+instead.
 
 **Why:** everything the stream does once scrolling stops runs on a view timer,
 and only the midnight timer is longer than 10 s. A set time is a guess that a
@@ -5563,9 +5564,9 @@ one that looked for a Base before its note was drawn.
 
 **Rejected:**
 
-- Waiting after each test until every stream timer has run — the desktop suite
-  took 8.5 min instead of 4.8, mostly for the idle note reader and a config
-  check, which change nothing the next test sees.
+- Waiting after each test until every stream timer has run — nearly doubled the
+  desktop suite's time, mostly for the idle note reader and a config check,
+  which change nothing the next test sees.
 - Closing without waiting for the update running — an error it logs would fail
   the next test.
 
@@ -5635,7 +5636,8 @@ helper.
 **Why:** a poll or a sleep passes when the change comes in time, and hides why
 it is late. Waiting on signals found tests that acted before the stream settled,
 a note drawn before Obsidian indexed it, and a Base scrolled to before it grew.
-Desktop e2e took 5.3 min instead of 6.3.
+Desktop e2e ran about a tenth faster, once waits that change nothing on screen
+were left out (D-280).
 
 **Rejected:**
 
@@ -5645,3 +5647,26 @@ Desktop e2e took 5.3 min instead of 6.3.
   signal: 2 of the 3 loops it flagged were not polls.
 - Banning `detachLeavesOfType` outside the helpers — most uses close tabs with
   nothing opened after.
+- Stopping Playwright's checks from retrying (`expect.timeout`) — about 550
+  checks wait on Obsidian drawing, and each names what it waits for.
+
+## D-280 — The settle wait leaves out work that changes nothing on screen (2026-12-20)
+
+**Decision:** the idle note reader (D-263) waits on
+`ViewTimers.startInBackground`, which `lastDueIn` leaves out, so `untilSettled`
+does not wait for it. The config listener ignores `workspace.json` and
+`workspace-mobile.json`, so the stream no longer checks its daily notes settings
+after each layout save.
+
+**Why:** once `openStream` waited for the stream to settle, each new stream took
+2 s to settle, though its notes were drawn in 0.65 s. The reader waits 1 s
+before reading, and Obsidian saves the layout about 1 s after a tab opens, which
+started the 1 s settings check. Neither changes the screen, and the layout holds
+no settings.
+
+**Rejected:**
+
+- `openStream` waiting only until the notes are drawn — tests would start while
+  the stream is still busy, the race D-251 ended.
+- A shorter idle time for the tests — the tests would run a setting readers
+  never have.

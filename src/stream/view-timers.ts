@@ -7,17 +7,22 @@ import { Component, type Debouncer } from "obsidian";
  * way. A timer of one note belongs to that note's component instead.
  */
 export class ViewTimers extends Component {
-    /** Each waiting timer, and when it is due by `Date.now()`. */
-    private readonly running = new Map<number, number>();
+    /**
+     * Each waiting timer, and when it is due by `Date.now()`, or null for one
+     * in the background.
+     */
+    private readonly running = new Map<number, number | null>();
 
     start(run: () => void, ms: number): number {
-        const id = window.setTimeout(() => {
-            // Stryker disable next-line all: only frees memory; cancelling a finished timer does nothing.
-            this.running.delete(id);
-            run();
-        }, ms);
-        this.running.set(id, Date.now() + ms);
-        return id;
+        return this.track(run, ms, Date.now() + ms);
+    }
+
+    /**
+     * A timer for work that changes nothing on screen, which `lastDueIn`
+     * leaves out.
+     */
+    startInBackground(run: () => void, ms: number): number {
+        return this.track(run, ms, null);
     }
 
     cancel(id: number): void {
@@ -38,7 +43,8 @@ export class ViewTimers extends Component {
     lastDueIn(ms: number): number | null {
         const now = Date.now();
         let last: number | null = null;
-        for (const due of this.running.values()) if (due - now <= ms) last = Math.max(last ?? 0, due - now);
+        for (const due of this.running.values())
+            if (due !== null && due - now <= ms) last = Math.max(last ?? 0, due - now);
         return last;
     }
 
@@ -71,6 +77,16 @@ export class ViewTimers extends Component {
             run(...lastArgs);
         };
         return debounced;
+    }
+
+    private track(run: () => void, ms: number, due: number | null): number {
+        const id = window.setTimeout(() => {
+            // Stryker disable next-line all: only frees memory; cancelling a finished timer does nothing.
+            this.running.delete(id);
+            run();
+        }, ms);
+        this.running.set(id, due);
+        return id;
     }
 
     override onunload(): void {
