@@ -427,7 +427,7 @@ export class Phone {
      * Return. Shift is never pressed, so a letter gets the case iOS gives it,
      * as it would for a reader. `burst` keys are sent in one gesture. One
      * gesture presses its keys about 30 ms apart, and each gesture takes a
-     * round trip of about 560 ms, so 2 types in pairs, at about a reader's
+     * round trip of 0.5 to 1 s, so 2 types in pairs, at about a reader's
      * speed. Each key is held for 30 ms: held until the next key is pressed,
      * iOS types extra letters.
      */

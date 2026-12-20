@@ -57,4 +57,6 @@ pnpm run capture:listing       # the plugin directory's images, into .dev/listin
   glide never reaches the page. Key taps get no circle, because iOS already
   shows a bubble over each key.
 - `Phone.type` presses at most two keys at a time. WebDriverAgent presses the
-  keys of one gesture about 30 ms apart, and each gesture takes about 560 ms.
+  keys of one gesture about 30 ms apart, and each gesture takes 0.5 to 1 s,
+  varying from run to run. The screen sits still for that time before each
+  gesture, so the scene's pauses are only what it adds.

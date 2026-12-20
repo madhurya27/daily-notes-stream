@@ -15,6 +15,7 @@ import { FRAMES, type Scene } from "./screen-capture";
 
 const HEADER = '.workspace-leaf-content[data-type="daily-notes-stream-view"] .view-header';
 const SEARCH = ".daily-notes-search";
+const PANE = '.workspace-leaf-content[data-type="daily-notes-stream-view"] .view-content';
 /**
  * A reader's flick, not the tests' hard one: shorter and slower, so the
  * scrolling matches the thumb.
@@ -26,6 +27,27 @@ const DAY = ".prompt .suggestion-item:nth-child(2)";
  * reader's speed (`Phone.type`).
  */
 const PAIRS = 2;
+
+/**
+ * A point on plain text in the middle of the stream, from halfway down: not on
+ * a link, a to-do item, a heading or a fold arrow.
+ */
+async function plainText(phone: Phone): Promise<Point> {
+    const point = await phone.run((pane: string) => {
+        const { left, width, top, height } = document.querySelector(pane)!.getBoundingClientRect();
+        const x = left + width / 2;
+        for (let y = top + height / 2; y < top + height * 0.8; y += 8) {
+            const hit = document.elementFromPoint(x, y);
+            const plain =
+                hit?.closest("p, li") &&
+                !hit.closest("a, input, .task-list-item, h1, h2, h3, h4, h5, h6, [class*='collapse']");
+            if (plain) return { x, y, viewport: window.innerWidth };
+        }
+        return null;
+    }, PANE);
+    if (!point) throw new Error("No plain text in the middle of the stream to tap.");
+    return point;
+}
 
 /**
  * Plays the search and the jump once, before the scene. iOS's keyboard is read
@@ -68,7 +90,9 @@ test("README recording on the phone", async ({ phone }) => {
     test.skip(!recordingAsked(), "set CAPTURE_RECORDING=1 to record");
     test.skip(drivesIPad(process.env), "the README records a Mac and an iPhone, not an iPad");
     test.setTimeout(300_000);
-    // The scene's rhythm, as a person's, for the recording.
+    // The scene's rhythm, as a person's, for the recording. WebDriverAgent
+    // already leaves the screen still for about 0.85 s before each gesture, so
+    // these pauses only add to that.
     // eslint-disable-next-line no-restricted-syntax -- see above.
     const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -79,52 +103,51 @@ test("README recording on the phone", async ({ phone }) => {
     // scene.
     phone.logTouches();
     const start = Date.now() / 1000;
-    await pause(1000);
+    await pause(700);
 
     // Reading down through a few days: three flicks, each catching the last
     // scroll, as a thumb does.
     await phone.flick("up", 3, FLICK);
-    await pause(300);
-    // Scrolling down hid the bars (D-249). A short swipe back up shows them,
-    // as it does for a reader.
-    await phone.flick("down", 1, { share: 0.15, ms: 220 });
+    // Scrolling down hid the bars (D-249). A tap on the stream shows them, as
+    // it does for a reader: on plain text in the middle, which opens nothing.
+    // Found now, because each glide ends somewhere else.
+    await phone.tapAt(await plainText(phone));
     await phone.untilGone("body.is-hidden-nav", "the bars did not come back");
-    await pause(300);
 
     // Search: typed on the phone's own keyboard, then moved from note to note.
     await phone.tapAt(at.search);
     await phone.raiseKeyboard();
-    await pause(150);
     await phone.type("Mara", PAIRS);
-    await pause(400);
+    await pause(100);
     for (let step = 0; step < 2; step++) {
         await phone.tapAt(at.next);
         await phone.rest();
-        await pause(500);
+        await pause(200);
     }
     await phone.tapAt(at.close);
     await phone.rest();
-    await pause(300);
 
     // Jump: the list first, then the keyboard on a tap, a few keys to narrow
     // the list, and a tap on the day.
     await phone.tapAt(at.jump);
     await phone.untilShown(".prompt .suggestion-item");
-    await pause(400);
+    await pause(100);
     await phone.tapAt(at.input);
     await phone.raiseKeyboard();
     await phone.type("09-0", PAIRS);
-    await pause(400);
+    await pause(100);
     expect(await phone.run((s: string) => document.querySelector(s)?.textContent, DAY)).toBe("2026-09-08");
     await phone.tapAt(at.day);
     await phone.rest();
     expect((await phone.place()).path).toBe("Journal/2026-09-08.md");
-    await pause(900);
+    await pause(600);
 
     // Back to the newest note, as on any iPhone screen: a tap on the title at
     // the top.
     await phone.tapAt(at.title);
     await phone.rest();
+    // The newest note held a moment, before the loop starts again. A still
+    // screen costs almost nothing in the file.
     await pause(1200);
 
     const scene: Scene = {
