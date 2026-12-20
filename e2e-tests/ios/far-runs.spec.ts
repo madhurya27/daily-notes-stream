@@ -19,11 +19,7 @@ test(
         try {
             await phone.openStream();
             await phone.jumpTo(path.slice(8, 18));
-            await expect
-                .poll(() => phone.run(() => document.querySelectorAll(".daily-note-far-run").length), {
-                    timeout: 60_000,
-                })
-                .toBeGreaterThan(0);
+            await phone.untilShown(".daily-note-far-run", "no part of the note was hidden", 60_000);
 
             await phone.run(
                 (s: string, p: string) => {

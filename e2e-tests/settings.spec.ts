@@ -1,5 +1,15 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openStream, seededDate, setDailyNotesConfig, DAILY_NOTES_CONFIG } from "./obsidian";
+import {
+    test,
+    expect,
+    openStream,
+    seededDate,
+    setDailyNotesConfig,
+    setPluginSettings,
+    untilSettingsSaved,
+    untilSettled,
+    DAILY_NOTES_CONFIG,
+} from "./obsidian";
 
 const JOURNAL_NOTE = "Journal/2026-06-05.md";
 
@@ -132,13 +142,14 @@ test.describe("The plugin's settings tab", () => {
             .locator(".setting-item", { hasText: "Line between notes" })
             .locator("select:not(.is-measuring)");
 
-        await line.selectOption("accent");
+        const page = obsidian.page;
+        await untilSettingsSaved(page, () => line.selectOption("accent"));
         try {
-            await expect.poll(lineColor).toBe("accent");
+            expect(await lineColor()).toBe("accent");
         } finally {
-            await line.selectOption("neutral");
+            await untilSettingsSaved(page, () => line.selectOption("neutral"));
         }
-        await expect.poll(lineColor).toBe("neutral");
+        expect(await lineColor()).toBe("neutral");
     });
 
     test("lists its toggles in Obsidian's settings search", async ({ obsidian, mobileLayout }) => {
@@ -161,19 +172,15 @@ test.describe("The plugin's settings tab", () => {
 
 test("redraws the stream on a setting's change, keeping the note being read at the top", async ({ obsidian }) => {
     const { page } = obsidian;
-    const setShowProperties = (on: boolean) =>
-        page.evaluate(async (on) => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = on;
-            await plugin.saveSettings();
-        }, on);
+    const setShowProperties = (showProperties: boolean) => setPluginSettings(page, { showProperties });
     const container = await openStream(page);
     const reading = container.locator(`.daily-note-block[data-source-path="Notes/${seededDate(4)}.md"]`);
     /** How far below the top of what shows of the pane the note starts. */
     const offset = () =>
         reading.evaluate((el) => el.getBoundingClientRect().top - window.visibleTop(el.parentElement!.parentElement!));
     await reading.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
-    await expect.poll(offset).toBeCloseTo(0, 0);
+    await untilSettled(page);
+    expect(await offset()).toBeCloseTo(0, 0);
     await expect(container.locator(".metadata-container").first()).toBeAttached();
 
     await setShowProperties(false);
@@ -184,7 +191,7 @@ test("redraws the stream on a setting's change, keeping the note being read at t
         // Within a pixel: the scroll to the note, the return to it, and
         // the anchor's correction for the notes above each land on a half
         // pixel.
-        await expect.poll(async () => Math.abs(await offset())).toBeLessThan(1);
+        expect(Math.abs(await offset())).toBeLessThan(1);
     } finally {
         await setShowProperties(true);
     }

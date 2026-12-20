@@ -33,6 +33,17 @@ const cueShown = (phone: Phone) =>
         return cue !== null && getComputedStyle(cue).display !== "none";
     }, CUE);
 
+/** Waits until the cue is shown, or hidden. */
+const untilCue = (phone: Phone, shown: boolean) =>
+    phone.untilPage(
+        shown ? "the cue did not show" : "the cue did not hide",
+        (c: string, shown: boolean) => {
+            const cue = document.querySelector(c);
+            return (cue !== null && getComputedStyle(cue).display !== "none") === shown;
+        },
+        [CUE, shown]
+    );
+
 const scrollTo = (phone: Phone, px: number) =>
     phone.run((s: string, top: number) => void (document.querySelector(s)!.parentElement!.scrollTop = top), STREAM, px);
 
@@ -53,14 +64,14 @@ test(`a new newest note above the screen is marked until a tap on ${TO_TOP.name}
     await phone.rest();
     const before = await phone.writeNote(next, "## Morning\n\nSynced from another device.\n");
     try {
-        await expect.poll(() => cueShown(phone)).toBe(true);
+        await untilCue(phone, true);
 
         await phone.tapInHeader(TO_TOP.selector);
         await phone.rest();
 
         expect(await phone.scrollTop()).toBe(0);
         expect(await offsetOf(phone, next)).toBe(top);
-        await expect.poll(() => cueShown(phone)).toBe(false);
+        await untilCue(phone, false);
     } finally {
         await phone.restoreNote(next, before);
     }
@@ -76,7 +87,7 @@ test("at the very top, a new newest note lands above the screen, and is marked",
     const top = await offsetOf(phone, newest);
     const before = await phone.writeNote(next, "## Morning\n\nSynced from another device.\n");
     try {
-        await expect.poll(() => cueShown(phone)).toBe(true);
+        await untilCue(phone, true);
         await phone.rest();
 
         expect(await offsetOf(phone, newest)).toBe(top);

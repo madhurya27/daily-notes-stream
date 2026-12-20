@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, openStream, clickInHeader } from "./obsidian";
+import { test, expect, openStream, clickInHeader, untilScrollEnds, untilSettled, untilAnimationsEnd } from "./obsidian";
 import { readFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -35,20 +35,6 @@ function streamFrame(page: Page): Frame {
     };
 }
 
-/**
- * Waits for the stream to stop scrolling, because a search step scrolls
- * smoothly to its match.
- */
-async function settled(page: Page): Promise<void> {
-    const pane = page.locator(".workspace-leaf.mod-active .daily-notes-stream-container").locator("..");
-    let last = NaN;
-    for (let top = await pane.evaluate((el) => el.scrollTop); top !== last;) {
-        last = top;
-        await page.waitForTimeout(200);
-        top = await pane.evaluate((el) => el.scrollTop);
-    }
-}
-
 /** One note, by path. */
 const note = (page: Page, path: string) => page.locator(`[data-source-path="${path}"]`);
 
@@ -63,7 +49,8 @@ type Frame = { from: Locator; to: Locator };
  */
 async function capture(page: Page, name: string, frame?: Frame): Promise<void> {
     if (frame) await toTop(page, frame.from);
-    await page.waitForTimeout(1000);
+    await untilSettled(page);
+    await untilAnimationsEnd(page);
 
     const column = await noteColumn(page);
     if (frame) await fits(column, frame.to);
@@ -163,12 +150,13 @@ async function toTop(page: Page, element: Locator): Promise<void> {
     if (!above || !column) throw new Error("the stream is not on screen");
     const top = above.y + above.height + MARGIN;
     await page.mouse.move(column.x + column.width / 2, top + 100);
-    await expect(async () => {
+    // Notes above grow as they render, so a second scroll may be needed.
+    const pane = leaf.locator(".view-content");
+    for (let scroll = 0; scroll < 2; scroll++) {
         const off = (await element.boundingBox())!.y - top;
-        if (Math.abs(off) >= 1) await page.mouse.wheel(0, off);
-        await settled(page);
-        expect(Math.abs((await element.boundingBox())!.y - top)).toBeLessThan(1);
-    }).toPass();
+        if (Math.abs(off) >= 1) await untilScrollEnds(pane, () => page.mouse.wheel(0, off));
+    }
+    expect(Math.abs((await element.boundingBox())!.y - top)).toBeLessThan(1);
     // Away from the note, because a property under the pointer draws an
     // outline.
     await page.mouse.move(column.x + column.width + MARGIN / 2, top);
@@ -286,7 +274,7 @@ test.describe("README screenshots", () => {
             await page.keyboard.press("Enter");
             await expect(count).not.toHaveText(text);
         }
-        await settled(page);
+        await untilSettled(page);
         // From the match's date down to the list it is in.
         await page.evaluate(() => {
             const [match] = CSS.highlights.get("daily-notes-search-current")!;

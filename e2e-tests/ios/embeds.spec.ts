@@ -19,7 +19,7 @@ test.afterEach(async ({ phone }) => {
 test("a PDF shows its first page without a toolbar, and a tap opens it", async ({ phone }) => {
     await phone.openStream();
     await phone.placeAt(PDF, -40);
-    await expect.poll(() => phone.run((pdf: string) => !!document.querySelector(`${pdf} canvas`), PDF)).toBe(true);
+    await phone.untilShown(`${PDF} canvas`);
 
     const toolbars = await phone.run((pdf: string) => {
         const embed = document.querySelector(pdf)!;
@@ -33,7 +33,11 @@ test("a PDF shows its first page without a toolbar, and a tap opens it", async (
 
     await phone.tap(PDF);
 
-    await expect.poll(() => phone.run(() => window.app.workspace.getActiveFile()?.path)).toBe("Attachments/Manual.pdf");
+    await phone.untilPage(
+        "the PDF did not open",
+        () => window.app.workspace.getActiveFile()?.path === "Attachments/Manual.pdf",
+        []
+    );
 });
 
 const PDF_DAY = FREE_DAYS[0].slice("Journal/".length, -".md".length);
@@ -96,9 +100,7 @@ for (const [where, text] of [
                 );
                 expect(atDrawn).toMatchObject({ words: true, box: true, canvas: false });
                 const note = `.daily-note-block[data-source-path="${path}"]`;
-                await expect
-                    .poll(() => phone.run((pdf: string) => !!document.querySelector(pdf), `${note} .pdf-embed canvas`))
-                    .toBe(true);
+                await phone.untilShown(`${note} .pdf-embed canvas`);
                 // Starting a page's shape, the text below it barely moves as it
                 // loads.
                 const loaded = await phone.run(
@@ -124,6 +126,9 @@ test("closing the stream while a PDF loads logs no error", async ({ phone }) => 
             window.app.workspace.detachLeavesOfType("daily-notes-stream-view");
             await moved;
         }, PDF_DAY);
+        // The PDF's load is Obsidian's, and tells no one when it ends, so an
+        // error from it can only be waited out.
+        // eslint-disable-next-line no-restricted-syntax -- see above.
         await new Promise((resolve) => setTimeout(resolve, 1500));
     });
 });
@@ -132,18 +137,21 @@ test("closing the stream while a PDF loads logs no error", async ({ phone }) => 
 test("a video shows its thumbnail under a play button, and a tap is its link's", async ({ phone }) => {
     await phone.openStream();
     await phone.placeAt(VIDEO, -40);
-    await expect
-        .poll(() =>
-            phone.run((video: string) => document.querySelector<HTMLImageElement>(`${video} img`)!.naturalWidth, VIDEO)
-        )
-        .toBeGreaterThan(120);
+    await phone.untilShown(`${VIDEO} img`);
+    const width = await phone.runAsync(async (video: string) => {
+        const img = document.querySelector<HTMLImageElement>(`${video} img`)!;
+        await img.decode();
+        return img.naturalWidth;
+    }, VIDEO);
+    expect(width).toBeGreaterThan(120);
     expect(await phone.has(`${VIDEO} .daily-note-video-play`)).toBe(true);
     // On the link itself, so the view still sees the click, and does
     // not send it again as one iOS dropped (D-209).
     await phone.run((sel: string) => {
         const link = document.querySelector(sel)!;
+        document.body.removeAttribute("data-tapped-link");
         link.addEventListener("click", (evt) => {
-            (window as { tappedLink?: string | null }).tappedLink = link.getAttribute("href");
+            document.body.setAttribute("data-tapped-link", link.getAttribute("href")!);
             evt.preventDefault();
             evt.stopPropagation();
         });
@@ -151,9 +159,11 @@ test("a video shows its thumbnail under a play button, and a tap is its link's",
 
     await phone.tap(VIDEO);
 
-    await expect
-        .poll(() => phone.run(() => (window as { tappedLink?: string | null }).tappedLink))
-        .toBe("https://www.youtube.com/watch?v=aqz-KE-bpKQ");
+    await phone.untilPage(
+        "the tap did not reach the link",
+        (url: string) => document.body.getAttribute("data-tapped-link") === url,
+        ["https://www.youtube.com/watch?v=aqz-KE-bpKQ"]
+    );
     expect(await phone.frontApp()).toBe(OBSIDIAN);
 });
 
@@ -213,15 +223,18 @@ test("a web page in a frame shows, and a tap is its link's", async ({ phone }) =
     try {
         await phone.openStream();
         await phone.placeAt(link, -40);
-        await expect
-            .poll(() => phone.run((sel: string) => document.querySelector(`${sel} iframe`)!.getAttribute("src"), link))
-            .toBe("https://example.com/");
+        await phone.untilPage(
+            "the frame did not load the page",
+            (sel: string) => document.querySelector(`${sel} iframe`)!.getAttribute("src") === "https://example.com/",
+            [link]
+        );
         // On the link itself, so the view still sees the click, and does
         // not send it again as one iOS dropped (D-209).
         await phone.run((sel: string) => {
             const link = document.querySelector(sel)!;
+            document.body.removeAttribute("data-tapped-link");
             link.addEventListener("click", (evt) => {
-                (window as { tappedLink?: string | null }).tappedLink = link.getAttribute("href");
+                document.body.setAttribute("data-tapped-link", link.getAttribute("href")!);
                 evt.preventDefault();
                 evt.stopPropagation();
             });
@@ -229,9 +242,11 @@ test("a web page in a frame shows, and a tap is its link's", async ({ phone }) =
 
         await phone.tap(link);
 
-        await expect
-            .poll(() => phone.run(() => (window as { tappedLink?: string | null }).tappedLink))
-            .toBe("https://example.com/");
+        await phone.untilPage(
+            "the tap did not reach the link",
+            (url: string) => document.body.getAttribute("data-tapped-link") === url,
+            ["https://example.com/"]
+        );
         expect(await phone.frontApp()).toBe(OBSIDIAN);
     } finally {
         await phone.runAsync(async (path: string) => {
@@ -248,18 +263,21 @@ test("a kanban wider than the phone shows every column as a group of cards", asy
         [...new Set<string>(window.app.vault.getFiles().map((f: { extension: string }) => f.extension))].sort()
     );
 
-    const shown = () =>
-        phone.run((kanban: string) => {
+    await phone.untilPage(
+        `the kanban did not show every column: ${columns.join(", ")}`,
+        (kanban: string, columns: string[]) => {
             const slot = document.querySelector(kanban)!;
-            if (slot.querySelector(".bases-kanban-card")) return ["a kanban"];
+            if (slot.querySelector(".bases-kanban-card")) return false;
             const right = slot.closest(".daily-note-content")!.getBoundingClientRect().right;
-            return [...slot.querySelectorAll(".bases-group-heading .bases-group-value")]
+            const shown = [...slot.querySelectorAll(".bases-group-heading .bases-group-value")]
                 .filter((value) => {
                     const box = value.getBoundingClientRect();
                     return box.width > 0 && box.right <= right + 1;
                 })
                 .map((value) => value.textContent!)
                 .sort();
-        }, KANBAN);
-    await expect.poll(shown).toEqual(columns);
+            return JSON.stringify(shown) === JSON.stringify(columns);
+        },
+        [KANBAN, columns]
+    );
 });

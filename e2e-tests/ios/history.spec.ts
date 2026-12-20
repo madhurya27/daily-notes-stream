@@ -29,7 +29,7 @@ for (const [what, target, depth, atTop] of [
         const left = await phone.place();
 
         await phone.tap(".daily-note-title");
-        await expect.poll(() => phone.has(".daily-notes-stream-container"), "the note did not open").toBe(false);
+        await phone.untilGone(".daily-notes-stream-container", "the note did not open");
         await phone.followPlaces();
         await phone.tap('[aria-label="Navigate back"]');
 

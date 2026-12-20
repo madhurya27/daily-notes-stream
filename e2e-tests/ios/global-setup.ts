@@ -103,6 +103,7 @@ async function waitForAppium(): Promise<void> {
         } catch {
             // Not listening yet.
         }
+        // eslint-disable-next-line no-restricted-syntax -- Appium tells no one it is listening; once per run.
         await new Promise((r) => setTimeout(r, 250));
     }
     throw new Error(`Appium did not start: see ${appiumLog(process.env)}`);

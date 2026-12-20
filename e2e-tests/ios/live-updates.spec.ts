@@ -22,9 +22,11 @@ test("a note on screen edited elsewhere re-renders in place", async ({ phone }) 
         // Still one line, so the note keeps its height.
         await rewrite(phone, "A short day, one paragraph edited.\n");
 
-        await expect
-            .poll(() => phone.run((p: string) => document.querySelector(p)!.textContent, PARAGRAPH))
-            .toBe("A short day, one paragraph edited.");
+        await phone.untilPage(
+            "the edit was not drawn",
+            (p: string) => document.querySelector(p)!.textContent === "A short day, one paragraph edited.",
+            [PARAGRAPH]
+        );
         await phone.rest();
         expect(await phone.place()).toEqual(left);
     } finally {
@@ -67,7 +69,12 @@ test("a note synced at the top during a glide up shows once the glide ends", asy
         await phone.rest();
         const arrival = () =>
             phone.run(() => (window as unknown as { arrival: { added: boolean; scrollsAfter: number } }).arrival);
-        await expect.poll(async () => (await arrival()).added).toBe(true);
+        // Set by the stream's observer, which runs before this wait's.
+        await phone.untilPage(
+            "the note was not added",
+            () => (window as unknown as { arrival: { added: boolean } }).arrival.added,
+            []
+        );
         await phone.rest();
 
         // At most the stream's own: undoing the note's height above, and
@@ -123,7 +130,12 @@ test("a note above edited during a glide grows once the glide ends", async ({ ph
         await phone.rest();
         const edit = () =>
             phone.run(() => (window as unknown as { edit: { shown: boolean; scrollsAfter: number } }).edit);
-        await expect.poll(async () => (await edit()).shown).toBe(true);
+        // Set by the note's observer, which runs before this wait's.
+        await phone.untilPage(
+            "the edit was not drawn",
+            () => (window as unknown as { edit: { shown: boolean } }).edit.shown,
+            []
+        );
         await phone.rest();
 
         // At most the stream's own: undoing the note's growth above, and

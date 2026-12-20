@@ -37,10 +37,24 @@ async function placesAsARowIsAdded(phone: Phone): Promise<number[]> {
     try {
         // Return nothing, because a TFile links to the whole vault, which is
         // too much for the driver to send.
+        const COUNTS = ".daily-notes-stream-container .daily-note-base .bases-toolbar-result-count";
+        const counts = await phone.run(
+            (sel: string) => [...document.querySelectorAll(sel)].map((count) => parseInt(count.textContent!)),
+            COUNTS
+        );
         await phone.runAsync(async (path: string) => {
             await window.app.vault.create(path, "author: Someone new\n");
         }, NEW_ROW);
-        await new Promise((resolve) => setTimeout(resolve, 3000));
+        // Once each Base counts the new row, and the pane is still.
+        await phone.untilPage(
+            "a Base did not count the new row",
+            (sel: string, before: number[]) => {
+                const now = [...document.querySelectorAll(sel)].map((count) => parseInt(count.textContent!));
+                return now.length === before.length && now.every((n, i) => n === before[i]! + 1);
+            },
+            [COUNTS, counts]
+        );
+        await phone.rest();
         return (await phone.stopFollowing()).moves;
     } finally {
         await phone.runAsync(async (path: string) => {
@@ -165,7 +179,9 @@ async function placesAsRedrawn(phone: Phone, slot: string, file: string, body: (
     try {
         await phone.run(() => window.app.plugins.plugins["daily-notes-stream"].layoutMemory.bases.restore(null));
         await write(body(was));
-        await new Promise((resolve) => setTimeout(resolve, 3000));
+        // Once it is drawn as cards, and the pane is still.
+        await phone.untilShown(`${slot} .bases-view[data-view-type="cards"]`, "the Base was not drawn as cards");
+        await phone.rest();
         const tops = (await phone.stopFollowing()).moves;
         expect(await phone.has(`${slot}[data-drew-as-written]`), "drawn as written first").toBe(true);
         expect(await phone.has(`${slot} .bases-view[data-view-type="cards"]`), "then as cards").toBe(true);
@@ -224,18 +240,26 @@ test(
                     const pane = document.querySelector(s)!.parentElement!;
                     const block = () => document.querySelector(`.daily-note-block[data-source-path="${path}"]`)!;
                     const offset = () => block().getBoundingClientRect().top - pane.getBoundingClientRect().top;
-                    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
-                    const frame = () => new Promise((done) => requestAnimationFrame(done));
                     const { stream } = window.app.workspace.getLeavesOfType("daily-notes-stream-view")[0].view;
                     // Moves the scroll so the note's top is `screens` below the
                     // pane's.
                     const place = (screens: number) =>
                         stream.window.moveScroll(() => (pane.scrollTop += offset() - screens * pane.clientHeight));
-                    // Whether `done` became true within 300 frames.
-                    const reached = async (done: () => boolean) => {
-                        for (let i = 0; i < 300 && !done(); i++) await frame();
-                        return done();
-                    };
+                    // Whether `done` became true within 5 s, checked on each
+                    // change to the note.
+                    const reached = (done: () => boolean) =>
+                        new Promise<boolean>((answer) => {
+                            if (done()) return answer(true);
+                            const observer = new MutationObserver(() => done() && stop(true));
+                            // eslint-disable-next-line no-restricted-syntax -- a deadline, not a wait.
+                            const deadline = setTimeout(() => stop(false), 5000);
+                            const stop = (met: boolean) => {
+                                observer.disconnect();
+                                clearTimeout(deadline);
+                                answer(met);
+                            };
+                            observer.observe(block(), { attributes: true, childList: true, subtree: true });
+                        });
                     const steps: string[] = [];
                     // Far enough away to be unloaded once scrolling stops.
                     place(16);
@@ -248,13 +272,13 @@ test(
                     place(7);
                     if (await reached(() => block().classList.contains("is-far"))) steps.push("hidden");
                     place(0);
-                    await wait(1500);
                     return steps;
                 },
                 STREAM,
                 LANE_SLOT
             );
 
+            await phone.rest();
             expect(steps).toEqual(["unloaded", "rendered", "hidden"]);
         } finally {
             await phone.fillSlot();

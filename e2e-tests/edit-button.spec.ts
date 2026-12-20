@@ -1,24 +1,9 @@
 import type { Locator } from "@playwright/test";
-import { test, expect, clickInHeader, openStream } from "./obsidian";
+import { test, expect, clickInHeader, openStream, scrollToNote, untilOpened } from "./obsidian";
 
 // The pencil in the stream's header edits the note the header names (D-267).
 
 const STREAM = '.workspace-leaf-content[data-type="daily-notes-stream-view"]';
-
-/** Scrolls until `path`'s top stays a fifth of the way down the pane. */
-async function scrollToNote(container: Locator, path: string) {
-    const block = container.locator(`.daily-note-block[data-source-path="${path}"]`);
-    await expect
-        .poll(() =>
-            block.evaluate((el) => {
-                const pane = el.closest(".view-content")!;
-                const off = el.getBoundingClientRect().top - window.visibleTop(pane) - pane.clientHeight * 0.2;
-                pane.scrollTop += off;
-                return Math.abs(off) < 2;
-            })
-        )
-        .toBe(true);
-}
 
 test("opens the note the header names for editing, and Back returns to the stream", async ({ obsidian }) => {
     const { page } = obsidian;
@@ -26,14 +11,16 @@ test("opens the note the header names for editing, and Back returns to the strea
     await scrollToNote(container, "Notes/2026-03-11.md");
     await expect(page.locator(`${STREAM} .view-header-title`)).toHaveText("2026-03-11");
 
-    await clickInHeader(page, page.locator(`${STREAM} .view-action[aria-label="Edit current note"]`));
+    await untilOpened(page, "Notes/2026-03-11.md", () =>
+        clickInHeader(page, page.locator(`${STREAM} .view-action[aria-label="Edit current note"]`))
+    );
 
     const opened = () =>
         page.evaluate(() => {
             const view = window.app.workspace.getMostRecentLeaf()!.view;
             return { type: view.getViewType(), file: view.getState().file, mode: view.getState().mode };
         });
-    await expect.poll(opened).toEqual({ type: "markdown", file: "Notes/2026-03-11.md", mode: "source" });
+    expect(await opened()).toEqual({ type: "markdown", file: "Notes/2026-03-11.md", mode: "source" });
     await expect(page.locator(".workspace-leaf.mod-active .cm-editor")).toBeVisible();
 
     await page.evaluate(() => window.app.commands.executeCommandById("app:go-back"));

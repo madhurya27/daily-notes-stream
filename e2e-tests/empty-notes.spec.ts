@@ -1,17 +1,22 @@
 import type { Page } from "@playwright/test";
 import {
     setHideEmptyNotes,
+    setPluginSettings,
     test,
     expect,
     atTextSize,
     openStream,
     scrollThroughStream,
+    scrollToEndUntilLoaded,
     seededDate,
     today,
     todayNote,
     setDailyNotesConfig,
     writeNote,
+    untilSettled,
     DAILY_NOTES_CONFIG,
+    untilIndexed,
+    untilStreamOpened,
 } from "./obsidian";
 
 const TEMPLATE_PATH = "Templates/Daily.md";
@@ -27,18 +32,23 @@ const MENTIONING_NOTE = "Meeting.md";
 /** Not a daily note. It is embedded in one. */
 const EMBEDDED_NOTE = "Embedded.md";
 const EMPTY_TEXT = "---\ntags: daily\n---\n# Sunday, March 15\n\n## Log\n- \n";
+
+/**
+ * Writes the note that links to the empty one, and waits until Obsidian has
+ * resolved its links: the empty note counts as linked to only then.
+ */
+async function linkToEmptyDay(page: Page) {
+    await writeNote(page, MENTIONING_NOTE, `Planned on [[${EMPTY_DAY}]].\n`);
+    await untilIndexed(page);
+}
 /**
  * Empty notes older than all the others, together taller than the pane. They
  * make up the whole end of the stream.
  */
 const OLD_EMPTY_NOTES = ["01", "02", "03", "04", "05", "06"].map((day) => `Notes/2020-01-${day}.md`);
 
-async function setShowLinkedMentions(page: Page, on: boolean) {
-    await page.evaluate(async (on) => {
-        const plugin = window.app.plugins.plugins["daily-notes-stream"];
-        plugin.settings.showLinkedMentions = on;
-        await plugin.saveSettings();
-    }, on);
+function setShowLinkedMentions(page: Page, on: boolean) {
+    return setPluginSettings(page, { showLinkedMentions: on });
 }
 
 test.describe("empty daily notes", () => {
@@ -131,10 +141,7 @@ test.describe("empty daily notes", () => {
 
     test("shows the note, with its linked mentions, when another note links to it", async ({ obsidian }) => {
         const { page } = obsidian;
-        await writeNote(page, MENTIONING_NOTE, `Planned on [[${EMPTY_DAY}]].\n`);
-        await expect
-            .poll(() => page.evaluate((path) => path in window.app.metadataCache.resolvedLinks, MENTIONING_NOTE))
-            .toBe(true);
+        await linkToEmptyDay(page);
 
         const shown = await titles(page);
 
@@ -147,7 +154,7 @@ test.describe("empty daily notes", () => {
         const shown = await titles(page);
         await expect(shown.nth(1)).toHaveText(seededDate(0));
 
-        await writeNote(page, MENTIONING_NOTE, `Planned on [[${EMPTY_DAY}]].\n`);
+        await linkToEmptyDay(page);
 
         await expect(shown.nth(1)).toHaveText(EMPTY_DAY);
         await expect(page.locator(`[data-source-path="${EMPTY_NOTE}"]`)).toContainText("Planned on");
@@ -155,7 +162,7 @@ test.describe("empty daily notes", () => {
 
     test("hides the note again once its last link is removed", async ({ obsidian }) => {
         const { page } = obsidian;
-        await writeNote(page, MENTIONING_NOTE, `Planned on [[${EMPTY_DAY}]].\n`);
+        await linkToEmptyDay(page);
         const shown = await titles(page);
         await expect(shown.nth(1)).toHaveText(EMPTY_DAY);
 
@@ -166,7 +173,7 @@ test.describe("empty daily notes", () => {
 
     test("hides the note again once the note linking to it is deleted", async ({ obsidian }) => {
         const { page } = obsidian;
-        await writeNote(page, MENTIONING_NOTE, `Planned on [[${EMPTY_DAY}]].\n`);
+        await linkToEmptyDay(page);
         const shown = await titles(page);
         await expect(shown.nth(1)).toHaveText(EMPTY_DAY);
 
@@ -188,10 +195,7 @@ test.describe("empty daily notes", () => {
     test("leaves the note out despite a link to it while linked mentions are off", async ({ obsidian }) => {
         const { page } = obsidian;
         await setShowLinkedMentions(page, false);
-        await writeNote(page, MENTIONING_NOTE, `Planned on [[${EMPTY_DAY}]].\n`);
-        await expect
-            .poll(() => page.evaluate((path) => path in window.app.metadataCache.resolvedLinks, MENTIONING_NOTE))
-            .toBe(true);
+        await linkToEmptyDay(page);
 
         const shown = await titles(page);
 
@@ -235,30 +239,42 @@ test.describe("empty daily notes", () => {
     test("reads no unchanged note after the plugin reloads, and still hides the empty one", async ({ obsidian }) => {
         const { page } = obsidian;
         await titles(page);
-        const read = await page.evaluate(async () => {
+        // Read until the stream first shows a note, before the idle reads
+        // start (D-156).
+        const reads = await page.evaluate(async () => {
             const { app } = window;
             await app.plugins.disablePlugin("daily-notes-stream");
             const { vault } = app;
             const cachedRead = vault.cachedRead;
-            const read: string[] = [];
-            vault.cachedRead = (file: { path: string }) => (read.push(file.path), cachedRead.call(vault, file));
+            const paths: string[] = [];
+            vault.cachedRead = (file: { path: string }) => (paths.push(file.path), cachedRead.call(vault, file));
             try {
                 await app.plugins.enablePlugin("daily-notes-stream");
+                const shown = new Promise<void>((shown) => {
+                    const sel = ".daily-notes-stream-container .daily-note-content";
+                    const observer = new MutationObserver(() => {
+                        if (!document.querySelector(sel)) return;
+                        observer.disconnect();
+                        shown();
+                    });
+                    observer.observe(document.body, { childList: true, subtree: true });
+                });
                 await app.commands.executeCommandById("daily-notes-stream:open-stream");
-                while (!document.querySelector(".daily-notes-stream-container .daily-note-content"))
-                    await new Promise((resolve) => setTimeout(resolve, 5));
+                await shown;
             } finally {
                 vault.cachedRead = cachedRead;
             }
-            // Drawing the stream also reads each note. Only the check is being
-            // tested.
-            const drawn = new Set(
-                [...document.querySelectorAll<HTMLElement>(".daily-note-block:not(.is-unloaded)")].map(
-                    (el) => el.dataset.sourcePath
-                )
-            );
-            return read.filter((path) => path.startsWith("Notes/") && !drawn.has(path));
+            return paths;
         });
+        // Drawing the stream also reads each note. Only the check is being
+        // tested. A note being drawn is marked drawn once the stream settles.
+        await untilSettled(page);
+        const drawn = await page.evaluate(() =>
+            [...document.querySelectorAll<HTMLElement>(".daily-note-block:not(.is-unloaded)")].map(
+                (el) => el.dataset.sourcePath
+            )
+        );
+        const read = reads.filter((path) => path.startsWith("Notes/") && !drawn.includes(path));
 
         expect(read).toEqual([]);
         const shown = (await openStream(page)).locator(".daily-note-title");
@@ -302,12 +318,7 @@ test.describe("empty daily notes", () => {
                 const pane = (await openStream(page)).locator("xpath=..");
                 // Its batch loads when the end comes into view. The tall note
                 // can grow the page first, putting the end out of reach.
-                await expect
-                    .poll(async () => {
-                        await pane.evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: "instant" }));
-                        return block(page, reading).count();
-                    })
-                    .toBe(1);
+                await scrollToEndUntilLoaded(pane, block(page, reading));
                 await readAt(page, reading);
                 const before = await offsetOf(page, reading);
 
@@ -316,7 +327,8 @@ test.describe("empty daily notes", () => {
                 await expect(block(page, EMPTY_NOTE)).toHaveCount(1);
                 // Mobile scrolls in half pixels, so each correction of the
                 // scroll may be a quarter of a pixel off.
-                await expect.poll(async () => Math.abs((await offsetOf(page, reading)) - before)).toBeLessThan(1);
+                await untilSettled(page);
+                expect(Math.abs((await offsetOf(page, reading)) - before)).toBeLessThan(1);
             } finally {
                 await writeNote(page, tall, text);
             }
@@ -331,7 +343,7 @@ test.describe("empty daily notes", () => {
             await setHideEmptyNotes(page, true);
 
             await expect(block(page, EMPTY_NOTE)).toHaveCount(0);
-            await expect.poll(() => offsetOf(page, `Notes/${seededDate(0)}.md`)).toBeCloseTo(0, 0);
+            expect(await offsetOf(page, `Notes/${seededDate(0)}.md`)).toBeCloseTo(0, 0);
         });
 
         /**
@@ -345,21 +357,13 @@ test.describe("empty daily notes", () => {
             await scrollThroughStream(container);
             const pane = container.locator("xpath=..");
             const oldest = OLD_EMPTY_NOTES[0]!;
-            // Each batch loads when the end comes into view.
-            await expect
-                .poll(async () => {
-                    await pane.evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: "instant" }));
-                    return block(page, oldest).count();
-                })
-                .toBe(1);
+            await scrollToEndUntilLoaded(pane, block(page, oldest));
             await pane.evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: "instant" }));
 
             await setHideEmptyNotes(page, true);
 
             await expect(block(page, oldest)).toHaveCount(0);
-            await expect
-                .poll(() => pane.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
-                .toBeLessThan(1);
+            expect(await pane.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(1);
         }
 
         test("goes to the end of the stream when no older note is left", async ({ obsidian }) => {

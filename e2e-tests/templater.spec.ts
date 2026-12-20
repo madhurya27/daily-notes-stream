@@ -47,11 +47,21 @@ test.beforeEach(async ({ obsidian }) => {
     // and Templater then fills it in.
     await page.evaluate(
         async ({ path, text }) => {
-            await window.app.vault.create(path, text);
+            const { vault } = window.app;
+            // Templater fills it in with a write of its own after the create.
+            const filled = new Promise<void>((done) => {
+                const ref = vault.on("modify", (file: { path: string }) => {
+                    if (file.path !== path) return;
+                    vault.offref(ref);
+                    done();
+                });
+            });
+            await vault.create(path, text);
+            await filled;
         },
         { path: NOTE, text: TEMPLATE }
     );
-    await expect.poll(() => read(page)).toContain("# Friday - March 20th, 2026\n");
+    expect(await read(page)).toContain("# Friday - March 20th, 2026\n");
 });
 
 test.afterEach(async ({ obsidian }) => {

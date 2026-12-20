@@ -13,6 +13,9 @@ import {
     LAYOUT_VIEWPORT,
     clickInHeader,
     withSetting,
+    untilSettled,
+    createNotes,
+    untilConfigWritten,
 } from "./obsidian";
 
 /** Opens the bar from the header, which both layouts show. */
@@ -23,20 +26,42 @@ async function openSearch(page: Page): Promise<Locator> {
     return bar;
 }
 
-/** How many ranges the named highlight colors. */
-const painted = (page: Page, name: string) => page.evaluate((n) => CSS.highlights.get(n)?.size ?? 0, name);
+/** How many ranges the named highlight colors, once the stream has settled. */
+async function painted(page: Page, name: string) {
+    await untilSettled(page);
+    return page.evaluate((n) => CSS.highlights.get(n)?.size ?? 0, name);
+}
 
 /**
- * The current match's text, and whether it is inside the pane's visible area.
+ * Saves `hotkey` as the only one for Search current file, or none if null, and
+ * waits until Obsidian has written hotkeys.json. The stream reads the hotkeys
+ * again when it hears that write.
  */
-const currentMatch = (page: Page) =>
-    page.evaluate(() => {
+async function saveSearchHotkey(page: Page, hotkey: { modifiers: string[]; key: string } | null) {
+    await untilConfigWritten(page, "hotkeys.json", () =>
+        page.evaluate(async (hotkey) => {
+            const { hotkeyManager } = window.app;
+            if (hotkey) hotkeyManager.setHotkeys("editor:open-search", [hotkey]);
+            else hotkeyManager.removeHotkeys("editor:open-search");
+            await hotkeyManager.save();
+        }, hotkey)
+    );
+}
+
+/**
+ * The current match's text, and whether it is inside the pane's visible area,
+ * once the stream has settled.
+ */
+async function currentMatch(page: Page) {
+    await untilSettled(page);
+    return page.evaluate(() => {
         const [range] = [...(CSS.highlights.get("daily-notes-search-current") ?? [])] as Range[];
         if (!range) return null;
         const pane = document.querySelector(".daily-notes-stream-container")!.parentElement!.getBoundingClientRect();
         const rect = range.getBoundingClientRect();
         return { text: range.toString(), onScreen: rect.top >= pane.top && rect.bottom <= pane.bottom };
     });
+}
 
 test.describe("search the stream", () => {
     test.afterEach(async ({ obsidian }) => {
@@ -64,26 +89,16 @@ test.describe("search the stream", () => {
 
         // What the Hotkeys settings tab does when the reader records a key
         // combination.
-        await page.evaluate(async () => {
-            const { hotkeyManager } = window.app;
-            hotkeyManager.setHotkeys("editor:open-search", [{ modifiers: ["Mod", "Shift"], key: "J" }]);
-            await hotkeyManager.save();
-        });
+        await saveSearchHotkey(page, { modifiers: ["Mod", "Shift"], key: "J" });
         try {
-            await expect(async () => {
-                await page.keyboard.press("ControlOrMeta+Shift+J");
-                await expect(page.locator(".daily-notes-search input")).toBeFocused({ timeout: 500 });
-            }).toPass();
+            await page.keyboard.press("ControlOrMeta+Shift+J");
+            await expect(page.locator(".daily-notes-search input")).toBeFocused();
 
             await page.keyboard.press("Escape");
             await page.keyboard.press("ControlOrMeta+f");
             await expect(page.locator(".daily-notes-search input")).not.toBeFocused();
         } finally {
-            await page.evaluate(async () => {
-                const { hotkeyManager } = window.app;
-                hotkeyManager.removeHotkeys("editor:open-search");
-                await hotkeyManager.save();
-            });
+            await saveSearchHotkey(page, null);
         }
     });
 
@@ -239,7 +254,7 @@ test.describe("search the stream", () => {
         await page.keyboard.press("Enter");
 
         await expect(bar.locator(".document-search-count")).toHaveText("1 / 1");
-        await expect.poll(() => currentMatch(page)).toEqual({ text: "Ran 2 km", onScreen: true });
+        expect(await currentMatch(page)).toEqual({ text: "Ran 2 km", onScreen: true });
     });
 
     test.describe("a match atop a block taller than the pane", () => {
@@ -261,7 +276,7 @@ test.describe("search the stream", () => {
             await page.keyboard.press("Enter");
 
             await expect(bar.locator(".document-search-count")).toHaveText("1 / 1");
-            await expect.poll(() => currentMatch(page)).toEqual({ text: "Wombat", onScreen: true });
+            expect(await currentMatch(page)).toEqual({ text: "Wombat", onScreen: true });
         });
     });
 
@@ -302,7 +317,7 @@ test.describe("search the stream", () => {
 
             await stepToMatch(page);
 
-            await expect.poll(() => currentMatch(page)).toEqual({ text: "Quokka", onScreen: true });
+            expect(await currentMatch(page)).toEqual({ text: "Quokka", onScreen: true });
         });
 
         // If scrolled to before they load, Bases show "0 results", then fill
@@ -310,31 +325,32 @@ test.describe("search the stream", () => {
         test("shows no Base on screen before it fills in", async ({ obsidian }) => {
             const { page } = obsidian;
             await openStream(page);
-            await page.evaluate(() => {
-                const frames: boolean[] = ((window as unknown as { loadingShown: boolean[] }).loadingShown = []);
-                const pane = document.querySelector(".daily-notes-stream-container")!.parentElement!;
-                const sample = () => {
-                    const { top, bottom } = pane.getBoundingClientRect();
-                    const loading = [...document.querySelectorAll(".daily-note-base .is-loading")];
-                    frames.push(
-                        loading.some((el) => {
-                            const rect = el.getBoundingClientRect();
-                            return rect.bottom > top && rect.top < bottom;
-                        })
-                    );
-                    if (frames.length < 120) requestAnimationFrame(sample);
-                };
-                requestAnimationFrame(sample);
-            });
+            // Not awaited: it samples while the step runs.
+            const sampled = page.evaluate(
+                () =>
+                    new Promise<boolean[]>((sampledAll) => {
+                        const frames: boolean[] = [];
+                        const pane = document.querySelector(".daily-notes-stream-container")!.parentElement!;
+                        const sample = () => {
+                            const { top, bottom } = pane.getBoundingClientRect();
+                            const loading = [...document.querySelectorAll(".daily-note-base .is-loading")];
+                            frames.push(
+                                loading.some((el) => {
+                                    const rect = el.getBoundingClientRect();
+                                    return rect.bottom > top && rect.top < bottom;
+                                })
+                            );
+                            if (frames.length < 120) requestAnimationFrame(sample);
+                            else sampledAll(frames);
+                        };
+                        requestAnimationFrame(sample);
+                    })
+            );
 
             await stepToMatch(page);
 
-            await expect
-                .poll(() => page.evaluate(() => (window as unknown as { loadingShown: boolean[] }).loadingShown.length))
-                .toBe(120);
-            const shown = await page.evaluate(() => (window as unknown as { loadingShown: boolean[] }).loadingShown);
-            expect(shown.filter(Boolean)).toEqual([]);
-            await expect.poll(() => currentMatch(page)).toEqual({ text: "Quokka", onScreen: true });
+            expect((await sampled).filter(Boolean)).toEqual([]);
+            expect(await currentMatch(page)).toEqual({ text: "Quokka", onScreen: true });
         });
 
         // A note with a remembered height is held at that height, so the Bases
@@ -358,7 +374,7 @@ test.describe("search the stream", () => {
 
                 await stepToMatch(page);
 
-                await expect.poll(() => currentMatch(page)).toEqual({ text: "Quokka", onScreen: true });
+                expect(await currentMatch(page)).toEqual({ text: "Quokka", onScreen: true });
             } finally {
                 await restoreScrollAnchoring(page);
             }
@@ -378,7 +394,7 @@ test.describe("search the stream", () => {
         await bar.locator("input").fill("km");
 
         await expect(bar.locator(".document-search-count")).toHaveText(`1 / ${SEEDED_DAYS}`);
-        await expect.poll(() => currentMatch(page)).toEqual({ text: "km", onScreen: true });
+        expect(await currentMatch(page)).toEqual({ text: "km", onScreen: true });
         expect(await scrollTop()).toBe(before);
     });
 
@@ -389,7 +405,7 @@ test.describe("search the stream", () => {
         await openStream(page);
         const bar = await openSearch(page);
         await bar.locator("input").fill("km");
-        await expect.poll(() => currentMatch(page)).not.toBeNull();
+        expect(await currentMatch(page)).not.toBeNull();
 
         const colors = await page.evaluate(() => {
             const [range] = CSS.highlights.get("daily-notes-search-current")! as unknown as Range[];
@@ -468,7 +484,7 @@ test.describe("search the stream", () => {
         await page.keyboard.press("Enter");
 
         await expect(count).toHaveText(`2 / ${SEEDED_DAYS}`);
-        await expect.poll(() => currentMatch(page)).toEqual({ text: "km", onScreen: true });
+        expect(await currentMatch(page)).toEqual({ text: "km", onScreen: true });
 
         await page.keyboard.press("Shift+Enter");
         await expect(count).toHaveText(`1 / ${SEEDED_DAYS}`);
@@ -486,7 +502,7 @@ test.describe("search the stream", () => {
         await page.keyboard.press("Enter");
 
         await expect(bar.locator(".document-search-count")).toHaveText(`1 / ${SEEDED_DAYS}`);
-        await expect.poll(() => currentMatch(page)).toEqual({ text: "Stretching", onScreen: true });
+        expect(await currentMatch(page)).toEqual({ text: "Stretching", onScreen: true });
         await expect(heading).not.toHaveClass(/is-collapsed/);
         // Not saved: the fold is still in the vault's own storage.
         const saved = await page.evaluate(() =>
@@ -520,9 +536,7 @@ test.describe("search the stream", () => {
             await bar.locator("input").fill("project quasar research doc");
 
             await expect(bar.locator(".document-search-count")).toHaveText("1 / 1");
-            await expect
-                .poll(() => currentMatch(page))
-                .toEqual({ text: "Project Quasar research doc", onScreen: true });
+            expect(await currentMatch(page)).toEqual({ text: "Project Quasar research doc", onScreen: true });
         } finally {
             await restoreNote(page, path, before);
         }
@@ -549,16 +563,12 @@ test.describe("search the stream", () => {
             before = await page.evaluate((p) => window.app.vault.read(window.app.vault.getFileByPath(p)!), path);
             const base = ["```base", "views:", "  - type: table", "    name: All", "```"].join("\n");
             const text = `${before}\n![[Borscht]]\n\n${base}\n`;
-            await page.evaluate(
-                async ({ path, text }) => {
-                    await window.app.vault.createFolder("Recipes");
-                    // Only listed by the Base, and only embedded.
-                    await window.app.vault.create("Recipes/Gazpacho.md", "");
-                    await window.app.vault.create("Recipes/Borscht.md", "Chilled beetroot, blended smooth");
-                    await window.app.vault.modify(window.app.vault.getFileByPath(path)!, text);
-                },
-                { path, text }
-            );
+            // Only listed by the Base, and only embedded.
+            await createNotes(page, {
+                "Recipes/Gazpacho.md": "",
+                "Recipes/Borscht.md": "Chilled beetroot, blended smooth",
+            });
+            await writeNote(page, path, text);
         });
         test.afterEach(async ({ obsidian }) => {
             await obsidian.page.evaluate(
@@ -576,14 +586,15 @@ test.describe("search the stream", () => {
          */
         async function searchFor(page: Page, query: string, shown: Locator) {
             await openStream(page);
-            // Bases only draws the rows that are on screen.
-            await expect(async () => {
-                await page
-                    .locator(`[data-source-path="${path}"] .daily-note-content > *`)
-                    .last()
-                    .scrollIntoViewIfNeeded();
-                await expect(shown).toBeAttached({ timeout: 500 });
-            }).toPass();
+            // Bases only draws the rows that are on screen, and Gazpacho's is
+            // its last. So its bottom is scrolled to twice: it fills in and
+            // grows while the stream settles from the first scroll.
+            const base = page.locator(`[data-source-path="${path}"] .block-language-base`);
+            for (let scroll = 0; scroll < 2; scroll++) {
+                await base.evaluate((el) => el.scrollIntoView({ block: "end" }));
+                await untilSettled(page);
+            }
+            await expect(shown).toBeAttached();
             const bar = await openSearch(page);
             await bar.locator("input").fill(query);
             await expect(bar.locator(".document-search-count")).toHaveText("No results");
@@ -614,12 +625,12 @@ test.describe("search the stream", () => {
         const bar = await openSearch(page);
         await bar.locator("input").fill("km");
         await page.keyboard.press("Enter");
-        await expect.poll(() => painted(page, "daily-notes-search-match")).toBeGreaterThan(0);
+        expect(await painted(page, "daily-notes-search-match")).toBeGreaterThan(0);
 
         await page.keyboard.press("Escape");
 
         await expect(bar).toBeHidden();
-        await expect.poll(() => painted(page, "daily-notes-search-match")).toBe(0);
+        expect(await painted(page, "daily-notes-search-match")).toBe(0);
         expect(await painted(page, "daily-notes-search-current")).toBe(0);
     });
 });

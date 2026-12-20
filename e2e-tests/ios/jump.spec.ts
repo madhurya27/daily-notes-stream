@@ -459,28 +459,56 @@ test("a glide that reaches the newest note with scroll to spare stops there", as
 test("the calendar's picker fills the query, and a tap on it jumps there", async ({ phone }) => {
     await phone.openStream();
     await phone.tapInHeader('[aria-label="Jump to date"]');
+    // iOS opens the picker on the input's month, so no arrow is tapped, and
+    // the test does not depend on today's date (D-216).
+    await phone.untilShown(".daily-notes-jump-picker");
+    await phone.run(() => {
+        document.querySelector<HTMLInputElement>(".daily-notes-jump-picker")!.value = "2026-09-01";
+    });
     await phone.tap(".daily-notes-jump-calendar");
 
     await phone.pickDate("2026-09-12");
 
-    await expect.poll(() => phone.inputValue(".prompt input.prompt-input")).toBe("2026-09-12");
+    await phone.untilPage(
+        "the query was not filled",
+        () => document.querySelector<HTMLInputElement>(".prompt input.prompt-input")!.value === "2026-09-12",
+        []
+    );
     await phone.tap(".prompt .suggestion-item");
     await phone.rest();
     expect((await phone.place()).path).toBe("Journal/2026-09-12.md");
+});
+
+// A reader opens the picker on an empty input. iOS then fills in today, and
+// fires a change as it opens, which the query shows.
+test("opening the calendar's picker puts today in the query", async ({ phone }) => {
+    await phone.openStream();
+    await phone.tapInHeader('[aria-label="Jump to date"]');
+
+    await phone.tap(".daily-notes-jump-calendar");
+
+    await phone.untilPage(
+        "the query did not show today",
+        () =>
+            document.querySelector<HTMLInputElement>(".prompt input.prompt-input")!.value ===
+            window.moment().format("YYYY-MM-DD"),
+        []
+    );
+    await phone.closePicker();
 });
 
 // The keyboard would cover half the list, so the reader looks first, then taps.
 test("the jump list opens with the keyboard down, and a tap on the query raises it", async ({ phone }) => {
     await phone.openStream();
     await phone.tapInHeader('[aria-label="Jump to date"]');
-    await expect.poll(() => phone.has(".prompt .suggestion-item")).toBe(true);
+    await phone.untilShown(".prompt .suggestion-item");
     expect(await phone.keyboardShown()).toBe(false);
 
     await phone.tap(".prompt input.prompt-input");
 
     await phone.raiseKeyboard();
     await phone.escape(".prompt input.prompt-input");
-    await expect.poll(() => phone.has(".prompt")).toBe(false);
+    await phone.untilGone(".prompt");
 });
 
 // iOS drops a scroll set after a finger lands, and the stream jumped by all it

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, openStream, STREAM } from "./obsidian";
+import { test, expect, openStream, STREAM, untilOpened, untilSettled } from "./obsidian";
 import { inkLeft } from "./ink";
 
 /** Newer than every test note, so it is first in the stream. */
@@ -31,10 +31,19 @@ const TEXT = [
 async function write(page: Page, text: string, mtime?: number) {
     await page.evaluate(
         async ({ path, text, mtime }) => {
-            const { vault } = window.app;
+            const { metadataCache, vault } = window.app;
+            // The stream hears a note change once Obsidian has indexed it.
+            const indexed = new Promise<void>((done) => {
+                const ref = metadataCache.on("changed", (changed: { path: string }) => {
+                    if (changed.path !== path) return;
+                    metadataCache.offref(ref);
+                    done();
+                });
+            });
             const file = vault.getFileByPath(path);
             if (file) await vault.modify(file, text, mtime === undefined ? undefined : { mtime });
             else await vault.create(path, text);
+            await indexed;
         },
         { path: NOTE, text, mtime }
     );
@@ -74,6 +83,8 @@ test.describe("collapsing sections of a note", () => {
         await openStream(page);
         note = page.locator(`${STREAM} .daily-note-block[data-source-path="${NOTE}"]`);
         await expect(note.locator(".daily-note-content")).toContainText("Second twin's text.");
+        // Settled, so what a test measures and clicks stays where it was.
+        await untilSettled(page);
     });
 
     test.afterEach(async ({ obsidian }) => {
@@ -324,11 +335,11 @@ test.describe("collapsing sections of a note", () => {
 
         // A new tab keeps the stream's DOM, which a plain click would navigate
         // away from.
-        await host.locator(".internal-link").click({ modifiers: ["ControlOrMeta"] });
+        await untilOpened(page, "Reading list.md", () =>
+            host.locator(".internal-link").click({ modifiers: ["ControlOrMeta"] })
+        );
 
-        await expect
-            .poll(() => page.evaluate(() => window.app.workspace.getActiveFile()?.path))
-            .toBe("Reading list.md");
+        expect(await page.evaluate(() => window.app.workspace.getActiveFile()?.path)).toBe("Reading list.md");
         await expect(chevron(host)).toHaveAttribute("aria-expanded", "true");
     });
 
@@ -347,7 +358,8 @@ test.describe("collapsing sections of a note", () => {
 
         await write(page, TEXT.replace("## Outer", "## Renamed"), Date.now() - 2 * 24 * 60 * 60 * 1000);
 
-        await expect.poll(() => stored(page, "outer")).toBeNull();
+        await untilSettled(page);
+        expect(await stored(page, "outer")).toBeNull();
     });
 
     test("announces each chevron as a button with its expanded state", async () => {

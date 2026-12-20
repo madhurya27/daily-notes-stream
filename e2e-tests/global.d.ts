@@ -28,6 +28,29 @@ declare global {
         visibleTop: (pane: Element) => number;
         /** Obsidian's `Platform`, put here by `phoneAs`. */
         obsidianPlatform?: { isIosApp: boolean };
+        /**
+         * Resolves once Obsidian has read the Daily notes settings again. Set
+         * by `setDailyNotesConfig`.
+         */
+        dailyNotesReread?: Promise<void>;
+        /** Resolves once a leaf has opened a note. Set by `untilOpened`. */
+        noteOpened?: Promise<void>;
+        /**
+         * Resolves once the stream view has heard a resize. Set by
+         * `resizeStream`.
+         */
+        streamResized?: Promise<void>;
+        /**
+         * Resolves once a smooth scroll has ended. Set by `untilScrollEnds`.
+         */
+        scrollEnded?: Promise<void>;
+        /**
+         * Resolves once Obsidian reports a write to a file in the config
+         * folder. Set by `untilConfigWritten`.
+         */
+        configWritten?: Promise<void>;
+        /** Resolves once a stream has opened. Set by `untilStreamOpened`. */
+        streamOpened?: Promise<void>;
     }
 }
 export {};

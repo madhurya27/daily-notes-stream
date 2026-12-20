@@ -1,4 +1,13 @@
-import { test, expect, openStream, emulatePhoneCpu, seededDate, SEEDED_DAYS } from "./obsidian";
+import {
+    test,
+    expect,
+    openStream,
+    emulatePhoneCpu,
+    seededDate,
+    SEEDED_DAYS,
+    untilSettled,
+    untilIndexed,
+} from "./obsidian";
 
 /**
  * On mobile, rendering a note waits for each Base, then measures tables and
@@ -69,7 +78,7 @@ test.describe("render cost on mobile, a Base and equations per note", () => {
                 paths: Array.from({ length: NOTES }, (_, i) => `Notes/${seededDate(i)}.md`),
             }
         );
-        await page.waitForTimeout(2000);
+        await untilIndexed(page);
 
         // Every time a Base draws, it holds up the render queue (ADR 0004).
         // Timed on the prototype, so the view opened again below has the timing
@@ -112,16 +121,17 @@ test.describe("render cost on mobile, a Base and equations per note", () => {
             );
         for (let step = 0; step < 300 && !(await reached()); step++) {
             await pane.evaluate((el) => el.scrollBy({ top: el.clientHeight, behavior: "instant" }));
+            // eslint-disable-next-line no-restricted-syntax -- a reader's pace, not a wait.
             await page.waitForTimeout(250);
         }
         await expect(last.locator(".daily-note-content")).toBeVisible();
-        await page.waitForTimeout(2000);
+        await untilSettled(page);
 
         // Proof that the scroll rendered what it says it measures.
         await last.evaluate((el) =>
             el.querySelector(".bases-view")!.scrollIntoView({ block: "start", behavior: "instant" })
         );
-        await page.waitForTimeout(1500);
+        await untilSettled(page);
         const drawn = await last.evaluate((el) => ({
             rows: el.querySelectorAll(".bases-tr, .bases-cards-item[draggable]").length,
             equations: el.querySelectorAll("mjx-container").length,

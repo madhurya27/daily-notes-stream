@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openStream, SEEDED_DAYS } from "./obsidian";
+import { test, expect, openStream, SEEDED_DAYS, untilIdleReadsDone } from "./obsidian";
 
 /** How many notes the stream's idle reader has still to read. */
 const unread = (page: Page) =>
@@ -32,10 +32,12 @@ test.describe("reading notes while idle", () => {
         // Two seconds of wheel steps, twice the idle time.
         for (let step = 0; step < 20; step++) {
             await page.mouse.wheel(0, step % 2 === 0 ? 100 : -100);
+            // eslint-disable-next-line no-restricted-syntax -- a reader's pace, not a wait.
             await page.waitForTimeout(100);
         }
         expect(await unread(page)).toBe(SEEDED_DAYS);
 
-        await expect.poll(() => unread(page)).toBe(0);
+        await untilIdleReadsDone(page);
+        expect(await unread(page)).toBe(0);
     });
 });

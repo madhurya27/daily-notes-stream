@@ -8,6 +8,7 @@ import {
     LAYOUT_VIEWPORT,
     unloadFar,
     untilSettled,
+    setPluginSettings,
 } from "./obsidian";
 
 /** Newer than every test note, so it is first in the stream. */
@@ -108,17 +109,15 @@ test.describe("Bases on mobile", () => {
         await expect(cards(bases.nth(0)).first()).toBeVisible();
         await expect(bases.nth(0).locator(".bases-thead")).toHaveCount(0);
         await expect(bases.nth(1).locator(".bases-thead")).toBeVisible();
+        // A table is measured after it is drawn, and redrawn as cards if wide.
+        await untilSettled(page);
         await expect(cards(bases.nth(1))).toHaveCount(0);
     });
 
     test("draws one card to a row when the settings ask", async ({ obsidian }) => {
         const { page } = obsidian;
         await seed(page, block("views:", ...table("Wide", HEADERS_WIDE)));
-        await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.oneCardPerRow = true;
-            await plugin.saveSettings();
-        });
+        await setPluginSettings(page, { oneCardPerRow: true });
         const base = (await openStream(page)).locator(".daily-note-base").first();
         await expect(cards(base).nth(1)).toBeVisible();
 
@@ -181,11 +180,14 @@ test.describe("Bases on mobile", () => {
         );
         const next = page.locator(`.daily-note-block[data-source-path="${NEXT_NOTE}"] .daily-note-base`);
         // Bases only draws cards near the screen, and this note is above it. It
-        // can grow after a scroll, which leaves it above the screen again.
-        await expect(async () => {
+        // can grow after a scroll, which leaves it above the screen again: it
+        // scrolls to it again once the stream has settled.
+        for (let scroll = 0; scroll < 2; scroll++) {
+            await untilSettled(page);
             await next.scrollIntoViewIfNeeded();
-            await expect(cards(next).first()).toBeVisible({ timeout: 500 });
-        }).toPass();
+        }
+        await untilSettled(page);
+        await expect(cards(next).first()).toBeVisible();
         expect(await page.evaluate(() => (window as unknown as { tablesDrawn: number }).tablesDrawn)).toBe(0);
     });
 
@@ -374,7 +376,7 @@ test.describe("Bases on mobile", () => {
         });
         await top.scrollIntoViewIfNeeded();
         await expect(cards(base).first()).toBeVisible();
-        await page.waitForTimeout(500);
+        await untilSettled(page);
 
         const lowest = await page.evaluate(() => (window as unknown as { lowest: number }).lowest);
         expect(lowest).toBeGreaterThanOrEqual(height - 1);
@@ -439,7 +441,9 @@ test.describe("Bases on mobile", () => {
             TWO_VIEWS.replace("    filters: file.path == this.file.path\n", "")
         );
 
-        await expect.poll(() => cards(base).count()).toBeGreaterThan(1);
+        // The stream redraws it once it hears the change; Bases then draws.
+        await untilSettled(page);
+        await expect(cards(base).nth(1)).toBeVisible();
     });
 
     // A phone turned sideways, or a tablet's split view resized.
@@ -480,7 +484,9 @@ test.describe("Bases on mobile", () => {
         await page.locator(".menu").getByText("Add view").click();
         // The view was added, so Bases opens its settings.
         await expect(page.locator(".menu")).toContainText("Configure view");
-        // Bases saves 100 ms after an edit, so give a save time to happen.
+        // Bases saves 100 ms after an edit, from a timer it tells no one about,
+        // so a save that should not happen can only be waited out.
+        // eslint-disable-next-line no-restricted-syntax -- see above.
         await page.waitForTimeout(1000);
 
         expect(await read(page, NOTE)).toBe(body);

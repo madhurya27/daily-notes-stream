@@ -74,7 +74,7 @@ for (const [action, opened] of [
         const before = await phone.place();
 
         await phone.tapInHeader(`${HEADER} .view-action[aria-label="${action}"]`);
-        await expect.poll(() => phone.has(opened), `${action} did not open`).toBe(true);
+        await phone.untilShown(opened, `${action} did not open`);
         await phone.rest();
 
         // The text, not the scroll: notes drawn as the pane changes size are
@@ -84,7 +84,7 @@ for (const [action, opened] of [
         expect(after.path).toBe(before.path);
         expect(Math.abs(after.offset - before.offset)).toBeLessThanOrEqual(1);
         await phone.escape(opened);
-        await expect.poll(() => phone.has(opened)).toBe(false);
+        await phone.untilGone(opened);
     });
 
 // The keyboard shortens the pane, which moves its middle up past this title.
@@ -94,7 +94,7 @@ test("opening search keeps the note the header names", async ({ phone }) => {
     await phone.placeAt(`.daily-note-block[data-source-path="Journal/${OLD}.md"]`, -300);
     const title = () =>
         phone.run((s: string) => document.querySelector(s)!.textContent, `${HEADER} .view-header-title`);
-    await expect.poll(title).toBe(OLD);
+    await untilTitle(phone, OLD);
 
     await phone.tapInHeader(`${HEADER} .view-action[aria-label="Search"]`);
     await phone.raiseKeyboard();
@@ -208,18 +208,16 @@ for (const { name, notes, measured, details } of CASES)
             await phone.placeAt(`.daily-note-block[data-source-path="${fourth}"]`, 0);
             // Far past it, the newest note is unloaded once scrolling stops, so
             // the tap makes it draw again.
-            await expect
-                .poll(() =>
-                    phone.run(
-                        (path: string) =>
-                            document
-                                .querySelector(`.daily-note-block[data-source-path="${path}"]`)!
-                                .classList.contains("is-unloaded"),
-                        written[0]!.path
-                    )
-                )
-                .toBe(true);
+            await phone.untilPage(
+                "the newest note was not unloaded",
+                (path: string) =>
+                    document
+                        .querySelector(`.daily-note-block[data-source-path="${path}"]`)!
+                        .classList.contains("is-unloaded"),
+                [written[0]!.path]
+            );
             await phone.run((newest: string) => {
+                document.body.removeAttribute("data-drawn-at-top");
                 const w = window as unknown as { atTop?: number; drawnAtTop?: number; slicesWhileBlank: string[] };
                 delete w.atTop;
                 delete w.drawnAtTop;
@@ -252,6 +250,8 @@ for (const { name, notes, measured, details } of CASES)
                     const el = document.elementFromPoint(r.left + r.width / 2, window.visibleTop(pane) + 150);
                     if (w.atTop !== undefined && el?.closest(".daily-note-content")) {
                         w.drawnAtTop = now;
+                        // A change to the page, which the test waits for.
+                        document.body.setAttribute("data-drawn-at-top", "");
                         renderer.renderInto = renderInto;
                     } else requestAnimationFrame(watch);
                 };
@@ -259,10 +259,7 @@ for (const { name, notes, measured, details } of CASES)
             }, written[0]!.path);
 
             await phone.tapInHeader(TO_TOP.selector);
-            // The driver returns undefined as null.
-            await expect
-                .poll(() => phone.run(() => (window as unknown as { drawnAtTop?: number }).drawnAtTop ?? 0))
-                .toBeGreaterThan(0);
+            await phone.untilShown("body[data-drawn-at-top]", "the newest note was not drawn at the top");
 
             const { waited, slices } = await phone.run(() => {
                 const w = window as unknown as { atTop: number; drawnAtTop: number; slicesWhileBlank: string[] };
@@ -364,7 +361,7 @@ test("a tap on the pencil opens the note the header names for editing", async ({
     await phone.openStream();
     await phone.placeAt(`.daily-note-block[data-source-path="Journal/${OLD}.md"]`, -300);
     const title = `${HEADER} .view-header-title`;
-    await expect.poll(() => phone.run((s: string) => document.querySelector(s)!.textContent, title)).toBe(OLD);
+    await untilTitle(phone, OLD);
     await phone.showHeader();
     const whole = await phone.run((s: string) => {
         const el = document.querySelector(s)!;
@@ -378,14 +375,75 @@ test("a tap on the pencil opens the note the header names for editing", async ({
 
     await phone.tapInHeader(`${HEADER} .view-action[aria-label="Edit current note"]`);
 
-    const opened = () =>
-        phone.run(() => {
+    await phone.untilPage(
+        "the note did not open for editing",
+        (path: string) => {
             const state = window.app.workspace.getMostRecentLeaf()!.view.getState();
-            return `${String(state.file)} ${String(state.mode)}`;
-        });
-    await expect.poll(opened).toBe(`Journal/${OLD}.md source`);
+            return state.file === path && state.mode === "source";
+        },
+        [`Journal/${OLD}.md`]
+    );
     await phone.run(() => window.app.commands.executeCommandById("app:go-back"));
 });
+
+/** Waits until the header names `title`. */
+function untilTitle(phone: Phone, title: string): Promise<void> {
+    return phone.untilPage(
+        `the header did not name ${title}`,
+        (s: string, title: string) => document.querySelector(s)!.textContent === title,
+        [`${HEADER} .view-header-title`, title]
+    );
+}
+
+/**
+ * Does `act`, which makes the stream open the note for editing, and waits until
+ * the stream has placed the editor and CodeMirror has measured.
+ */
+async function untilEdited(phone: Phone, act: () => Promise<void>): Promise<void> {
+    await phone.run(() => {
+        document.body.removeAttribute("data-edited");
+        const view = window.app.workspace.getLeavesOfType("daily-notes-stream-view")[0]!.view;
+        const own = view.editCurrentNote;
+        view.editCurrentNote = async function (this: unknown, ...args: unknown[]) {
+            view.editCurrentNote = own;
+            try {
+                return await own.call(this, ...args);
+            } finally {
+                const { cm } = window.app.workspace.activeEditor!.editor!;
+                cm.requestMeasure({ read: () => null, write: () => document.body.setAttribute("data-edited", "") });
+            }
+        };
+    });
+    await act();
+    await phone.untilShown("body[data-edited]", "the note did not open for editing");
+}
+
+/**
+ * Waits until each embed the open editor holds shows what it embeds, and
+ * CodeMirror has measured the heights they took.
+ */
+async function untilEmbedsDrawn(phone: Phone): Promise<void> {
+    const editor = ".workspace-leaf.mod-active .cm-editor";
+    await phone.untilPage(
+        "the editor's embeds were not drawn",
+        (editor: string) =>
+            Array.from(document.querySelector(editor)!.querySelectorAll(".internal-embed, .bases-view")).every(
+                (embed) =>
+                    embed.matches(".image-embed")
+                        ? !!embed.querySelector("img")
+                        : embed.matches(".markdown-embed")
+                          ? !!embed.querySelector(".markdown-embed-content *")
+                          : !!embed.querySelector(".bases-td")
+            ),
+        [editor]
+    );
+    await phone.runAsync(async (editor: string) => {
+        const images = document.querySelector(editor)!.querySelectorAll("img");
+        await Promise.all(Array.from(images, (img) => img.decode().catch(() => undefined)));
+        const { cm } = window.app.workspace.activeEditor!.editor!;
+        await new Promise((measured) => cm.requestMeasure({ read: () => null, write: measured }));
+    }, editor);
+}
 
 /** The text of the editor's line at its middle, or null if none. */
 function lineAtEditorMiddle(phone: Phone): Promise<string | null> {
@@ -432,10 +490,10 @@ const PENCIL = `${HEADER} .view-action[aria-label="Edit current note"]`;
 test("a tap on the pencil opens the note with the paragraph being read at the editor's middle", async ({ phone }) => {
     const text = await readParagraph(phone, laneDayAhead("down", 3), "Paragraph 4.");
 
-    await phone.tapInHeader(PENCIL);
+    await untilEdited(phone, () => phone.tapInHeader(PENCIL));
 
     try {
-        await expect.poll(() => lineAtEditorMiddle(phone)).toContain(text.slice(0, 40));
+        expect(await lineAtEditorMiddle(phone)).toContain(text.slice(0, 40));
     } finally {
         await phone.run(() => window.app.workspace.detachLeavesOfType("markdown"));
     }
@@ -457,11 +515,11 @@ test("a tap on the pencil opens the note with the paragraph below embeds at the 
     try {
         const text = await readParagraph(phone, LANE_SLOT, "Paragraph 2.");
 
-        await phone.tapInHeader(PENCIL);
+        await untilEdited(phone, () => phone.tapInHeader(PENCIL));
 
-        await expect.poll(() => lineAtEditorMiddle(phone)).toContain(text.slice(0, 40));
+        expect(await lineAtEditorMiddle(phone)).toContain(text.slice(0, 40));
         // Still there once the embeds have drawn.
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+        await untilEmbedsDrawn(phone);
         expect(await lineAtEditorMiddle(phone)).toContain(text.slice(0, 40));
     } finally {
         await phone.run(() => window.app.workspace.detachLeavesOfType("markdown"));

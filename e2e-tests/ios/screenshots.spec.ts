@@ -33,14 +33,17 @@ const LISTING = resolve(import.meta.dirname, "..", "..", ".dev", "listing", "raw
  * for the directory, with no keyboard, the bars shown and the stream still.
  */
 async function capture(phone: Phone, name: string): Promise<void> {
+    // Listened for first, so a keyboard closing meanwhile is not missed. A
+    // keyboard that closes while it is looked up fails the lookup: still
+    // closing.
+    const lowered = await phone.listenFor("keyboardDidHide");
     await phone.run(() => (document.activeElement as HTMLElement | null)?.blur());
-    // A keyboard that closes while it is looked up fails the lookup: still
-    // closing, so asked again.
-    await expect.poll(() => phone.keyboardShown().catch(() => true)).toBe(false);
+    if (await phone.keyboardShown().catch(() => true)) await phone.untilHeard(lowered, "the keyboard did not close");
     // A scene's scroll down hides the bars, as a reader's would (D-249).
     await phone.showHeader();
     await phone.rest();
-    // iOS's scroll bar fades a second after scrolling stops.
+    // iOS's scroll bar fades a second after scrolling stops, and tells no one.
+    // eslint-disable-next-line no-restricted-syntax -- see above.
     await new Promise((resolve) => setTimeout(resolve, 1500));
     const full = join(LISTING, `${name}-phone.png`);
     mkdirSync(LISTING, { recursive: true });
@@ -58,7 +61,7 @@ async function capture(phone: Phone, name: string): Promise<void> {
 async function center(phone: Phone, block: string, part = ""): Promise<void> {
     const centered = (sel: string) => document.querySelector(sel)!.scrollIntoView({ block: "center" });
     await phone.run(centered, block);
-    await expect.poll(() => phone.has(`${block} .daily-note-content`)).toBe(true);
+    await phone.untilShown(`${block} .daily-note-content`);
     await phone.run(centered, `${block} ${part}`.trim());
     await phone.rest();
 }
@@ -113,11 +116,11 @@ async function fill(phone: Phone, input: string, text: string): Promise<void> {
  * state are clicked.
  */
 async function foldNewest(phone: Phone, folded: boolean): Promise<void> {
-    const unlike = (s: string, fold: boolean) =>
+    const alike = (s: string, fold: boolean) =>
         [...document.querySelectorAll(`${s} .daily-note-block`)]
             .slice(0, 2)
             .flatMap((block) => [...block.querySelectorAll(".daily-note-content h2, .daily-note-mentions")])
-            .filter((section) => section.classList.contains("is-collapsed") !== fold).length;
+            .every((section) => section.classList.contains("is-collapsed") === fold);
     await phone.run(
         (s: string, fold: boolean) => {
             const sections = [...document.querySelectorAll(`${s} .daily-note-block`)]
@@ -130,7 +133,7 @@ async function foldNewest(phone: Phone, folded: boolean): Promise<void> {
         STREAM,
         folded
     );
-    await expect.poll(() => phone.run(unlike, STREAM, folded)).toBe(0);
+    await phone.untilPage("a section did not fold", alike, [STREAM, folded]);
 }
 
 const click = (phone: Phone, selector: string) =>
@@ -147,7 +150,7 @@ test.describe("README screenshots on the phone", () => {
     // mentions show nothing.
     test.beforeEach(async ({ phone }) => {
         await theme(phone, "moonstone");
-        await expect.poll(() => phone.has("body.theme-light")).toBe(true);
+        await phone.untilShown("body.theme-light");
         await phone.openStream();
         await foldNewest(phone, false);
     });
@@ -171,7 +174,7 @@ test.describe("README screenshots on the phone", () => {
     test("the stream in dark mode", async ({ phone }) => {
         await theme(phone, "obsidian");
         try {
-            await expect.poll(() => phone.has("body.theme-dark")).toBe(true);
+            await phone.untilShown("body.theme-dark");
             await showStream(phone);
             await capture(phone, "stream-dark");
         } finally {
@@ -182,15 +185,24 @@ test.describe("README screenshots on the phone", () => {
     test("search", async ({ phone }) => {
         await click(phone, ACTION("Search"));
         const input = `${SEARCH}:not(.is-closed) input`;
-        await expect.poll(() => phone.has(input)).toBe(true);
+        await phone.untilShown(input);
         await fill(phone, input, "Mara");
         // The third match, in a note the other screenshots don't show.
         const count = () =>
             phone.run((sel: string) => document.querySelector(sel)!.textContent!, `${SEARCH} .document-search-count`);
-        await expect.poll(count).toMatch(/^(\d+ \/ \d+|\d+ notes)$/);
+        const COUNT = `${SEARCH} .document-search-count`;
+        await phone.untilPage(
+            "the search found nothing",
+            (sel: string) => /^(\d+ \/ \d+|\d+ notes)$/.test(document.querySelector(sel)!.textContent!),
+            [COUNT]
+        );
         for (let text = await count(); !/^3 \//.test(text);) {
             await click(phone, `${SEARCH} .document-search-button[aria-label="Next"]`);
-            await expect.poll(count).not.toBe(text);
+            await phone.untilPage(
+                "Next did not move",
+                (sel: string, text: string) => document.querySelector(sel)!.textContent !== text,
+                [COUNT, text]
+            );
             text = await count();
         }
         await phone.rest();
@@ -212,11 +224,13 @@ test.describe("README screenshots on the phone", () => {
         // goes there, not a title.
         await toTop(phone, `${STREAM} .daily-note-block:nth-child(2) .daily-note-header`, 62);
         await click(phone, ACTION("Jump to date"));
-        await expect.poll(() => phone.has(".prompt .suggestion-item")).toBe(true);
+        await phone.untilShown(".prompt .suggestion-item");
         await fill(phone, ".prompt input.prompt-input", "2026-09-1");
-        await expect
-            .poll(() => phone.run(() => document.querySelector(".prompt .suggestion-item")!.textContent))
-            .toBe("2026-09-19");
+        await phone.untilPage(
+            "the jump list did not offer 2026-09-19",
+            () => document.querySelector(".prompt .suggestion-item")!.textContent === "2026-09-19",
+            []
+        );
         try {
             await capture(phone, "jump");
         } finally {
@@ -228,7 +242,7 @@ test.describe("README screenshots on the phone", () => {
     // folded.
     test("linked mentions", async ({ phone }) => {
         const newest = `${STREAM} .daily-note-block:first-child`;
-        await expect.poll(() => phone.has(`${newest} .daily-note-mention`)).toBe(true);
+        await phone.untilShown(`${newest} .daily-note-mention`);
         await center(phone, newest, ".daily-note-mentions");
         await capture(phone, "mentions");
     });
@@ -255,7 +269,7 @@ test.describe("README screenshots on the phone", () => {
             headings.find((h) => h.textContent === "Week in review")!.setAttribute("data-still-start", "");
         }, sunday);
         await toTop(phone, `${sunday} [data-still-start]`, 0);
-        await expect.poll(() => phone.has(`${sunday} :is(.bases-thead, .bases-cards-item)`)).toBe(true);
+        await phone.untilShown(`${sunday} :is(.bases-thead, .bases-cards-item)`);
         await capture(phone, "bases");
     });
 });

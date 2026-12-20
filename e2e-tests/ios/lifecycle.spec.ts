@@ -1,3 +1,4 @@
+import { settleStreams } from "../settle";
 import { test, expect, type Phone, type Place } from "./phone";
 import { SHORT_NOTE, SHORT_NOTE_WITH_BASE } from "./vault";
 
@@ -31,9 +32,9 @@ test("back from another tab, the stream is where it was, with its notes still dr
         await window.app.workspace.getLeaf("tab").openFile(window.app.vault.getFileByPath(path)!, { active: true });
     }, SHORT_NOTE_WITH_BASE);
     try {
-        // Longer than the stream waits for the scroll to stop before it
-        // unloads.
-        await phone.runAsync(() => new Promise((resolve) => setTimeout(resolve, 1000)));
+        // Until what the stream does once scrolling stops, such as unloading,
+        // is done.
+        await phone.runAsync(settleStreams);
 
         const shown = await showStreamAndFollow(phone);
 

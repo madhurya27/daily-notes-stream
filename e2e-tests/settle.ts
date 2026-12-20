@@ -3,9 +3,10 @@
 // from outside its own body.
 
 /**
- * Waits until every stream view has settled: its queue is empty and no timer
- * is due within 10 s. Everything the stream does once scrolling stops runs on
- * a view timer, and none is longer than that but the one at midnight (D-251).
+ * Waits until every stream view has settled: its queue and its search's are
+ * empty, and no timer is due within 10 s. Everything the stream does once
+ * scrolling stops runs on a view timer, and none is longer than that but the
+ * one at midnight (D-251).
  * A scroll or resize the test just made first reaches the stream: the browser
  * delivers both within the next frame, and the check runs in the task after.
  * It waits for the queue and until the last timer is due, then checks again,
@@ -15,8 +16,12 @@ export async function settleStreams(): Promise<void> {
     // Not while a vault opens or the page reloads.
     if (!window.app?.workspace) return;
     const deadline = Date.now() + 15_000;
+    // Until a timer the view has said is due.
+    // eslint-disable-next-line no-restricted-syntax -- the time comes from the view's timers.
     const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     for (;;) {
+        // After the next frame, and what the frame started.
+        // eslint-disable-next-line no-restricted-syntax -- a task after a frame, not a wait.
         await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
         const views = window.app.workspace
             .getLeavesOfType("daily-notes-stream-view")
@@ -24,10 +29,12 @@ export async function settleStreams(): Promise<void> {
         let busy = false;
         let wait = 0;
         for (const view of views) {
-            const queue = view.stream.queue;
+            const { queue } = view.stream;
+            const searching = view.search.queue;
             await queue;
+            await searching;
             const due: number | null = view.timers.lastDueIn(10_000);
-            busy ||= view.stream.queue !== queue || due !== null;
+            busy ||= view.stream.queue !== queue || view.search.queue !== searching || due !== null;
             wait = Math.max(wait, due ?? 0);
         }
         if (!busy) return;

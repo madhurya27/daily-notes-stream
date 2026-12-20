@@ -12,6 +12,8 @@ import {
     DAILY_NOTES_CONFIG,
     clickInHeader,
     untilSettled,
+    untilAnimationsEnd,
+    resizeStream,
 } from "./obsidian";
 
 /**
@@ -89,16 +91,15 @@ test.describe("jump to date", () => {
         await expect(target.locator(".daily-note-title")).toHaveText(oldest);
 
         // Scrolled to, not only loaded: the block ends up at the top of the
-        // pane. Checked repeatedly, because the jump keeps correcting the
-        // scroll as the notes around the target are rendered and push it down.
-        await expect
-            .poll(() =>
-                target.evaluate((el) => {
-                    const scroller = el.closest(".daily-notes-stream-container")!.parentElement!;
-                    return Math.abs(el.getBoundingClientRect().top - window.visibleTop(scroller));
-                })
-            )
-            .toBeLessThan(40);
+        // pane, once the jump has corrected the scroll for the notes rendered
+        // around the target.
+        await untilSettled(page);
+        expect(
+            await target.evaluate((el) => {
+                const scroller = el.closest(".daily-notes-stream-container")!.parentElement!;
+                return Math.abs(el.getBoundingClientRect().top - window.visibleTop(scroller));
+            })
+        ).toBeLessThan(40);
     });
 
     // Only days the vault has a note for are listed, so the reader can no
@@ -158,11 +159,10 @@ test.describe("jump to date", () => {
             await expect(query).toBeFocused();
             return;
         }
-        // Checked for a while, because Obsidian may focus the search field
-        // after it opens.
-        await expect.poll(() => query.evaluate((el) => el === document.activeElement), { timeout: 1000 }).toBe(false);
-        await page.waitForTimeout(500);
-        await expect(query).not.toBeFocused();
+        // Obsidian focuses the field as the list opens, in the same task as
+        // the stream's blur, so a look once it has opened is enough.
+        await untilAnimationsEnd(page);
+        expect(await query.evaluate((el) => el === document.activeElement)).toBe(false);
 
         await query.click();
         await expect(query).toBeFocused();
@@ -213,17 +213,15 @@ test.describe("jump to date", () => {
 
         const icon = prompt.locator(".daily-notes-jump-calendar");
 
-        // Checked repeatedly, because on mobile the prompt slides up from below
-        // the screen.
-        await expect
-            .poll(async () => {
-                const box = (await icon.boundingBox())!;
-                return page.evaluate(
-                    ({ x, y }) => document.elementFromPoint(x, y)?.matches('input[type="date"]') ?? false,
-                    { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-                );
+        // On mobile the prompt slides up from below the screen.
+        await untilAnimationsEnd(page);
+        const box = (await icon.boundingBox())!;
+        expect(
+            await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.matches('input[type="date"]') ?? false, {
+                x: box.x + box.width / 2,
+                y: box.y + box.height / 2,
             })
-            .toBe(true);
+        ).toBe(true);
     });
 
     // iOS draws a date input at its own width, whatever its box says. One that
@@ -235,15 +233,14 @@ test.describe("jump to date", () => {
         await prompt.locator(".daily-notes-jump-picker").evaluate((el) => (el.style.minWidth = "240px"));
         const clear = prompt.locator(".search-input-clear-button");
 
-        await expect
-            .poll(async () => {
-                const box = (await clear.boundingBox())!;
-                return page.evaluate(
-                    ({ x, y }) => document.elementFromPoint(x, y)?.matches(".search-input-clear-button") ?? false,
-                    { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-                );
-            })
-            .toBe(true);
+        await untilAnimationsEnd(page);
+        const box = (await clear.boundingBox())!;
+        expect(
+            await page.evaluate(
+                ({ x, y }) => document.elementFromPoint(x, y)?.matches(".search-input-clear-button") ?? false,
+                { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+            )
+        ).toBe(true);
     });
 
     // iOS fills an empty date input with today's date when its picker opens.
@@ -397,15 +394,16 @@ test.describe("jump to date", () => {
                 expect((await readingPoint(container)).unloadedAbove).toBeGreaterThan(0);
                 const widthBefore = await container.evaluate((column) => column.clientWidth);
 
-                const width = testInfo.project.name === "mobile" ? await turnPhone(page) : await openRightSidebar(page);
+                let width: { restore(): Promise<unknown> } | undefined;
                 try {
-                    await expect.poll(() => container.evaluate((column) => column.clientWidth)).not.toBe(widthBefore);
-                    // Obsidian reports the resize late, and the shift moves
-                    // into the scroll once it stops.
-                    await page.waitForTimeout(1000);
+                    await resizeStream(page, async () => {
+                        width =
+                            testInfo.project.name === "mobile" ? await turnPhone(page) : await openRightSidebar(page);
+                    });
+                    expect(await container.evaluate((column) => column.clientWidth)).not.toBe(widthBefore);
                     expect(await titleTop()).toBeCloseTo(before, 0);
                 } finally {
-                    await width.restore();
+                    if (width) await resizeStream(page, () => width!.restore());
                 }
             } finally {
                 await restoreScrollAnchoring(page);
@@ -438,7 +436,7 @@ test.describe("jump to date", () => {
             await jumpTo(page, date);
             const slot = container.locator(`.daily-note-block[data-source-path="${path}"] .daily-note-base`);
             await expect(slot.locator(".bases-cards-item[draggable]").first()).toBeVisible();
-            await page.waitForTimeout(1000);
+            await untilSettled(page);
             /** How far down the Base the pane's top is. */
             const through = () =>
                 slot.evaluate((el) => {
@@ -451,7 +449,7 @@ test.describe("jump to date", () => {
                 const { top, height } = el.getBoundingClientRect();
                 pane.scrollTop += top + height / 2 - window.visibleTop(pane);
             });
-            await page.waitForTimeout(1000);
+            await untilSettled(page);
             expect(await through()).toBeCloseTo(0.5, 1);
 
             // Two frames after the table starts being held at the cards'
@@ -474,17 +472,19 @@ test.describe("jump to date", () => {
                         tick();
                     })
             );
-            const width = await turnPhone(page);
+            let width: { restore(): Promise<unknown> } | undefined;
             try {
+                // Held until Bases fills it, then moved into the scroll once
+                // scrolling stops.
+                await resizeStream(page, async () => {
+                    width = await turnPhone(page);
+                });
                 const { paneAt, drawn } = await whileHeld;
                 expect(paneAt).toBeLessThan(drawn);
                 await expect(slot.locator(".bases-thead")).toBeVisible();
-                // Held until Bases fills it, then moved into the scroll once
-                // scrolling stops.
-                await page.waitForTimeout(3000);
                 expect(await through()).toBeCloseTo(0.5, 1);
             } finally {
-                await width.restore();
+                if (width) await resizeStream(page, () => width!.restore());
             }
         } finally {
             await restoreScrollAnchoring(page);
@@ -556,7 +556,7 @@ test.describe("jump to date", () => {
             await jumpTo(page, date);
             const slot = container.locator(`.daily-note-block[data-source-path="${path}"] .daily-note-base`);
             await expect(slot.locator(".bases-cards-item[draggable]").first()).toBeVisible();
-            await page.waitForTimeout(1000);
+            await untilSettled(page);
             /** How far down the Base the pane's top is. */
             const through = () =>
                 slot.evaluate((el) => {
@@ -571,20 +571,22 @@ test.describe("jump to date", () => {
                 const bottom = el.getBoundingClientRect().bottom - window.visibleTop(pane);
                 pane.scrollTop += bottom - 0.4 * pane.clientHeight;
             });
-            await page.waitForTimeout(1000);
+            await untilSettled(page);
             const before = await through();
             expect(before).toBeGreaterThan(0);
             expect(before).toBeLessThan(1);
 
-            const width = await turnPhone(page);
+            let width: { restore(): Promise<unknown> } | undefined;
             try {
-                await expect(slot.locator(".bases-thead")).toBeVisible();
                 // Held until Bases fills it, then moved into the scroll once
                 // scrolling stops.
-                await page.waitForTimeout(3000);
+                await resizeStream(page, async () => {
+                    width = await turnPhone(page);
+                });
+                await expect(slot.locator(".bases-thead")).toBeVisible();
                 expect(await through()).toBeCloseTo(before, 1);
             } finally {
-                await width.restore();
+                if (width) await resizeStream(page, () => width!.restore());
             }
         } finally {
             await restoreScrollAnchoring(page);

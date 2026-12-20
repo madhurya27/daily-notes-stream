@@ -126,6 +126,9 @@ last, once the others are fixed.
 
 How the checks run, not the plugin.
 
+- [ ] Find where `ios/far-runs.spec.ts` spends its time on an iPad: 19.5 to 28 s
+      in either orientation, with only two flicks. Time each step; the setup's
+      wait for a hidden part (up to 60 s) is the likely one.
 - [ ] Save each `test:*` script's full output to `.dev/logs/<script>-<time>.log`
       by default, still shown in the terminal, so no run overwrites another's
       log. Playwright already keeps each run's report and artifacts apart; the

@@ -21,33 +21,31 @@ test("a long press on a daily note in the file explorer, then Show in stream, op
         window.app.commands.executeCommandById("file-explorer:reveal-active-file");
     }, SHORT_NOTE);
     const entry = `.nav-file-title[data-path="${SHORT_NOTE}"]`;
-    await expect.poll(() => phone.has(entry), "the file explorer never showed the note").toBe(true);
+    await phone.untilShown(entry, "the file explorer never showed the note");
     // Revealed, the note sits at the list's bottom edge, under the explorer's
     // floating buttons, which would take the press.
     await phone.run((sel: string) => document.querySelector(sel)!.scrollIntoView({ block: "center" }), entry);
 
     await phone.longPress(entry);
-    await expect
-        .poll(() =>
-            phone.run((mark: string) => {
-                const item = [...document.querySelectorAll(".menu-item")].find(
-                    (el) => el.textContent?.trim() === "Show in stream"
-                );
-                item?.setAttribute("data-test", "show-in-stream");
-                return !!document.querySelector(mark);
-            }, SHOW_IN_STREAM)
-        )
-        .toBe(true);
+    await phone.untilPage(
+        "the menu had no Show in stream",
+        (mark: string) => {
+            const item = [...document.querySelectorAll(".menu-item")].find(
+                (el) => el.textContent?.trim() === "Show in stream"
+            );
+            item?.setAttribute("data-test", "show-in-stream");
+            return !!document.querySelector(mark);
+        },
+        [SHOW_IN_STREAM]
+    );
     await phone.tap(SHOW_IN_STREAM);
 
-    await expect
-        .poll(() =>
-            phone.run((path: string) => {
-                const block = document.querySelector(`.daily-note-block[data-source-path="${path}"]`);
-                if (!block) return Infinity;
-                const pane = block.closest(".daily-notes-stream-container")!.parentElement!;
-                return Math.abs(block.getBoundingClientRect().top - window.visibleTop(pane));
-            }, SHORT_NOTE)
-        )
-        .toBeLessThan(40);
+    await phone.untilShown(`.daily-note-block[data-source-path="${SHORT_NOTE}"]`);
+    await phone.rest();
+    const off = await phone.run((path: string) => {
+        const block = document.querySelector(`.daily-note-block[data-source-path="${path}"]`)!;
+        const pane = block.closest(".daily-notes-stream-container")!.parentElement!;
+        return Math.abs(block.getBoundingClientRect().top - window.visibleTop(pane));
+    }, SHORT_NOTE);
+    expect(off).toBeLessThan(40);
 });

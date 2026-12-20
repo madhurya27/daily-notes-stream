@@ -1,29 +1,24 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, clickInHeader, openStream, restoreNote, untilSettled, writeNote } from "./obsidian";
+import {
+    test,
+    expect,
+    clickInHeader,
+    openStream,
+    restoreNote,
+    setPluginSettings,
+    untilSettled,
+    writeNote,
+    scrollToNote,
+    scrollTitleToMiddle,
+    resizeStream,
+    untilScrollEnds,
+    untilAnimationsEnd,
+} from "./obsidian";
 
 // The stream's header shows the note being read; its tab keeps the stream's
 // name (D-254).
 
 const STREAM = '.workspace-leaf-content[data-type="daily-notes-stream-view"]';
-
-/**
- * Scrolls until `path`'s top stays a fifth of the way down, below the note
- * above. Notes above change height as they render, so one scroll may not land.
- */
-async function scrollToNote(container: Locator, path: string) {
-    const block = container.locator(`.daily-note-block[data-source-path="${path}"]`);
-    await expect
-        .poll(() =>
-            block.evaluate((el) => {
-                const pane = el.closest(".view-content")!;
-                const offset = el.getBoundingClientRect().top - window.visibleTop(pane);
-                const off = offset - pane.clientHeight * 0.2;
-                pane.scrollTop += off;
-                return Math.abs(off) < 2;
-            })
-        )
-        .toBe(true);
-}
 
 test("shows the note being read in the header, and follows the scroll", async ({ obsidian }) => {
     const { page } = obsidian;
@@ -45,12 +40,7 @@ test("shows the date short with Short dates in the header", async ({ obsidian })
     const title = page.locator(`${STREAM} .view-header-title`);
     await expect(title).toHaveText("2026-03-11");
 
-    const shortDates = (on: boolean) =>
-        page.evaluate(async (on) => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.shortHeaderDates = on;
-            await plugin.saveSettings();
-        }, on);
+    const shortDates = (shortHeaderDates: boolean) => setPluginSettings(page, { shortHeaderDates });
     await shortDates(true);
     await expect(title).toHaveText(/^11 Mar( 2026)?$/);
 
@@ -69,25 +59,6 @@ test("keeps the stream's name in its tab", async ({ obsidian }, testInfo) => {
     await expect(page.locator(`${STREAM} .view-header-title`)).toHaveText("2026-03-11");
     await expect(tab.locator(".workspace-tab-header-inner-title")).toHaveText("Daily Notes Stream");
 });
-
-/**
- * Scrolls until the top of `path`'s title stays `by` px below the middle of
- * what shows of the pane, or above it for a negative `by`.
- */
-async function scrollTitleToMiddle(container: Locator, path: string, by: number) {
-    const title = container.locator(`.daily-note-block[data-source-path="${path}"] > .daily-note-header`);
-    await expect
-        .poll(() =>
-            title.evaluate((el, by) => {
-                const pane = el.closest(".view-content")!;
-                const middle = (window.visibleTop(pane) + pane.getBoundingClientRect().bottom) / 2;
-                const off = el.getBoundingClientRect().top - middle - by;
-                pane.scrollTop += off;
-                return Math.abs(off) < 2;
-            }, by)
-        )
-        .toBe(true);
-}
 
 /**
  * Once the stream settles: the header's title, and the name of the note under
@@ -174,12 +145,12 @@ test.describe("when the layout moves without a scroll", () => {
         await scrollTitleToMiddle(container, BELOW, -40);
         expect(await titleAndMiddle(page)).toEqual({ title: "2026-03-11", middle: "2026-03-11" });
 
-        await page.evaluate(() => window.app.workspace.rightSplit.expand());
+        await resizeStream(page, () => page.evaluate(() => window.app.workspace.rightSplit.expand()));
 
         // Resizing is the reader's own action, so the header follows (D-273).
         // The text above rewraps taller, and the note above reaches the middle
         // once the sidebar is open.
-        await expect.poll(() => titleAndMiddle(page)).toEqual({ title: "2026-03-12", middle: "2026-03-12" });
+        expect(await titleAndMiddle(page)).toEqual({ title: "2026-03-12", middle: "2026-03-12" });
     });
 });
 
@@ -316,13 +287,16 @@ test.describe("names the note a jump or a search step goes to", () => {
         expect(jumped.title).toBe("2026-03-08");
         expect(jumped.middle, "a short note, below the middle").not.toBe("2026-03-08");
 
+        // On mobile, the prompt's dimmed backdrop takes the wheel until it has
+        // slid away.
+        await untilAnimationsEnd(page);
         const pane = page.locator(`${STREAM} .view-content`);
         const scrollTop = () => pane.evaluate((el) => el.scrollTop);
         const before = await scrollTop();
         const box = (await pane.boundingBox())!;
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await page.mouse.wheel(0, 40);
-        await expect.poll(scrollTop).not.toBe(before);
+        await untilScrollEnds(pane, () => page.mouse.wheel(0, 40));
+        expect(await scrollTop()).not.toBe(before);
         const scrolled = await titleAndMiddle(page);
         expect(scrolled.title).toBe(scrolled.middle);
     });

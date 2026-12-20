@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openStream, withSetting } from "./obsidian";
+import { test, expect, openStream, untilOpened, withSetting } from "./obsidian";
 
 /**
  * Where each open note is: its path, and whether its leaf is in the stream's
@@ -43,24 +43,23 @@ test.describe("links in a note", () => {
 
     test("open the linked note in the stream's tab, which Back returns to", async ({ obsidian }) => {
         const { page } = obsidian;
-        await (await firstLink(page, "Reading list")).click();
+        const link = await firstLink(page, "Reading list");
+        await untilOpened(page, "Reading list.md", () => link.click());
 
-        await expect
-            .poll(async () => (await openNotes(page)).map((n: { path?: string }) => n.path))
-            .toEqual(["Reading list.md"]);
+        expect((await openNotes(page)).map((n: { path?: string }) => n.path)).toEqual(["Reading list.md"]);
         expect(await streamIsOpen(page)).toBe(false);
 
-        await page.evaluate(() => window.app.commands.executeCommandById("app:go-back"));
-        await expect.poll(() => streamIsOpen(page)).toBe(true);
+        // What Back does, awaited.
+        await page.evaluate(() => window.app.workspace.activeLeaf.history.back());
+        expect(await streamIsOpen(page)).toBe(true);
     });
 
     test("create a missing note in the stream's tab", async ({ obsidian }) => {
         const { page } = obsidian;
-        await (await firstLink(page, "Someday")).click();
+        const link = await firstLink(page, "Someday");
+        await untilOpened(page, "Someday.md", () => link.click());
 
-        await expect
-            .poll(async () => (await openNotes(page)).map((n: { path?: string }) => n.path))
-            .toEqual(["Someday.md"]);
+        expect((await openNotes(page)).map((n: { path?: string }) => n.path)).toEqual(["Someday.md"]);
         expect(await streamIsOpen(page)).toBe(false);
         await page.evaluate(async () => {
             await window.app.vault.delete(window.app.vault.getFileByPath("Someday.md")!);
@@ -69,9 +68,10 @@ test.describe("links in a note", () => {
 
     test("open the linked note at the heading it names", async ({ obsidian }) => {
         const { page } = obsidian;
-        await (await firstLink(page, "what's next")).click();
+        const link = await firstLink(page, "what's next");
+        await untilOpened(page, "Reading list.md", () => link.click());
 
-        await expect.poll(() => activeNote(page)).toBe("Reading list.md");
+        expect(await activeNote(page)).toBe("Reading list.md");
         const note = page.locator(".workspace-leaf.mod-active .markdown-source-view");
         await expect(note.getByText("Middlemarch")).toBeInViewport();
     });
@@ -79,23 +79,26 @@ test.describe("links in a note", () => {
     test("open in a split when mod-alt-clicked", async ({ obsidian, mobileLayout }) => {
         test.skip(mobileLayout, "a phone has no splits");
         const { page } = obsidian;
-        await (await firstLink(page, "Reading list")).click({ modifiers: ["ControlOrMeta", "Alt"] });
+        const link = await firstLink(page, "Reading list");
+        await untilOpened(page, "Reading list.md", () => link.click({ modifiers: ["ControlOrMeta", "Alt"] }));
 
-        await expect.poll(() => openNotes(page)).toEqual([{ path: "Reading list.md", besideStream: false }]);
+        expect(await openNotes(page)).toEqual([{ path: "Reading list.md", besideStream: false }]);
     });
 
     test("open in a new tab when mod-clicked, keeping the stream", async ({ obsidian }) => {
         const { page } = obsidian;
-        await (await firstLink(page, "Reading list")).click({ modifiers: ["ControlOrMeta"] });
+        const link = await firstLink(page, "Reading list");
+        await untilOpened(page, "Reading list.md", () => link.click({ modifiers: ["ControlOrMeta"] }));
 
-        await expect.poll(() => openNotes(page)).toEqual([{ path: "Reading list.md", besideStream: true }]);
+        expect(await openNotes(page)).toEqual([{ path: "Reading list.md", besideStream: true }]);
     });
 
     test("open in a new tab when middle-clicked", async ({ obsidian }) => {
         const { page } = obsidian;
-        await (await firstLink(page, "Reading list")).click({ button: "middle" });
+        const link = await firstLink(page, "Reading list");
+        await untilOpened(page, "Reading list.md", () => link.click({ button: "middle" }));
 
-        await expect.poll(() => openNotes(page)).toEqual([{ path: "Reading list.md", besideStream: true }]);
+        expect(await openNotes(page)).toEqual([{ path: "Reading list.md", besideStream: true }]);
     });
 
     test("offer the linked note's file menu on right-click", async ({ obsidian, mobileLayout }) => {
@@ -116,6 +119,7 @@ test.describe("links in a note", () => {
             // Obsidian shows the menu at once, but listens for Escape only
             // from a timer it starts then. A timer started after it runs after
             // it.
+            // eslint-disable-next-line no-restricted-syntax -- runs after Obsidian's timer, not a wait.
             await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
             // A phone's menu is a sheet over a background, and ignores Escape.
@@ -136,9 +140,9 @@ test.describe("links in a note", () => {
             await expect(menu.getByText("Bookmark...")).toHaveCount(0);
             await expect(menu.getByText("Rename...")).toHaveCount(0);
 
-            await menu.getByText("Open in new tab").click();
+            await untilOpened(page, "Someday.md", () => menu.getByText("Open in new tab").click());
 
-            await expect.poll(() => openNotes(page)).toEqual([{ path: "Someday.md", besideStream: true }]);
+            expect(await openNotes(page)).toEqual([{ path: "Someday.md", besideStream: true }]);
             expect(await streamIsOpen(page)).toBe(true);
         }).finally(() =>
             page.evaluate(async () => {

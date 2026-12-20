@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { mkdirSync } from "fs";
 import { join, resolve } from "path";
-import { test, expect, openStream, clickInHeader } from "./obsidian";
+import { test, expect, openStream, clickInHeader, untilSettled, untilAnimationsEnd } from "./obsidian";
 import { prepareDemo } from "./demo";
 
 /**
@@ -35,10 +35,20 @@ async function placeNote(page: Page, path: string, fraction: number): Promise<vo
  */
 async function dressWindow(page: Page): Promise<void> {
     await page.evaluate(
-        async ({ width, height }) => window.electron.remote.getCurrentWindow().setContentSize(width, height),
+        ({ width, height }) =>
+            new Promise<void>((resized) => {
+                const heard = () => {
+                    if (window.innerWidth !== width) return;
+                    window.removeEventListener("resize", heard);
+                    resized();
+                };
+                window.addEventListener("resize", heard);
+                window.electron.remote.getCurrentWindow().setContentSize(width, height);
+                // Already that size: no resize comes.
+                heard();
+            }),
         WINDOW
     );
-    await page.waitForFunction(({ width }) => window.innerWidth === width, WINDOW);
     await page.evaluate(() => {
         document.head.appendChild(document.createElement("style")).textContent = ".status-bar { display: none; }";
     });
@@ -46,7 +56,8 @@ async function dressWindow(page: Page): Promise<void> {
 
 /** The stream's pane, including its tab bar. */
 async function capture(page: Page, name: string): Promise<void> {
-    await page.waitForTimeout(1000);
+    await untilSettled(page);
+    await untilAnimationsEnd(page);
     const path = join(OUT, `${name}-desktop.png`);
     const clip = await page.locator(".workspace-split.mod-root").boundingBox();
     if (!clip) throw new Error("the stream's pane is not on screen");

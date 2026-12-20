@@ -11,6 +11,7 @@ import {
     writeNote,
     unloadFar,
     untilSettled,
+    scrollToEndUntil,
 } from "./obsidian";
 import { longNote } from "./long-note";
 
@@ -132,15 +133,7 @@ function comeUpInto(pane: Locator, glide = 0): Promise<{ frames: Frame[]; throug
  * scrolling.
  */
 async function goBelow(page: Page, pane: Locator, note: Locator) {
-    await expect
-        .poll(
-            async () => {
-                await pane.evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: "instant" }));
-                return /is-far|is-unloaded/.test((await note.getAttribute("class"))!);
-            },
-            { timeout: 30_000 }
-        )
-        .toBe(true);
+    await scrollToEndUntil(pane, async () => /is-far|is-unloaded/.test((await note.getAttribute("class"))!));
     // A note never drawn is already empty.
     if ((await note.getAttribute("class"))!.includes("is-far")) await unloadFar(note);
     await untilSettled(page);

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, atTextScale, openStream, restoreNote, writeNote } from "./obsidian";
+import { test, expect, atTextScale, openStream, restoreNote, writeNote, untilSettled } from "./obsidian";
 
 /** Newer than every test note, so it is first in the stream. */
 const NOTE = "Notes/2026-03-15.md";
@@ -101,7 +101,8 @@ test.describe("text size", () => {
 
             await addTheme(page);
 
-            await expect.poll(size).toBe(themed.trim());
+            await untilSettled(page);
+            expect(await size()).toBe(themed.trim());
         }).finally(async () => {
             await removeTheme(page);
             await restoreNote(page, NOTE, before);

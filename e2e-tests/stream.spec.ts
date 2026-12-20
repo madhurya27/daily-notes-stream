@@ -13,9 +13,11 @@ import {
     DAILY_NOTES_CONFIG,
     LAYOUT_VIEWPORT,
     untilSettled,
+    setPluginSettings,
     todayNote,
     writeNote,
     restoreNote,
+    untilIndexed,
 } from "./obsidian";
 
 test.describe("daily notes stream in real Obsidian", () => {
@@ -329,12 +331,7 @@ test.describe("daily notes stream in real Obsidian", () => {
         obsidian,
     }) => {
         const { page } = obsidian;
-        const setLineColor = (color: string) =>
-            page.evaluate(async (color) => {
-                const plugin = window.app.plugins.plugins["daily-notes-stream"];
-                plugin.settings.lineColor = color as typeof plugin.settings.lineColor;
-                await plugin.saveSettings();
-            }, color);
+        const setLineColor = (lineColor: string) => setPluginSettings(page, { lineColor });
         const block = (await openStream(page)).locator(".daily-note-block").first();
         const accent = await colorOf(block, "color-mix(in srgb, var(--text-accent) 60%, transparent)");
         const divider = await block.evaluate((el) => {
@@ -346,7 +343,7 @@ test.describe("daily notes stream in real Obsidian", () => {
 
         await setLineColor("accent");
         try {
-            await expect.poll(() => block.evaluate((el) => getComputedStyle(el).borderBottomColor)).toBe(accent);
+            expect(await block.evaluate((el) => getComputedStyle(el).borderBottomColor)).toBe(accent);
             expect(accent).not.toBe(divider);
         } finally {
             await setLineColor("neutral");
@@ -465,9 +462,9 @@ test.describe("daily notes stream in real Obsidian", () => {
             const image = container.locator('.daily-note-block[data-source-path="Notes/2026-03-20.md"] img');
 
             await expect(image).toBeVisible();
-            await expect
-                .poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
-                .toBe(120);
+            // Resolves once the image has loaded and can be drawn.
+            await image.evaluate((img: HTMLImageElement) => img.decode());
+            expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(120);
         } finally {
             await page.evaluate(async () => {
                 for (const path of ["Notes/2026-03-20.md", "Embedded dot.svg"])
@@ -502,7 +499,8 @@ test.describe("daily notes stream in real Obsidian", () => {
             await expect(blocks.first()).toHaveAttribute("data-source-path", notes.at(-1)!);
             // Not scrolled: a batch of ten short notes does not fill the
             // window.
-            await expect.poll(() => blocks.count()).toBeGreaterThan(10);
+            await untilSettled(page);
+            expect(await blocks.count()).toBeGreaterThan(10);
             expect(await container.evaluate((el) => el.parentElement!.scrollTop)).toBe(0);
         } finally {
             await resize(viewport.height);
@@ -580,6 +578,7 @@ test.describe("daily notes stream in real Obsidian", () => {
                 const block = el.querySelector(".daily-note-block")!;
                 for (let i = 0; i < 40; i++) {
                     el.scrollBy(0, i % 2 ? 1 : -1);
+                    // eslint-disable-next-line no-restricted-syntax -- a scroll's pace, not a wait.
                     await new Promise((resolve) => setTimeout(resolve, 25));
                     if (block.classList.contains("is-unloaded")) return false;
                 }
@@ -609,6 +608,7 @@ test.describe("daily notes stream in real Obsidian", () => {
                         0,
                         el.scrollTop < target - 1 ? Math.min(200, target - el.scrollTop) : step % 2 ? 1 : -1
                     );
+                    // eslint-disable-next-line no-restricted-syntax -- a scroll's pace, not a wait.
                     await new Promise((resolve) => setTimeout(resolve, 16));
                     if (top.classList.contains("is-unloaded")) return true;
                 }
@@ -696,6 +696,7 @@ test.describe("daily notes stream in real Obsidian", () => {
                 try {
                     while (el.scrollTop < target - 1) {
                         el.scrollBy(0, Math.min(200, target - el.scrollTop));
+                        // eslint-disable-next-line no-restricted-syntax -- a scroll's pace, not a wait.
                         await new Promise((resolve) => setTimeout(resolve, 16));
                         if (top.className !== classes) record("glide");
                         if (!crossed && el.scrollTop > hiding) {
@@ -798,7 +799,8 @@ test.describe("daily notes stream in real Obsidian", () => {
             // The notes above are rendered as it is scrolled to, and grow
             // taller than their empty blocks. This is the first thing the
             // anchor has to correct.
-            await expect.poll(top).toBeCloseTo(0, 0);
+            await untilSettled(page);
+            expect(await top()).toBeCloseTo(0, 0);
             const before = await top();
 
             const grew = await blocks.first().evaluate(async (el) => {
@@ -911,13 +913,13 @@ test.describe("daily notes stream in real Obsidian", () => {
                 const pane = container.locator("xpath=..");
                 // At the end, and not scrolling. The note is pinned at its new
                 // height one report later.
-                await expect
-                    .poll(async () => {
-                        await pane.evaluate((el) => (el.scrollTop = el.scrollHeight));
-                        await page.waitForTimeout(400);
-                        return pane.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
-                    })
-                    .toBeLessThanOrEqual(1);
+                for (let scroll = 0; scroll < 2; scroll++) {
+                    await pane.evaluate((el) => (el.scrollTop = el.scrollHeight));
+                    await untilSettled(page);
+                }
+                expect(
+                    await pane.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)
+                ).toBeLessThanOrEqual(1);
                 await expect(container).not.toHaveClass(/is-scroll-shifted/);
 
                 // How far the pane's bottom shows past the stream's end, not
@@ -1309,9 +1311,9 @@ test.describe("daily notes stream in real Obsidian", () => {
             await window.app.vault.create("Notes/2026-03-26.png", "not markdown either");
         });
 
-        // Give the vault events time to do the wrong thing, if they are going
-        // to.
-        await page.waitForTimeout(1000);
+        // The stream has heard of both files once Obsidian has indexed them.
+        await untilIndexed(page);
+        await untilSettled(page);
         await expect(container.locator(".daily-note-title").first()).toHaveText("2026-03-14");
         await expect(container.locator(".daily-note-block")).toHaveCount(10);
 
@@ -1429,12 +1431,7 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("keeps the properties panel collapsed across a re-render", async ({ obsidian }) => {
         const { page } = obsidian;
-        await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            plugin.settings.propertiesCollapsed = false;
-            await plugin.saveSettings();
-        });
+        await setPluginSettings(page, { showProperties: true, propertiesCollapsed: false });
         const container = await openStream(page);
         const firstNote = container.locator(".daily-note-block").first();
         const panel = firstNote.locator(".metadata-container");
@@ -1458,11 +1455,7 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("lines the properties header up with the properties, not inside them", async ({ obsidian }) => {
         const { page } = obsidian;
-        await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            await plugin.saveSettings();
-        });
+        await setPluginSettings(page, { showProperties: true });
         const container = await openStream(page);
         const block = container.locator(".daily-note-block").first();
         const panel = block.locator(".metadata-container");
@@ -1490,11 +1483,7 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("keeps the properties box centered on the note", async ({ obsidian }) => {
         const { page } = obsidian;
-        await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            await plugin.saveSettings();
-        });
+        await setPluginSettings(page, { showProperties: true });
         const container = await openStream(page);
         const block = container.locator(".daily-note-block").first();
         const box = block.locator(".metadata-content").first();
@@ -1511,11 +1500,7 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("reveals the properties chevron on hover, as Obsidian does", async ({ obsidian }) => {
         const { page } = obsidian;
-        await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            await plugin.saveSettings();
-        });
+        await setPluginSettings(page, { showProperties: true });
         const container = await openStream(page);
         const heading = container.locator(".metadata-properties-heading").first();
         const chevron = heading.locator("> .collapse-indicator");
@@ -1531,11 +1516,7 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("keeps the properties chevron inside the note", async ({ obsidian }) => {
         const { page } = obsidian;
-        await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            await plugin.saveSettings();
-        });
+        await setPluginSettings(page, { showProperties: true });
         const container = await openStream(page);
         const block = container.locator(".daily-note-block").first();
         const chevron = block.locator(".metadata-properties-heading > .collapse-indicator");
@@ -1709,11 +1690,8 @@ test.describe("daily notes stream in real Obsidian", () => {
         }) => {
             const { page } = obsidian;
             const note = "Notes/2026-09-25.md";
+            await setPluginSettings(page, { showProperties: true, propertiesCollapsed: false });
             await page.evaluate(async (text) => {
-                const plugin = window.app.plugins.plugins["daily-notes-stream"];
-                plugin.settings.showProperties = true;
-                plugin.settings.propertiesCollapsed = false;
-                await plugin.saveSettings();
                 await window.app.vault.create("Notes/2026-09-25.md", `---\nmood: calm\n---\n\n${text}\n\nMore.\n`);
             }, first);
             try {
@@ -1737,11 +1715,7 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("sets the properties heading on the same line as the note's own headings", async ({ obsidian }) => {
         const { page } = obsidian;
-        await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            await plugin.saveSettings();
-        });
+        await setPluginSettings(page, { showProperties: true });
         const container = await openStream(page);
         const block = container.locator(".daily-note-block").first();
         await expect(block.locator(".metadata-properties-title")).toBeVisible();
@@ -1767,12 +1741,7 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("renders the properties panel at the size Obsidian's own does", async ({ obsidian }) => {
         const { page } = obsidian;
-        await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            plugin.settings.propertiesCollapsed = false;
-            await plugin.saveSettings();
-        });
+        await setPluginSettings(page, { showProperties: true, propertiesCollapsed: false });
 
         // The panel Obsidian draws for the same note, to compare the stream's
         // with. Every rule for these classes is already in Obsidian's
@@ -1820,12 +1789,7 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("shows the icon Obsidian's own properties panel shows for each key", async ({ obsidian }) => {
         const { page } = obsidian;
-        await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            plugin.settings.propertiesCollapsed = false;
-            await plugin.saveSettings();
-        });
+        await setPluginSettings(page, { showProperties: true, propertiesCollapsed: false });
 
         // setIcon names the svg after the icon it drew. The two panels label a
         // row differently: Obsidian with an attribute, and the stream with the
@@ -1898,12 +1862,7 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("opens the search pane on a tag pill in the properties panel", async ({ obsidian }) => {
         const { page } = obsidian;
-        await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            plugin.settings.propertiesCollapsed = false;
-            await plugin.saveSettings();
-        });
+        await setPluginSettings(page, { showProperties: true, propertiesCollapsed: false });
         const container = await openStream(page);
 
         await closeSearchPanes(page);
@@ -1917,12 +1876,7 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("draws a tag property as the pill Obsidian's own panel draws", async ({ obsidian }) => {
         const { page } = obsidian;
-        await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            plugin.settings.propertiesCollapsed = false;
-            await plugin.saveSettings();
-        });
+        await setPluginSettings(page, { showProperties: true, propertiesCollapsed: false });
 
         // Only what the tag styles decide. A pill's own box cannot be compared:
         // its width depends on its word, and Obsidian's editable pill is made
@@ -1973,11 +1927,8 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("marks the tag pills invalid that Obsidian's own panel marks", async ({ obsidian }) => {
         const { page } = obsidian;
+        await setPluginSettings(page, { showProperties: true, propertiesCollapsed: false });
         await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            plugin.settings.propertiesCollapsed = false;
-            await plugin.saveSettings();
             const tags = [
                 "work",
                 "#work",
@@ -2034,11 +1985,8 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("types a scalar tags value and a legacy tag key as Obsidian's own panel does", async ({ obsidian }) => {
         const { page } = obsidian;
+        await setPluginSettings(page, { showProperties: true, propertiesCollapsed: false });
         await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            plugin.settings.propertiesCollapsed = false;
-            await plugin.saveSettings();
             await window.app.vault.create("Notes/2026-03-20.md", "---\ntags: work\ntag: solo\n---\n\nA day.\n");
         });
 
@@ -2069,12 +2017,7 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("centers a property's icon on the words in its row", async ({ obsidian }) => {
         const { page } = obsidian;
-        await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            plugin.settings.propertiesCollapsed = false;
-            await plugin.saveSettings();
-        });
+        await setPluginSettings(page, { showProperties: true, propertiesCollapsed: false });
         const container = await openStream(page);
         const panel = container.locator(".metadata-container").first();
         if (await panel.evaluate((el) => el.classList.contains("is-collapsed"))) {
@@ -2109,10 +2052,8 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("draws no properties panel for a note without frontmatter", async ({ obsidian }) => {
         const { page } = obsidian;
+        await setPluginSettings(page, { showProperties: true });
         await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            await plugin.saveSettings();
             await window.app.vault.create("Notes/2026-03-15.md", "## Plain\n\nNo properties here.\n");
         });
         try {
@@ -2130,17 +2071,14 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("collapses the properties box away entirely", async ({ obsidian }) => {
         const { page } = obsidian;
-        await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            plugin.settings.propertiesCollapsed = false;
-            await plugin.saveSettings();
-        });
+        await setPluginSettings(page, { showProperties: true, propertiesCollapsed: false });
         const container = await openStream(page);
         const block = container.locator(".daily-note-block").first();
         const panel = block.locator(".metadata-container");
         const heading = panel.locator(".metadata-properties-heading");
         if (await panel.evaluate((el) => el.classList.contains("is-collapsed"))) await heading.click();
+        // On a phone, notes settle for about a second after opening (D-254).
+        await untilSettled(page);
 
         const expandedTop = (await heading.boundingBox())!.y;
         await heading.click();
@@ -2159,11 +2097,7 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("draws no focus ring when the properties heading is clicked", async ({ obsidian }) => {
         const { page } = obsidian;
-        await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            await plugin.saveSettings();
-        });
+        await setPluginSettings(page, { showProperties: true });
         const container = await openStream(page);
         const heading = container.locator(".metadata-properties-heading").first();
         await heading.click();
@@ -2177,11 +2111,7 @@ test.describe("daily notes stream in real Obsidian", () => {
 
     test("does not offer a pointer on property icons nothing can click", async ({ obsidian }) => {
         const { page } = obsidian;
-        await page.evaluate(async () => {
-            const plugin = window.app.plugins.plugins["daily-notes-stream"];
-            plugin.settings.showProperties = true;
-            await plugin.saveSettings();
-        });
+        await setPluginSettings(page, { showProperties: true });
         const container = await openStream(page);
         const panel = container.locator(".metadata-container").first();
         // Fold state is saved for each note, and an earlier test may have left

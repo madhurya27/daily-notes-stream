@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openStream, SEEDED_DAYS, STREAM } from "./obsidian";
+import { test, expect, openStream, SEEDED_DAYS, STREAM, untilSettled } from "./obsidian";
 
 /**
  * A pop-out window is a separate page, with its own document, timers and
@@ -95,9 +95,10 @@ test.describe("the stream in a pop-out window", () => {
 
         // Painted from the pop-out's own registry, because the main window's
         // registry paints nothing there.
-        await expect
-            .poll(() => popOut.evaluate(() => CSS.highlights.get("daily-notes-search-match")?.size ?? 0))
-            .toBeGreaterThan(0);
+        await untilSettled(obsidian.page);
+        expect(await popOut.evaluate(() => CSS.highlights.get("daily-notes-search-match")?.size ?? 0)).toBeGreaterThan(
+            0
+        );
         await expect(popOut.locator(".daily-notes-search .document-search-count")).not.toHaveText("");
         expect(errors).toEqual([]);
     });

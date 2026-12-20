@@ -29,7 +29,6 @@ import { keyboardAfterRun } from "./keyboard";
 import { connect, OBSIDIAN } from "./session";
 import { closeStreams, resetPluginInPage, restoreInPage, settleStreams } from "../settle";
 import { PLUGIN_ID } from "./vault-config";
-import { showMonth } from "./month-picker";
 import { LANE_SLOT, LANE_TEXT, useVault } from "./vault";
 import { within } from "./within";
 
@@ -123,6 +122,10 @@ const PANE_EDGE = 20;
  * then, a keyboard is attached.
  */
 const KEYBOARD_RISE = 5_000;
+/** How long `untilPage` waits, as long as Playwright's `expect` does. */
+const PAGE_WAIT = 15_000;
+/** The longest wait in the page at once, under the driver's script timeout. */
+const PAGE_WAIT_STEP = 25_000;
 
 /**
  * How long a failed test waits for its screenshot, and then for the app in
@@ -202,6 +205,8 @@ export class Phone {
      * screen turns.
      */
     private readonly keyboards = new Map<Layer, Map<string, { x: number; y: number }>>();
+    /** How many events `listenFor` has listened for, to name each. */
+    private listens = 0;
 
     constructor(private readonly driver: WebdriverIO.Browser) {}
 
@@ -244,6 +249,73 @@ export class Phone {
     async run<R, A extends unknown[]>(fn: (...args: A) => R, ...args: A): Promise<R> {
         await this.inWebView();
         return (await this.driver.execute(`${VISIBLE_TOP}return (${fn.toString()})(...arguments)`, ...args)) as R;
+    }
+
+    /**
+     * Waits until `fn`, run in Obsidian's web view, returns true. It runs again
+     * on each change to the page and each input event, never on a timer, and
+     * fails, naming `what`, if it is not true within `timeout` ms. Waits in
+     * steps shorter than the driver's script timeout.
+     */
+    async untilPage<A extends unknown[]>(
+        what: string,
+        fn: (...args: A) => unknown,
+        args: A,
+        timeout = PAGE_WAIT
+    ): Promise<void> {
+        for (let left = timeout; left > 0; left -= PAGE_WAIT_STEP)
+            if (await this.untilPageWithin(fn, args, Math.min(left, PAGE_WAIT_STEP))) return;
+        throw new Error(`On the phone, ${what} within ${timeout} ms.`);
+    }
+
+    /** One step of `untilPage`: whether `fn` came true within `timeout` ms. */
+    private async untilPageWithin<A extends unknown[]>(
+        fn: (...args: A) => unknown,
+        args: A,
+        timeout: number
+    ): Promise<boolean> {
+        await this.inWebView();
+        const script = `${VISIBLE_TOP}const done = arguments[arguments.length - 1];
+            const check = () => { try { return !!(${fn.toString()})(...arguments[0]); } catch { return false; } };
+            if (check()) return done(true);
+            const observer = new MutationObserver(() => check() && stop(true));
+            const onInput = () => check() && stop(true);
+            const deadline = setTimeout(() => stop(false), arguments[1]);
+            function stop(met) {
+                observer.disconnect();
+                document.removeEventListener("input", onInput, true);
+                clearTimeout(deadline);
+                done(met);
+            }
+            observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+            document.addEventListener("input", onInput, true);`;
+        return (await this.driver.executeAsyncScript(script, [args, timeout])) as boolean;
+    }
+
+    /**
+     * Waits until Obsidian has indexed every note and resolved their links, for
+     * at most `timeout` ms.
+     */
+    async untilIndexed(timeout = PAGE_WAIT): Promise<void> {
+        const mark = "data-indexed";
+        await this.run(
+            (mark: string) =>
+                (window.app.metadataCache as unknown as { onCleanCache(callback: () => void): void }).onCleanCache(() =>
+                    document.body.setAttribute(mark, "")
+                ),
+            mark
+        );
+        await this.untilHeard(mark, "Obsidian did not finish indexing", timeout);
+    }
+
+    /** Waits until an element matches `selector`. */
+    untilShown(selector: string, what = `nothing matched ${selector}`, timeout = PAGE_WAIT): Promise<void> {
+        return this.untilPage(what, (sel: string) => !!document.querySelector(sel), [selector], timeout);
+    }
+
+    /** Waits until no element matches `selector`. */
+    untilGone(selector: string, what = `${selector} stayed`): Promise<void> {
+        return this.untilPage(what, (sel: string) => !document.querySelector(sel), [selector]);
     }
 
     /** `run` for a function that finishes later. */
@@ -307,16 +379,47 @@ export class Phone {
      * Arrow on an iPad.
      */
     async raiseKeyboard(): Promise<void> {
-        const rose = await expect
-            .poll(() => this.keyboardShown(), { timeout: KEYBOARD_RISE })
-            .toBe(true)
-            .then(
-                () => true,
-                () => false
-            );
+        // Listened for first, so a keyboard rising meanwhile is not missed.
+        const rising = await this.listenFor("keyboardDidShow");
+        if (await this.keyboardShown()) return;
+        const rose = await this.untilHeard(rising, "", KEYBOARD_RISE).then(
+            () => true,
+            () => false
+        );
         if (rose) return;
-        if (drivesIPad(process.env)) await this.driver.execute("mobile: keys", { keys: [RIGHT_ARROW] });
-        await expect.poll(() => this.keyboardShown(), "iOS's keyboard did not rise").toBe(true);
+        if (!drivesIPad(process.env)) throw new Error("iOS's keyboard did not rise");
+        const pressed = await this.listenFor("keyboardDidShow");
+        await this.driver.execute("mobile: keys", { keys: [RIGHT_ARROW] });
+        await this.untilHeard(pressed, "iOS's keyboard did not rise");
+    }
+
+    /**
+     * Starts listening for `event` on the page's window, such as Capacitor's
+     * `keyboardDidShow`, which it fires as iOS's keyboard finishes moving. The
+     * event marks the body, a change to the page that `untilPage` sees.
+     * Returns the mark for `untilHeard`.
+     */
+    async listenFor(event: string): Promise<string> {
+        const mark = `data-heard-${++this.listens}`;
+        await this.run(
+            (event: string, mark: string) =>
+                window.addEventListener(event, () => document.body.setAttribute(mark, ""), { once: true }),
+            event,
+            mark
+        );
+        return mark;
+    }
+
+    /**
+     * Waits until the event `listenFor` marked has come, and fails naming
+     * `what` if it has not within `timeout` ms.
+     */
+    async untilHeard(mark: string, what: string, timeout = PAGE_WAIT): Promise<void> {
+        try {
+            await this.untilPage(what, (mark: string) => document.body.hasAttribute(mark), [mark], timeout);
+        } finally {
+            await this.run((mark: string) => document.body.removeAttribute(mark), mark);
+        }
     }
 
     /**
@@ -341,6 +444,9 @@ export class Phone {
             // showing.
             if (!this.keyboards.has(l)) {
                 await flush();
+                // iOS's keyboard is outside the page, and XCTest tells of no
+                // change to it.
+                // eslint-disable-next-line no-restricted-syntax -- see above.
                 await expect.poll(() => this.keyboardLayer()).toBe(l);
             }
             return this.keysOf(l);
@@ -421,6 +527,7 @@ export class Phone {
         await this.native();
         await this.driver.execute("mobile: terminateApp", { bundleId: OBSIDIAN });
         await this.driver.execute("mobile: activateApp", { bundleId: OBSIDIAN });
+        // eslint-disable-next-line no-restricted-syntax -- Obsidian is starting again, with no page to listen in yet; once per relaunch.
         await expect
             .poll(() => this.run(() => window.app?.workspace?.layoutReady === true).catch(() => false), {
                 timeout: 30_000,
@@ -530,11 +637,12 @@ export class Phone {
             for (const modal of document.querySelectorAll<HTMLElement>(".modal-container .modal-bg")) modal.click();
             window.app.workspace.detachLeavesOfType("daily-notes-stream-view");
         });
-        // If opened in the same task as the close, it never rendered.
-        await this.run(() => window.app.commands.executeCommandById("daily-notes-stream:open-stream"));
-        await expect
-            .poll(() => this.run((s: string) => document.querySelectorAll(`${s} .daily-note-block`).length, STREAM))
-            .toBeGreaterThan(0);
+        // If opened in the same task as the close, it never rendered. What Open
+        // stream does, awaited: it resolves once the stream is shown.
+        await this.runAsync(async () => {
+            await window.app.plugins.plugins["daily-notes-stream"].activateView();
+        });
+        await this.untilShown(`${STREAM} .daily-note-block`);
     }
 
     /**
@@ -1556,18 +1664,17 @@ export class Phone {
                 window.app as unknown as { mobileNavbar?: { restoreNavigation(): void } | null }
             ).mobileNavbar?.restoreNavigation()
         );
-        // What stops it, if it does not slide in.
-        await expect
-            .poll(() =>
-                this.run((header: string) => {
-                    const el = document.querySelector(header);
-                    if (!el) return "no header";
-                    if (document.body.classList.contains("is-hidden-nav")) return "hidden";
-                    const moved = new DOMMatrix(getComputedStyle(el).transform).f;
-                    return moved === 0 ? "shown" : `moved ${moved} px`;
-                }, VIEW_HEADER)
-            )
-            .toBe("shown");
+        await this.untilGone("body.is-hidden-nav", "the header stayed hidden");
+        // It slides in by a transition, or by a transform set from a script.
+        await this.runAsync(async (header: string) => {
+            const el = document.querySelector(header)!;
+            await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
+        }, VIEW_HEADER);
+        await this.untilPage(
+            "the header did not slide all the way in",
+            (header: string) => new DOMMatrix(getComputedStyle(document.querySelector(header)!).transform).f === 0,
+            [VIEW_HEADER]
+        );
     }
 
     /** A tap on `selector` in the header, shown first. */
@@ -1744,33 +1851,29 @@ export class Phone {
 
     /**
      * Picks `date` (`YYYY-MM-DD`) in iOS's open calendar popup, the date
-     * input's picker, and closes it with its tick button. Finds months and days
-     * by their English labels, as `assertUnlocked` does.
+     * input's picker, and closes it with its tick button. Taps no arrow: the
+     * popup opens on the input's month, which the test sets first (D-216).
+     * Finds months and days by their English labels, as `assertUnlocked` does.
      */
     async pickDate(date: string): Promise<void> {
         await this.native();
         const day = new Date(`${date}T12:00:00Z`);
-        await this.driver.$("~Month").waitForExist();
-        await showMonth(
-            {
-                // Found again on each read: iOS replaces the label as the
-                // month changes, and the one found before is gone.
-                shown: async () => {
-                    const [label] = await this.driver.$$("~Month");
-                    try {
-                        return (await label?.getAttribute("value")) ?? undefined;
-                    } catch (e) {
-                        if (/stale element/.test(String(e))) return undefined;
-                        throw e;
-                    }
-                },
-                step: async (earlier) =>
-                    this.driver.$(earlier ? "~DatePicker.PreviousMonth" : "~DatePicker.NextMonth").click(),
-            },
-            day
-        );
+        const month = day.toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+        const shown = this.driver.$("~Month");
+        // The popup is outside the page, and XCTest tells of no change to it.
+        // eslint-disable-next-line no-restricted-syntax -- see above.
+        await shown.waitForExist();
+        const opened = await shown.getAttribute("value");
+        if (opened !== month)
+            throw new Error(`The picker opened on ${opened}, not ${month}: set the date input to a day in it first.`);
         const label = day.toLocaleString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
         await this.driver.$(`-ios predicate string:label ENDSWITH ", ${label}"`).click();
+        await this.closePicker();
+    }
+
+    /** Closes iOS's open calendar popup with its tick button. */
+    async closePicker(): Promise<void> {
+        await this.native();
         await this.driver.$("~Done").click();
     }
 
@@ -1780,6 +1883,7 @@ export class Phone {
      */
     async consoleErrors(): Promise<string[]> {
         // A timer already queued behind a busy page throws after the read.
+        // eslint-disable-next-line no-restricted-syntax -- a task after any queued timer, not a wait.
         await this.runAsync(() => new Promise<void>((done) => setTimeout(done)));
         const entries = (await this.driver.getLogs("safariConsole")) as { level: string; message: string }[];
         return entries
@@ -1893,14 +1997,13 @@ export class Phone {
      */
     async turn(orientation: Orientation): Promise<void> {
         if ((await this.orientation()) === orientation) return;
-        const width = () => this.run((s: string) => document.querySelector(s)!.parentElement!.clientWidth, STREAM);
-        const before = await width();
+        const resized = await this.listenFor("resize");
         await this.native();
         await this.driver.setOrientation(orientation);
         this.screen = undefined;
         this.pane = undefined;
         this.keyboards.clear();
-        await expect.poll(width).not.toBe(before);
+        await this.untilHeard(resized, "the page was not resized");
         await this.rest();
     }
 

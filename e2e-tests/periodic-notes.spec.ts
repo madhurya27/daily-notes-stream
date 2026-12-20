@@ -58,7 +58,9 @@ test("returns to core's settings when Periodic Notes is disabled", async ({ obsi
     const container = await openStream(obsidian.page);
     await expect(container.locator(".daily-note-title").first()).toHaveText("14-04-2026");
 
-    await obsidian.page.evaluate(() => window.app.plugins.disablePlugin("periodic-notes"));
+    // As the toggle in Settings does: it saves the list of plugins, a config
+    // write the stream checks the settings on.
+    await obsidian.page.evaluate(() => window.app.plugins.disablePluginAndSave("periodic-notes"));
 
     await expect(container.locator(".daily-note-title").first()).toHaveText("2026-03-14");
 });

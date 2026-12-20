@@ -7,6 +7,7 @@ import {
     restoreScrollAnchoring,
     untilSettled,
     STREAM,
+    landScroll,
 } from "./obsidian";
 
 const READ = "Notes/2026-03-11.md";
@@ -58,18 +59,13 @@ async function openAtNote(page: Page): Promise<void> {
     const container = await openStream(page);
     const block = container.locator(`.daily-note-block[data-source-path="${READ}"]`);
     await expect(block).toBeAttached();
-    await expect
-        .poll(() =>
-            block.evaluate((el) => {
-                const pane = el.closest(".view-content")!;
-                const off = el.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight * 0.2;
-                pane.scrollTop += off;
-                return Math.abs(off) < 1;
-            })
-        )
-        .toBe(true);
-    // Until the scroll counts as stopped, and what waited for that is done.
-    await untilSettled(page);
+    const off = () =>
+        block.evaluate((el) => {
+            const pane = el.closest(".view-content")!;
+            return el.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight * 0.2;
+        });
+    await landScroll(block, off);
+    expect(Math.abs(await off())).toBeLessThan(1);
 }
 
 /** The note a third of the way down the pane, and the scroll. */

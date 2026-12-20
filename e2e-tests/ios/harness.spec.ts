@@ -87,6 +87,19 @@ test("a flick that moves nothing reports what took the touch", async ({ phone })
     }
 });
 
+// pickDate taps no arrow: a test sets the month the picker opens on (D-216).
+// One that did not fails at once, naming both months.
+test("pickDate fails on a picker opened on another month", async ({ phone }) => {
+    await phone.openStream();
+    await phone.tapInHeader('[aria-label="Jump to date"]');
+    await phone.tap(".daily-notes-jump-calendar");
+    try {
+        await expect(phone.pickDate("2020-01-15")).rejects.toThrow(/opened on \w+ \d{4}, not January 2020/);
+    } finally {
+        await phone.closePicker();
+    }
+});
+
 // A failed test attaches what the page cannot show, such as a banner over
 // Obsidian or the Home Screen. The fixture calls this only on a failure.
 test("a failure attaches the whole screen and the app in front", async ({ phone }) => {
@@ -301,15 +314,19 @@ test("the reader's follower counts a Base that grows as it comes on screen as no
 test("the reader's follower counts the anchor keeping its fraction of a Base as no drift", async ({ phone }) => {
     await phone.openStream();
     await phone.scrollBy(6000);
-    const crossed = await phone.runAsync(async () => {
+    await phone.run(() => {
         const stream = document.querySelector<HTMLElement>(".daily-notes-stream-container")!;
         const pane = stream.parentElement!;
-        const paneTop = window.visibleTop(pane);
         const block = [...stream.querySelectorAll<HTMLElement>(".daily-note-block.is-pinned")].find(
             (note) => note.getBoundingClientRect().height > 800
         )!;
-        pane.scrollTop += block.getBoundingClientRect().top - paneTop + 500;
-        for (let frames = 0; frames < 30; frames++) await new Promise(requestAnimationFrame);
+        pane.scrollTop += block.getBoundingClientRect().top - window.visibleTop(pane) + 500;
+        (window as unknown as { tall: HTMLElement }).tall = block;
+    });
+    await phone.rest();
+    await phone.run(() => {
+        const { tall: block } = window as unknown as { tall: HTMLElement };
+        const paneTop = window.visibleTop(document.querySelector(".daily-notes-stream-container")!.parentElement!);
         const first = [...block.querySelectorAll(".daily-note-content > *")].find(
             (el) => el.getBoundingClientRect().bottom > paneTop
         )!;
@@ -323,11 +340,19 @@ test("the reader's follower counts the anchor keeping its fraction of a Base as 
         block.style.setProperty("--daily-note-pinned-height", `${pinned + 200}px`);
         const { anchor } = window.app.workspace.getLeavesOfType("daily-notes-stream-view")[0]!.view.stream.window;
         anchor.resized();
-        for (let frames = 0; frames < 60; frames++) await new Promise(requestAnimationFrame);
-        await new Promise((settled) => setTimeout(settled, 500));
-        pane.scrollTop += slot.getBoundingClientRect().top - paneTop + 100;
-        for (let frames = 0; frames < 30; frames++) await new Promise(requestAnimationFrame);
-        (window as unknown as { drawnBase: HTMLElement }).drawnBase = drawn;
+        (window as unknown as { slot: HTMLElement; drawnBase: HTMLElement }).slot = slot;
+        (window as unknown as { slot: HTMLElement; drawnBase: HTMLElement }).drawnBase = drawn;
+    });
+    await phone.rest();
+    await phone.run(() => {
+        const { slot } = window as unknown as { slot: HTMLElement };
+        const pane = document.querySelector(".daily-notes-stream-container")!.parentElement!;
+        pane.scrollTop += slot.getBoundingClientRect().top - window.visibleTop(pane) + 100;
+    });
+    await phone.rest();
+    const crossed = await phone.run(() => {
+        const { slot } = window as unknown as { slot: HTMLElement };
+        const paneTop = window.visibleTop(document.querySelector(".daily-notes-stream-container")!.parentElement!);
         const { top, bottom } = slot.getBoundingClientRect();
         return top < paneTop && bottom > paneTop;
     });

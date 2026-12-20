@@ -1,6 +1,6 @@
 import type { Locator } from "@playwright/test";
 import { installDataview } from "./dataview";
-import { test, expect, openStream } from "./obsidian";
+import { test, expect, openStream, untilSettled } from "./obsidian";
 
 /** Newer than every test note, so it is first in the stream. */
 const NOTE = "Notes/2026-03-15.md";
@@ -56,11 +56,10 @@ async function openQueries(page: Parameters<typeof openStream>[0]): Promise<Loca
 test("never scrolls the page sideways", async ({ obsidian }) => {
     const note = await openQueries(obsidian.page);
 
-    await expect
-        .poll(() =>
-            note.evaluate((el) => el.closest(".view-content")!.scrollWidth - el.closest(".view-content")!.clientWidth)
-        )
-        .toBeLessThanOrEqual(0);
+    await untilSettled(obsidian.page);
+    expect(
+        await note.evaluate((el) => el.closest(".view-content")!.scrollWidth - el.closest(".view-content")!.clientWidth)
+    ).toBeLessThanOrEqual(0);
 });
 
 // Dataview's own stylesheet makes its blocks scroll (ADR 0008).

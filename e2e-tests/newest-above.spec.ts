@@ -1,5 +1,14 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openStream, restoreNote, untilSettled, writeNote } from "./obsidian";
+import {
+    test,
+    expect,
+    openStream,
+    restoreNote,
+    untilSettled,
+    writeNote,
+    untilScrollEnds,
+    untilAnimationsEnd,
+} from "./obsidian";
 
 const LEAF = '.workspace-leaf-content[data-type="daily-notes-stream-view"]';
 /** A dot on Scroll to top, or an arrow before a phone's title. */
@@ -55,8 +64,10 @@ test("a new newest note out of sight shows a cue until Scroll to top brings it i
         await expect(page.locator(CUE)).toBeVisible();
         expect(await inSight(page, path), "the new note, kept out of sight").toBe(false);
 
-        await page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:scroll-to-top"));
-        await expect.poll(() => inSight(page, path)).toBe(true);
+        await untilScrollEnds(page.locator(`${LEAF} .view-content`), () =>
+            page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:scroll-to-top"))
+        );
+        expect(await inSight(page, path)).toBe(true);
         await expect(page.locator(CUE)).toBeHidden();
     });
 });
@@ -68,10 +79,13 @@ test("on a phone, the arrow fits in the title's box, before the title", async ({
         // Scrolled down, a phone's header slides away; a scroll up brings it
         // back, with the arrow.
         await page.locator(`${LEAF} .view-content`).evaluate((pane) => (pane.scrollTop -= 60));
-        await expect
-            .poll(() => page.locator(`${LEAF} .view-header`).evaluate((el) => el.getBoundingClientRect().top))
-            .toBeGreaterThanOrEqual(0);
+        // The stream hears the scroll in the next frame, and the header then
+        // slides in.
         await untilSettled(page);
+        await untilAnimationsEnd(page);
+        expect(
+            await page.locator(`${LEAF} .view-header`).evaluate((el) => el.getBoundingClientRect().top)
+        ).toBeGreaterThanOrEqual(0);
         await expect(page.locator(CUE)).toBeVisible();
         const box = (selector: string) =>
             page.locator(`${LEAF} ${selector}`).evaluate((el) => el.getBoundingClientRect());

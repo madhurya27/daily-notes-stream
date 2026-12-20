@@ -9,6 +9,14 @@ const PROPERTIES = `${NOTE} .metadata-container`;
 const collapsed = (phone: Phone, section: string) =>
     phone.run((s: string) => document.querySelector(s)!.classList.contains("is-collapsed"), section);
 
+/** Waits until `section` is folded, or unfolded. */
+const untilFolded = (phone: Phone, section: string, folded: boolean) =>
+    phone.untilPage(
+        folded ? "it did not fold" : "it did not unfold",
+        (s: string, folded: boolean) => document.querySelector(s)!.classList.contains("is-collapsed") === folded,
+        [section, folded]
+    );
+
 /**
  * The note's first heading a little below the pane's top, with every fold arrow
  * of the note on screen.
@@ -35,10 +43,10 @@ for (const [what, section, target, offset] of [
         await openNote(phone);
 
         await phone.tap(target, offset);
-        await expect.poll(() => collapsed(phone, section), "folded").toBe(true);
+        await untilFolded(phone, section, true);
 
         await phone.tap(target, offset);
-        await expect.poll(() => collapsed(phone, section), "unfolded").toBe(false);
+        await untilFolded(phone, section, false);
     });
 
 test("a tap on a heading's text leaves it unfolded", async ({ phone }) => {

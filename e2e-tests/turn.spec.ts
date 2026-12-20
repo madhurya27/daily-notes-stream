@@ -7,6 +7,8 @@ import {
     withoutScrollAnchoring,
     restoreScrollAnchoring,
     LAYOUT_VIEWPORT,
+    resizeStream,
+    untilSettled,
 } from "./obsidian";
 
 const PORTRAIT = LAYOUT_VIEWPORT.mobile;
@@ -59,10 +61,10 @@ function place(container: Locator): Promise<{ path: string; top: number }> {
 }
 
 /**
- * Long enough for a turn to be over. Obsidian reports it to the view a few
- * hundred ms late, and scrolling counts as stopped 300 ms after that.
+ * Turns the phone with the stream open, and waits until Obsidian has told the
+ * stream, a few hundred ms late, and the stream has settled.
  */
-const rest = (page: Page) => page.waitForTimeout(1500);
+const turnStream = (page: Page, size: { width: number; height: number }) => resizeStream(page, () => turn(page, size));
 
 // Turning the screen as on iOS: Chromium acts as iOS, without keeping the
 // scroll position itself.
@@ -96,16 +98,13 @@ test.describe("a phone turned", () => {
         const { container, landscape } = await measuredBothWays(page);
         const blocks = container.locator(".daily-note-block");
         await blocks.nth(9).evaluate((el) => el.scrollIntoView({ block: "start" }));
-        await rest(page);
+        await untilSettled(page);
 
-        await turn(page, LANDSCAPE);
+        await turnStream(page, LANDSCAPE);
 
-        await expect
-            .poll(async () => {
-                const now = Object.entries(await reserved(container));
-                return now.length > 0 && now.every(([path, height]) => height === landscape[path]);
-            })
-            .toBe(true);
+        const now = Object.entries(await reserved(container));
+        expect(now.length).toBeGreaterThan(0);
+        for (const [path, height] of now) expect(height, path).toBe(landscape[path]);
     });
 
     test("keeps the note at the pane's top through the turn and the re-reserving", async ({ obsidian }) => {
@@ -115,11 +114,10 @@ test.describe("a phone turned", () => {
             .locator(".daily-note-block")
             .nth(7)
             .evaluate((el) => el.scrollIntoView({ block: "start" }));
-        await rest(page);
+        await untilSettled(page);
         const before = await place(container);
 
-        await turn(page, LANDSCAPE);
-        await rest(page);
+        await turnStream(page, LANDSCAPE);
 
         const after = await place(container);
         expect(after.path).toBe(before.path);
@@ -133,8 +131,7 @@ test.describe("a phone turned", () => {
         const { container, landscape } = await measuredBothWays(page);
         const before = await place(container);
 
-        await turn(page, LANDSCAPE);
-        await rest(page);
+        await turnStream(page, LANDSCAPE);
 
         const now = Object.entries(await reserved(container));
         expect(now.length).toBeGreaterThan(0);

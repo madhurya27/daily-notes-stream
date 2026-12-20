@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openStream } from "./obsidian";
+import { test, expect, openStream, untilStreamOpened, closeLeaves } from "./obsidian";
 
 const STREAM = "daily-notes-stream-view";
 
@@ -14,12 +14,10 @@ const MOD = process.platform === "darwin" ? { metaKey: true } : { ctrlKey: true 
  * earlier test.
  */
 async function openNoteAlone(page: Page) {
-    await page.evaluate(async (type) => {
-        window.app.workspace.detachLeavesOfType(type);
-        window.app.workspace.detachLeavesOfType("markdown");
-        await new Promise((r) => setTimeout(r, 300));
+    await closeLeaves(page, [STREAM, "markdown"]);
+    await page.evaluate(async () => {
         await window.app.workspace.getLeaf(false).openFile(window.app.vault.getFileByPath("Reading list.md")!);
-    }, STREAM);
+    });
 }
 
 /** What each open tab shows, stream or note. */
@@ -42,9 +40,11 @@ test.describe("opening the stream", () => {
         const { page } = obsidian;
         await openNoteAlone(page);
 
-        await page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:open-stream"));
+        await untilStreamOpened(page, () =>
+            page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:open-stream"))
+        );
 
-        await expect.poll(() => openViews(page)).toEqual({ streams: 1, notes: 0 });
+        expect(await openViews(page)).toEqual({ streams: 1, notes: 0 });
     });
 
     test("a mod-click on the ribbon icon opens it in a new tab", async ({ obsidian }) => {
@@ -52,11 +52,11 @@ test.describe("opening the stream", () => {
         const { page } = obsidian;
         await openNoteAlone(page);
 
-        await page
-            .locator('.side-dock-ribbon-action[aria-label="Open daily notes stream"]')
-            .dispatchEvent("click", MOD);
+        await untilStreamOpened(page, () =>
+            page.locator('.side-dock-ribbon-action[aria-label="Open daily notes stream"]').dispatchEvent("click", MOD)
+        );
 
-        await expect.poll(() => openViews(page)).toEqual({ streams: 1, notes: 1 });
+        expect(await openViews(page)).toEqual({ streams: 1, notes: 1 });
     });
 
     test("a mod-alt-click on the ribbon icon opens it in a split", async ({ obsidian, mobileLayout }) => {
@@ -64,11 +64,13 @@ test.describe("opening the stream", () => {
         const { page } = obsidian;
         await openNoteAlone(page);
 
-        await page
-            .locator('.side-dock-ribbon-action[aria-label="Open daily notes stream"]')
-            .dispatchEvent("click", { ...MOD, altKey: true });
+        await untilStreamOpened(page, () =>
+            page
+                .locator('.side-dock-ribbon-action[aria-label="Open daily notes stream"]')
+                .dispatchEvent("click", { ...MOD, altKey: true })
+        );
 
-        await expect.poll(() => openViews(page)).toEqual({ streams: 1, notes: 1 });
+        expect(await openViews(page)).toEqual({ streams: 1, notes: 1 });
         const besideNote = await page.evaluate(
             (type) =>
                 window.app.workspace.getLeavesOfType(type)[0].parent ===
@@ -99,9 +101,11 @@ test.describe("opening the stream", () => {
         });
         expect(scrolled).toBeGreaterThan(0);
 
-        await page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:open-stream"));
+        await untilStreamOpened(page, () =>
+            page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:open-stream"))
+        );
 
-        await expect.poll(() => openViews(page)).toEqual({ streams: 1, notes: 0 });
+        expect(await openViews(page)).toEqual({ streams: 1, notes: 0 });
         expect(await container.evaluate((el) => el.parentElement!.scrollTop)).toBe(scrolled);
     });
 });

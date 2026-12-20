@@ -8,6 +8,9 @@ import {
     writeNote,
     clickInHeader,
     untilSettled,
+    landScroll,
+    scrollToNote,
+    scrollTitleToMiddle,
 } from "./obsidian";
 import { CALENDAR, installPinned } from "./pinned-plugin";
 
@@ -62,23 +65,10 @@ function calendarShows(page: Page) {
     });
 }
 
-/**
- * Scrolls until `path`'s top stays a fifth of the way down, below the note
- * above. Notes above change height as they render, so one scroll may not land.
- */
-async function scrollToNote(container: Locator, path: string) {
-    const block = container.locator(`.daily-note-block[data-source-path="${path}"]`);
-    await expect
-        .poll(() =>
-            block.evaluate((el) => {
-                const pane = el.closest(".view-content")!;
-                const offset = el.getBoundingClientRect().top - window.visibleTop(pane);
-                const off = offset - pane.clientHeight * 0.2;
-                pane.scrollTop += off;
-                return Math.abs(off) < 2;
-            })
-        )
-        .toBe(true);
+/** What Calendar shows once the stream has settled and told it. */
+async function calendarSettled(page: Page) {
+    await untilSettled(page);
+    return calendarShows(page);
 }
 
 test("highlights the day being read, below the end of the note above it", async ({ obsidian }) => {
@@ -90,27 +80,8 @@ test("highlights the day being read, below the end of the note above it", async 
     await expect(container.locator('.daily-note-block[data-source-path="Notes/2026-03-12.md"]')).toBeInViewport();
     await showCalendar(page);
 
-    await expect.poll(() => calendarShows(page)).toEqual({ month: "Mar 2026", day: "11" });
+    expect(await calendarSettled(page)).toEqual({ month: "Mar 2026", day: "11" });
 });
-
-/**
- * Scrolls until the top of `path`'s title stays `by` px below the middle of
- * what shows of the pane, or above it for a negative `by`.
- */
-async function scrollTitleToMiddle(container: Locator, path: string, by: number) {
-    const title = container.locator(`.daily-note-block[data-source-path="${path}"] > .daily-note-header`);
-    await expect
-        .poll(() =>
-            title.evaluate((el, by) => {
-                const pane = el.closest(".view-content")!;
-                const middle = (window.visibleTop(pane) + pane.getBoundingClientRect().bottom) / 2;
-                const off = el.getBoundingClientRect().top - middle - by;
-                pane.scrollTop += off;
-                return Math.abs(off) < 2;
-            }, by)
-        )
-        .toBe(true);
-}
 
 test("moves to a day once the top of its note's title reaches the middle of the stream", async ({ obsidian }) => {
     const { page } = obsidian;
@@ -120,10 +91,10 @@ test("moves to a day once the top of its note's title reaches the middle of the 
     await scrollToNote(container, "Notes/2026-03-11.md");
 
     await scrollTitleToMiddle(container, "Notes/2026-03-11.md", 20);
-    await expect.poll(() => calendarShows(page)).toEqual({ month: "Mar 2026", day: "12" });
+    expect(await calendarSettled(page)).toEqual({ month: "Mar 2026", day: "12" });
 
     await scrollTitleToMiddle(container, "Notes/2026-03-11.md", -20);
-    await expect.poll(() => calendarShows(page)).toEqual({ month: "Mar 2026", day: "11" });
+    expect(await calendarSettled(page)).toEqual({ month: "Mar 2026", day: "11" });
 });
 
 // On desktop, opening the sidebar narrows the stream, and its notes grow
@@ -145,7 +116,7 @@ test("moves to another month when a jump reaches it", async ({ obsidian }, testI
         await page.locator(".prompt .suggestion-item").first().click();
         if (!besideStream) await showCalendar(page);
 
-        await expect.poll(() => calendarShows(page)).toEqual({ month: "Feb 2026", day: "27" });
+        expect(await calendarSettled(page)).toEqual({ month: "Feb 2026", day: "27" });
     } finally {
         await restoreNote(page, path, before);
     }
@@ -157,7 +128,7 @@ test("leaves Obsidian with no open file, so file commands and the status bar sta
     const container = await openFocusedStream(page);
     await scrollToNote(container, "Notes/2026-03-11.md");
     await showCalendar(page);
-    await expect.poll(async () => (await calendarShows(page)).day).toBe("11");
+    expect((await calendarSettled(page)).day).toBe("11");
 
     expect(await page.evaluate(() => window.app.workspace.getActiveFile())).toBeNull();
     expect(
@@ -172,13 +143,13 @@ test("catches up once a hidden Calendar is shown", async ({ obsidian }) => {
     const container = await openFocusedStream(page);
     await scrollToNote(container, "Notes/2026-03-11.md");
     await showCalendar(page);
-    await expect.poll(async () => (await calendarShows(page)).day).toBe("11");
+    expect((await calendarSettled(page)).day).toBe("11");
 
     await hideCalendar(page);
     await scrollToNote(container, "Notes/2026-03-09.md");
     await showCalendar(page);
 
-    await expect.poll(() => calendarShows(page)).toEqual({ month: "Mar 2026", day: "9" });
+    expect(await calendarSettled(page)).toEqual({ month: "Mar 2026", day: "9" });
 });
 
 test("scrolls the stream to a day clicked in Calendar, in the stream's own tab, and highlights it", async ({
@@ -189,7 +160,7 @@ test("scrolls the stream to a day clicked in Calendar, in the stream's own tab, 
     const container = await openFocusedStream(page);
     await scrollToNote(container, "Notes/2026-03-11.md");
     await showCalendar(page);
-    await expect.poll(() => calendarShows(page)).toEqual({ month: "Mar 2026", day: "11" });
+    expect(await calendarSettled(page)).toEqual({ month: "Mar 2026", day: "11" });
 
     await page
         .locator('.workspace-leaf-content[data-type="calendar"] .day:not(.adjacent-month)')
@@ -197,12 +168,11 @@ test("scrolls the stream to a day clicked in Calendar, in the stream's own tab, 
         .click();
 
     const block = container.locator('.daily-note-block[data-source-path="Notes/2026-03-09.md"]');
-    await expect
-        .poll(() =>
-            block.evaluate((el) => el.getBoundingClientRect().top - window.visibleTop(el.closest(".view-content")!))
-        )
-        .toBeLessThan(2);
-    await expect.poll(() => calendarShows(page)).toEqual({ month: "Mar 2026", day: "9" });
+    await untilSettled(page);
+    expect(
+        await block.evaluate((el) => el.getBoundingClientRect().top - window.visibleTop(el.closest(".view-content")!))
+    ).toBeLessThan(2);
+    expect(await calendarSettled(page)).toEqual({ month: "Mar 2026", day: "9" });
     expect(await page.evaluate(() => window.app.workspace.getMostRecentLeaf()?.view.getViewType())).toBe(
         "daily-notes-stream-view"
     );
@@ -219,7 +189,7 @@ test("says why, and keeps the stream, for a day whose note it hides", async ({ o
         const container = await openFocusedStream(page);
         await scrollToNote(container, "Notes/2026-03-11.md");
         await showCalendar(page);
-        await expect.poll(() => calendarShows(page)).toEqual({ month: "Mar 2026", day: "11" });
+        expect(await calendarSettled(page)).toEqual({ month: "Mar 2026", day: "11" });
 
         await page
             .locator('.workspace-leaf-content[data-type="calendar"] .day:not(.adjacent-month)')
@@ -256,7 +226,7 @@ test("leaves a month turned by hand while the stream stops in the same month", a
     const container = await openFocusedStream(page);
     await scrollToNote(container, "Notes/2026-03-11.md");
     await showCalendar(page);
-    await expect.poll(() => calendarShows(page)).toEqual({ month: "Mar 2026", day: "11" });
+    expect(await calendarSettled(page)).toEqual({ month: "Mar 2026", day: "11" });
 
     await turnCalendarBack(page);
     await scrollToNote(container, "Notes/2026-03-09.md");
@@ -272,12 +242,12 @@ test("turns Calendar to the note being read with Calendar's Reveal active note",
     const container = await openFocusedStream(page);
     await scrollToNote(container, "Notes/2026-03-11.md");
     await showCalendar(page);
-    await expect.poll(() => calendarShows(page)).toEqual({ month: "Mar 2026", day: "11" });
+    expect(await calendarSettled(page)).toEqual({ month: "Mar 2026", day: "11" });
     await turnCalendarBack(page);
 
     expect((await calendarShows(page)).month).toBe("Feb 2026");
 
     await page.evaluate(() => window.app.commands.executeCommandById("calendar:reveal-active-note"));
 
-    await expect.poll(() => calendarShows(page)).toEqual({ month: "Mar 2026", day: "11" });
+    expect(await calendarSettled(page)).toEqual({ month: "Mar 2026", day: "11" });
 });

@@ -8,6 +8,7 @@ import {
     todayNote,
     writeNote,
     SEEDED_DAYS,
+    untilSettled,
 } from "./obsidian";
 import { longNote } from "./long-note";
 
@@ -127,7 +128,7 @@ async function openAt(page: import("@playwright/test").Page, path: string, mobil
     const restoreCpu = mobileLayout ? await emulatePhoneCpu(page) : async () => {};
     await openStream(page);
     await drawn(page, path);
-    await page.waitForTimeout(1500);
+    await untilSettled(page);
     return restoreCpu;
 }
 
@@ -140,7 +141,7 @@ test.describe("a save of a note open in the stream", () => {
             const { page } = obsidian;
             const TODAY = await todayNote(page);
             const original = await writeNote(page, TODAY, longNote(lines));
-            await page.waitForTimeout(2000);
+            await untilSettled(page);
 
             /**
              * As when typing saves automatically: a word changed, two seconds
@@ -154,6 +155,7 @@ test.describe("a save of a note open in the stream", () => {
                         ),
                     TODAY
                 );
+                // eslint-disable-next-line no-restricted-syntax -- the pace of saves while typing, not a wait.
                 await page.waitForTimeout(2000);
             };
 
@@ -199,7 +201,7 @@ test.describe("opening a long note", () => {
         const { page } = obsidian;
         const NEWEST = `Notes/${seededDate(0)}.md`;
         const original = await writeNote(page, NEWEST, longNote(10000));
-        await page.waitForTimeout(2000);
+        await untilSettled(page);
         try {
             const restoreCpu = await openAt(page, NEWEST, mobileLayout);
             try {

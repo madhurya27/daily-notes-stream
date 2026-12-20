@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { pdf } from "../scripts/pdf.mjs";
-import { test, expect, openStream } from "./obsidian";
+import { test, expect, openStream, untilOpened, untilSettled } from "./obsidian";
 
 /** Newer than every test note, so it is first in the stream. */
 const NOTE = "Notes/2026-03-15.md";
@@ -124,21 +124,19 @@ function scrollToShown(el: Element): void {
 
 /**
  * Scrolls Words.base's text cell in `scope` into view, and returns what `read`
- * finds in it, read while it is drawn. Bases draws a table's rows only while
- * it is on screen, and the Bases above it push it down as they fill in, so the
- * cell may be gone again by the next step, or its note's content out of the
- * layout.
+ * finds in it. Bases draws a table's rows only while it is on screen, and the
+ * Bases above it push it down as they fill in, or take its note's content out
+ * of the layout: it scrolls to it again once the stream has settled.
  */
 async function readWord<T>(scope: Locator, read: (cell: Element) => T): Promise<T> {
     const words = scope.locator(".daily-note-base").nth(WORDS_SLOT);
     const text = words.locator(".bases-td .metadata-input-longtext");
-    let result: T | undefined;
-    await expect(async () => {
+    for (let scroll = 0; scroll < 2; scroll++) {
         await words.evaluate(scrollToShown);
-        await expect(text).toHaveText(/^hello/, { timeout: 1000 });
-        result = await text.evaluate(read, undefined, { timeout: 1000 });
-    }).toPass();
-    return result!;
+        await untilSettled(scope.page());
+    }
+    await expect(text).toHaveText(/^hello/);
+    return text.evaluate(read);
 }
 
 async function seedZoo(page: Page): Promise<void> {
@@ -183,9 +181,10 @@ test("never scrolls the page sideways", async ({ obsidian }) => {
         await expect(container.locator(".mermaid svg")).toBeVisible();
         await expect(container.locator("iframe")).toBeAttached();
 
-        await expect
-            .poll(() => container.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth))
-            .toBeLessThanOrEqual(0);
+        await untilSettled(page);
+        expect(
+            await container.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)
+        ).toBeLessThanOrEqual(0);
     } finally {
         await deleteZoo(page);
     }
@@ -215,15 +214,14 @@ test("on mobile, shrinks a wide equation to fit the note", async ({ obsidian, mo
         const math = container.locator('mjx-container[display="true"] mjx-math');
         await expect(math).toBeVisible();
 
-        await expect
-            .poll(() =>
-                math.evaluate((el) => {
-                    const note = el.closest(".daily-note-content")!.getBoundingClientRect();
-                    const box = el.getBoundingClientRect();
-                    return box.left >= note.left - 0.5 && box.right <= note.right + 0.5;
-                })
-            )
-            .toBe(true);
+        await untilSettled(page);
+        expect(
+            await math.evaluate((el) => {
+                const note = el.closest(".daily-note-content")!.getBoundingClientRect();
+                const box = el.getBoundingClientRect();
+                return box.left >= note.left - 0.5 && box.right <= note.right + 0.5;
+            })
+        ).toBe(true);
     } finally {
         await deleteZoo(page);
     }
@@ -239,7 +237,8 @@ test.describe("on mobile, nothing inside the stream scrolls", () => {
         const container = await openStream(obsidian.page);
         await expect(container.locator("table").first()).toBeVisible();
 
-        await expect.poll(() => scrollBoxes(container)).toEqual([]);
+        await untilSettled(container.page());
+        expect(await scrollBoxes(container)).toEqual([]);
     });
 
     // The scroll box guard clips what the stylesheet misses only once
@@ -325,7 +324,8 @@ test.describe("on mobile, nothing inside the stream scrolls", () => {
         await expect(note.locator(".mermaid svg")).toBeVisible();
         await expect(note.locator(".pdf-embed canvas").first()).toBeVisible();
 
-        await expect.poll(() => scrollBoxes(container)).toEqual([]);
+        await untilSettled(container.page());
+        expect(await scrollBoxes(container)).toEqual([]);
     });
 
     // Clipped, it showed one of several columns. Cards show every column as a
@@ -351,9 +351,9 @@ test.describe("on mobile, nothing inside the stream scrolls", () => {
         await expect(pdf.locator("canvas").first()).toBeVisible();
         await expect(pdf.locator(".pdf-toolbar:visible")).toHaveCount(0);
 
-        await pdf.click();
+        await untilOpened(page, PDF.path, () => pdf.click());
 
-        await expect.poll(() => page.evaluate(() => window.app.workspace.getActiveFile()?.path)).toBe(PDF.path);
+        expect(await page.evaluate(() => window.app.workspace.getActiveFile()?.path)).toBe(PDF.path);
     });
 
     test("fits a Base that cannot become cards to the note", async ({ obsidian }) => {
@@ -363,11 +363,10 @@ test.describe("on mobile, nothing inside the stream scrolls", () => {
         const view = container.locator(".bases-view:has(.bases-thead)").first();
         await expect(view.locator(".bases-tr").first()).toBeVisible();
 
-        await expect
-            .poll(() =>
-                view.evaluate((el) => el.querySelector<HTMLElement>(".bases-thead")!.offsetWidth - el.clientWidth)
-            )
-            .toBeLessThanOrEqual(0);
+        await untilSettled(page);
+        expect(
+            await view.evaluate((el) => el.querySelector<HTMLElement>(".bases-thead")!.offsetWidth - el.clientWidth)
+        ).toBeLessThanOrEqual(0);
     });
 
     // Bases pins both to its own scroll container. If it were clipped, they
@@ -463,7 +462,8 @@ test.describe("on desktop, wide content scrolls inside its own box", () => {
         const view = note.locator(".bases-view").first();
         await expect(view.locator(".bases-tr").first()).toBeVisible();
 
-        await expect.poll(async () => (await sidewaysScroll(view)).overflow).toBeGreaterThan(0);
+        await untilSettled(page);
+        expect((await sidewaysScroll(view)).overflow).toBeGreaterThan(0);
         expect((await sidewaysScroll(view)).scrolls).toBe(true);
         await expect(note.locator(".bases-cards-item")).toHaveCount(0);
     });

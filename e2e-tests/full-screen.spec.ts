@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, openStream, seededDate, SEEDED_DAYS, clickInHeader, phoneAs } from "./obsidian";
+import { test, expect, openStream, seededDate, SEEDED_DAYS, clickInHeader, phoneAs, untilSettled } from "./obsidian";
 
 // On a phone, Obsidian's Auto full screen hides the header and navbar while a
 // note scrolls down, and shows them while it scrolls up. The stream does the
@@ -66,6 +66,7 @@ async function wheel(page: Page, container: Locator, px: number): Promise<void> 
     const step = Math.sign(px) * 100;
     for (let moved = 0; Math.abs(moved) < Math.abs(px); moved += step) {
         await page.mouse.wheel(0, step);
+        // eslint-disable-next-line no-restricted-syntax -- a wheel's pace, not a wait.
         await page.waitForTimeout(16);
     }
 }
@@ -146,9 +147,8 @@ for (const os of ["ios", "android"] as const) {
 
             const note = container.locator(`.daily-note-block[data-source-path="Notes/${date}.md"]`);
             const below = () => note.evaluate((el) => el.getBoundingClientRect().top);
-            await expect
-                .poll(async () => (await below()) - header, { message: "note below the header" })
-                .toBeCloseTo(GAP_BELOW_HEADER, 0);
+            await untilSettled(page);
+            expect((await below()) - header, "note below the header").toBeCloseTo(GAP_BELOW_HEADER, 0);
         });
 
         // The text scrolls under the title, as under the buttons beside it.
@@ -200,6 +200,8 @@ for (const os of ["ios", "android"] as const) {
             await recordBars(page);
 
             await wheel(page, container, 6000);
+            // Notes go on drawing after the last wheel step.
+            await untilSettled(page);
 
             expect(await barChanges(page)).toEqual([]);
         });
@@ -217,6 +219,8 @@ for (const os of ["ios", "android"] as const) {
             await recordBars(page);
 
             await wheel(page, container, -6000);
+            // Notes go on drawing after the last wheel step.
+            await untilSettled(page);
 
             expect(await barChanges(page)).toEqual([]);
         });

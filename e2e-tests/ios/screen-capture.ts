@@ -32,6 +32,7 @@ export async function startScreenCapture(dir: string, width: number): Promise<()
     let errors = "";
     tool.stderr.on("data", (chunk: Buffer) => (errors += chunk));
     await new Promise<void>((started, failed) => {
+        // eslint-disable-next-line no-restricted-syntax -- a deadline for the capture tool, not a wait.
         const timer = setTimeout(() => {
             tool.kill();
             failed(new Error(`No frame from the iPhone in ${START_MS / 1000} s. ${errors}`));
@@ -48,6 +49,7 @@ export async function startScreenCapture(dir: string, width: number): Promise<()
     });
     return () =>
         new Promise<void>((stopped, failed) => {
+            // eslint-disable-next-line no-restricted-syntax -- a deadline for the capture tool, not a wait.
             const timer = setTimeout(() => {
                 tool.kill("SIGKILL");
                 failed(new Error(`capture-iphone.swift did not stop in ${STOP_MS / 1000} s.`));

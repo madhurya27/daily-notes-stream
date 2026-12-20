@@ -9,6 +9,7 @@ import {
     withoutScrollAnchoring,
     clickInHeader,
     untilSettled,
+    untilScrollEnds,
 } from "./obsidian";
 import type { Locator, Page } from "@playwright/test";
 
@@ -28,21 +29,10 @@ async function scrollToOldest(page: Page, container: Locator) {
     await page.locator(".prompt input.prompt-input").fill(seededDate(SEEDED_DAYS - 1));
     await page.locator(".prompt .suggestion-item").first().click();
     await expect(page.locator(".prompt")).toBeHidden();
-    await expect.poll(() => pane(container).evaluate((el) => el.scrollTop)).toBeGreaterThan(1000);
     // Once scrolling stops, the notes above get new heights, and the anchor
     // moves the scroll with them (ADR 0014).
-    let last = NaN;
-    await expect
-        .poll(
-            async () => {
-                const now = await pane(container).evaluate((el) => el.scrollTop);
-                const settled = now === last;
-                last = now;
-                return settled;
-            },
-            { intervals: [600] }
-        )
-        .toBe(true);
+    await untilSettled(page);
+    expect(await pane(container).evaluate((el) => el.scrollTop)).toBeGreaterThan(1000);
 }
 
 /**
@@ -68,9 +58,9 @@ test.describe("tapping the header title", () => {
             const atOpen = await newestOffset(container);
             await scrollToOldest(page, container);
 
-            await clickInHeader(page, title(page));
+            await untilScrollEnds(pane(container), () => clickInHeader(page, title(page)));
 
-            await expect.poll(() => pane(container).evaluate((el) => el.scrollTop)).toBe(0);
+            expect(await pane(container).evaluate((el) => el.scrollTop)).toBe(0);
             expect(await newestOffset(container)).toBe(atOpen);
         });
 
@@ -83,7 +73,7 @@ test.describe("tapping the header title", () => {
             await clickInHeader(page, page.locator('.view-action[aria-label="Search"]'));
             // The tap reached the header, so a scroll to the top would show.
             await expect(page.locator(".daily-notes-search input")).toBeVisible();
-            await page.waitForTimeout(500);
+            await untilSettled(page);
 
             expect(await pane(container).evaluate((el) => el.scrollTop)).toBe(before);
             await page.keyboard.press("Escape");
@@ -137,12 +127,9 @@ test.describe("tapping the header title", () => {
                 await expect(pane(container)).toHaveCSS("overflow-anchor", "none");
                 await scrollToOldest(page, container);
 
-                await clickInHeader(page, title(page));
-
                 // Still there after the anchor has moved the shift into the
                 // scroll, which happens when scrolling stops.
-                await expect.poll(() => pane(container).evaluate((el) => el.scrollTop)).toBe(0);
-                await untilSettled(page);
+                await untilScrollEnds(pane(container), () => clickInHeader(page, title(page)));
                 expect(await pane(container).evaluate((el) => el.scrollTop)).toBe(0);
                 expect(await newestOffset(container)).toBe(atOpen);
             });
@@ -162,6 +149,7 @@ test.describe("tapping the header title", () => {
                 await container.hover();
                 while ((await pane(container).evaluate((el) => el.scrollTop)) > 0) {
                     await page.mouse.wheel(0, -2000);
+                    // eslint-disable-next-line no-restricted-syntax -- a wheel's pace, not a wait: scrolling must not stop.
                     await page.waitForTimeout(30);
                 }
 
@@ -183,7 +171,7 @@ test.describe("tapping the header title", () => {
         const before = await pane(container).evaluate((el) => el.scrollTop);
 
         await clickInHeader(page, title(page));
-        await page.waitForTimeout(500);
+        await untilSettled(page);
 
         expect(await pane(container).evaluate((el) => el.scrollTop)).toBe(before);
     });
@@ -196,9 +184,11 @@ test("the Scroll to top button glides back to the newest note, on desktop", asyn
     const atOpen = await newestOffset(container);
     await scrollToOldest(page, container);
 
-    await clickInHeader(page, page.locator('.view-action[aria-label="Scroll to top"]'));
+    await untilScrollEnds(pane(container), () =>
+        clickInHeader(page, page.locator('.view-action[aria-label="Scroll to top"]'))
+    );
 
-    await expect.poll(() => pane(container).evaluate((el) => el.scrollTop)).toBe(0);
+    expect(await pane(container).evaluate((el) => el.scrollTop)).toBe(0);
     expect(await newestOffset(container)).toBe(atOpen);
 });
 
@@ -217,9 +207,9 @@ test("the Scroll to top command glides back to the newest note", async ({ obsidi
 
     await page.evaluate(() => window.app.commands.executeCommandById("command-palette:open"));
     await page.locator(".prompt input.prompt-input").fill("Daily Notes Stream: Scroll to top");
-    await page.keyboard.press("Enter");
+    await untilScrollEnds(pane(container), () => page.keyboard.press("Enter"));
 
-    await expect.poll(() => pane(container).evaluate((el) => el.scrollTop)).toBe(0);
+    expect(await pane(container).evaluate((el) => el.scrollTop)).toBe(0);
     expect(await newestOffset(container)).toBe(atOpen);
 });
 

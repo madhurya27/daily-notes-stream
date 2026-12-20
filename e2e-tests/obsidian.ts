@@ -124,14 +124,51 @@ export async function restoreNote(page: Page, path: string, before: string | nul
 /** The core Daily notes settings every test vault starts with. */
 export const DAILY_NOTES_CONFIG = { folder: "Notes", format: "YYYY-MM-DD" };
 
-/** Sets Hide empty notes and saves it, as its switch does. */
-export async function setHideEmptyNotes(page: Page, on: boolean) {
-    await page.evaluate(async (on) => {
-        const plugin = window.app.plugins.plugins["daily-notes-stream"];
-        plugin.settings.hideEmptyNotes = on;
-        await plugin.saveSettings();
-    }, on);
+/**
+ * Does `act`, which saves `file` in the config folder, and waits until Obsidian
+ * reports the write, a moment after it is saved. Whoever listens for it, such
+ * as the stream's `onVaultConfigChange`, has heard it by then: they listened
+ * first. The wait is set up before `act`, so the report cannot come first.
+ */
+export async function untilConfigWritten(page: Page, file: string, act: () => Promise<unknown>) {
+    await page.evaluate((file) => {
+        const { vault } = window.app;
+        const path = `${vault.configDir}/${file}`;
+        window.configWritten = new Promise<void>((written) => {
+            const ref = vault.on("raw", (changed: string) => {
+                if (changed !== path) return;
+                vault.offref(ref);
+                written();
+            });
+        });
+    }, file);
+    await act();
+    await page.evaluate(() => window.configWritten);
 }
+
+/**
+ * Does `act`, which saves the plugin's settings, and waits until the stream
+ * has heard the write and settled.
+ */
+export async function untilSettingsSaved(page: Page, act: () => Promise<unknown>) {
+    const id = await page.evaluate(() => window.app.plugins.plugins["daily-notes-stream"].manifest.id);
+    await untilConfigWritten(page, `plugins/${id}/data.json`, act);
+    await untilSettled(page);
+}
+
+/** Changes the plugin's settings and saves them, as the settings tab does. */
+export function setPluginSettings(page: Page, settings: Record<string, unknown>) {
+    return untilSettingsSaved(page, () =>
+        page.evaluate(async (settings) => {
+            const plugin = window.app.plugins.plugins["daily-notes-stream"];
+            Object.assign(plugin.settings, settings);
+            await plugin.saveSettings();
+        }, settings)
+    );
+}
+
+/** Sets Hide empty notes, as its switch does. */
+export const setHideEmptyNotes = (page: Page, on: boolean) => setPluginSettings(page, { hideEmptyNotes: on });
 
 /** Writes the core Daily notes settings, which the plugin reads. */
 function writeDailyNotesConfig(vaultPath: string, config: Record<string, string>) {
@@ -139,20 +176,25 @@ function writeDailyNotesConfig(vaultPath: string, config: Record<string, string>
 }
 
 /**
- * Sets the core Daily notes settings, as their settings pane does, once
- * Obsidian has read them. Until then, the next test in the same Obsidian would
- * see the old ones.
+ * Writes the core Daily notes settings to disk and waits until Obsidian has
+ * read them, which it does in `onExternalSettingsChange`. Until then, the next
+ * test in the same Obsidian would see the old ones. The wait is set up before
+ * the write, so the reload cannot come first.
  */
 export async function setDailyNotesConfig(obsidian: ObsidianApp, config: Record<string, string>) {
+    await obsidian.page.evaluate(() => {
+        const { instance } = window.app.internalPlugins.getPluginById("daily-notes");
+        const reload = instance.onExternalSettingsChange;
+        window.dailyNotesReread = new Promise<void>((reread) => {
+            instance.onExternalSettingsChange = async () => {
+                instance.onExternalSettingsChange = reload;
+                await reload.call(instance);
+                reread();
+            };
+        });
+    });
     writeDailyNotesConfig(obsidian.vaultPath, config);
-    await expect
-        .poll(() =>
-            obsidian.page.evaluate((config) => {
-                const { options } = window.app.internalPlugins.getPluginById("daily-notes").instance;
-                return ["folder", "format", "template"].every((key) => (options[key] ?? "") === (config[key] ?? ""));
-            }, config)
-        )
-        .toBe(true);
+    await obsidian.page.evaluate(() => window.dailyNotesReread);
 }
 
 function freePort(): Promise<number> {
@@ -408,6 +450,7 @@ async function startUp(page: Page): Promise<void> {
     }
     await page.waitForLoadState("domcontentloaded");
     // layoutReady fires once the workspace, and plugin loading, have finished.
+    // eslint-disable-next-line no-restricted-syntax -- Obsidian sets window.app with no event; once per launch.
     await page.waitForFunction(() => window.app?.workspace?.layoutReady === true, null, {
         timeout: 60_000,
     });
@@ -425,6 +468,7 @@ async function startUp(page: Page): Promise<void> {
     // open after and stay open.
     if (await trustButton.count()) {
         await trustButton.click();
+        // eslint-disable-next-line no-restricted-syntax -- Obsidian opens the pane with no event; once per launch.
         await page.waitForFunction(() => window.app.setting.activeTab?.id === "community-plugins", null, {
             timeout: 30_000,
         });
@@ -436,6 +480,7 @@ async function startUp(page: Page): Promise<void> {
             if (!plugins.enabled) await plugins.setEnable(true);
             if (!plugins.plugins[pluginId]) await plugins.enablePlugin(pluginId);
         }, PLUGIN_ID);
+    // eslint-disable-next-line no-restricted-syntax -- Obsidian loads plugins with no event; once per launch.
     await page.waitForFunction((pluginId) => Boolean(window.app.plugins.plugins[pluginId]), PLUGIN_ID, {
         timeout: 30_000,
     });
@@ -546,6 +591,7 @@ function secondaryScreen(): Screen | null {
 async function cloakWindow(page: Page): Promise<void> {
     // The preload script sets up the bridge. On a busy machine, Playwright can
     // attach before it runs.
+    // eslint-disable-next-line no-restricted-syntax -- Electron's preload sets the bridge with no event; once per launch.
     await page.waitForFunction(() => window.electron?.remote !== undefined, null, { polling: 10 });
     await page.evaluate(async () => {
         const { remote } = window.electron;
@@ -572,6 +618,7 @@ async function cloakWindow(page: Page): Promise<void> {
                 remote.app.hide();
                 const giveUp = Date.now() + 2000;
                 const showOnceHidden = () => {
+                    // eslint-disable-next-line no-restricted-syntax -- macOS reports no event once the app is hidden; once per launch.
                     if (!remote.app.isHidden() && Date.now() < giveUp) return void setTimeout(showOnceHidden, 10);
                     for (const win of shown) win.showInactive();
                     resolve();
@@ -598,6 +645,7 @@ async function cloakWindow(page: Page): Promise<void> {
  * to the page directly, so it still arrives.
  */
 async function ignoreRealPointer(page: Page): Promise<void> {
+    // eslint-disable-next-line no-restricted-syntax -- Electron's preload sets the bridge with no event; once per launch.
     await page.waitForFunction(() => window.electron?.remote !== undefined, null, { polling: 10 });
     await page.evaluate(() => {
         type Win = { setIgnoreMouseEvents(ignore: boolean): void };
@@ -688,6 +736,7 @@ async function connectWithRetry(port: number): Promise<Browser> {
             lastError = error;
             // Checked often, because the window is not protected until this
             // connects.
+            // eslint-disable-next-line no-restricted-syntax -- the port has no event; once per launch.
             await new Promise((r) => setTimeout(r, 50));
         }
     }
@@ -807,6 +856,7 @@ async function matchLayout(page: Page, mobile: boolean): Promise<void> {
     // emulateMobile removes the workspace and builds it again. Every leaf is
     // removed with it, so tests must open their own view afterwards (they all
     // do).
+    // eslint-disable-next-line no-restricted-syntax -- Obsidian rebuilds the workspace with no event; once per switch.
     await page.waitForFunction(() => window.app?.workspace?.layoutReady === true, null, { timeout: 60_000 });
     // The reload shows the window again, and removed the guard.
     if (HIDES_WINDOW) await cloakWindow(page);
@@ -846,31 +896,54 @@ export const LAYOUT_VIEWPORT = { desktop: VIEWPORT, mobile: PHONE_VIEWPORT };
 export const STREAM = ".daily-notes-stream-container";
 
 /**
- * Opens a *new* stream view and returns its container locator. Tests share one
- * Obsidian instance, so an existing view would bring the previous test's loaded
- * notes and scroll position into this one.
+ * Waits until Obsidian has indexed every note written so far and resolved their
+ * links. A note counts as being indexed as soon as its write returns.
+ */
+export async function untilIndexed(page: Page): Promise<void> {
+    await page.evaluate(
+        () =>
+            new Promise<void>((indexed) =>
+                (window.app.metadataCache as unknown as { onCleanCache(callback: () => void): void }).onCleanCache(
+                    indexed
+                )
+            )
+    );
+}
+
+/**
+ * Closes every tab of each view type. Closing the last tab removes its tab
+ * group, and Obsidian puts a new one in its place in a microtask. That has run
+ * once this returns, so a tab opened after it does not land in the removed
+ * group.
+ */
+export async function closeLeaves(page: Page, types: string[]): Promise<void> {
+    await page.evaluate((types) => {
+        for (const type of types) window.app.workspace.detachLeavesOfType(type);
+    }, types);
+}
+
+/**
+ * Opens a *new* stream view and returns its container locator once the stream
+ * has settled. Tests share one Obsidian instance, so an existing view would
+ * bring the previous test's loaded notes and scroll position into this one. A
+ * test that acts while the notes are still drawn races the plugin: a heading
+ * folded then was drawn again unfolded, in the README's collapse screenshot.
  */
 export async function openStream(page: Page) {
+    // A note a test just wrote is drawn as it was until it is indexed.
+    await untilIndexed(page);
+    await closeLeaves(page, ["daily-notes-stream-view"]);
+    // What Open stream does, awaited: it resolves once the stream is shown.
+    // Its leaf is not returned: Playwright would copy it out of the page, and
+    // the page crashes on what the leaf holds.
     await page.evaluate(async () => {
-        const type = "daily-notes-stream-view";
-        const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-        window.app.workspace.detachLeavesOfType(type);
-
-        // Removing the unloaded tab takes longer than the leaf count dropping
-        // to 0, and a view opened during that time is removed with it. Try
-        // again until one stays, instead of guessing a delay.
-        for (let attempt = 0; attempt < 5; attempt++) {
-            await wait(300);
-            await window.app.commands.executeCommandById("daily-notes-stream:open-stream");
-            await wait(300);
-            if (window.app.workspace.getLeavesOfType(type).length > 0) return;
-        }
-        throw new Error("stream view never opened");
+        await window.app.plugins.plugins["daily-notes-stream"].activateView();
     });
     await defineVisibleTop(page);
     const container = page.locator(STREAM);
     await expect(container).toBeVisible();
     await expect(container.locator(".daily-note-block").first()).toBeVisible();
+    await untilSettled(page);
     return container;
 }
 
@@ -883,33 +956,234 @@ export async function openStream(page: Page) {
 export async function scrollThroughStream(container: Locator) {
     const blocks = container.locator(".daily-note-block");
     const pane = container.locator("xpath=..");
+    const page = container.page();
     for (let i = 0; i < SEEDED_DAYS; i++) {
         // The next batch loads when the end comes into view.
-        await expect
-            .poll(async () => {
-                const count = await blocks.count();
-                if (count <= i) await pane.evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: "instant" }));
-                return count;
-            })
-            .toBeGreaterThan(i);
+        if ((await blocks.count()) <= i) {
+            await pane.evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: "instant" }));
+            await untilSettled(page);
+        }
+        expect(await blocks.count()).toBeGreaterThan(i);
         const block = blocks.nth(i);
         const path = await block.getAttribute("data-source-path");
-        // Brought back each time, because a batch arriving, or the place being
-        // kept, can move the page.
-        await expect
-            .poll(
-                () =>
-                    block.evaluate((el) => {
-                        el.scrollIntoView({ block: "start", behavior: "instant" });
-                        const notes: [string, [string, number][]][] =
-                            window.app.plugins.plugins["daily-notes-stream"].layoutMemory.notes.toJSON().heights;
-                        return notes.some(([, heights]) => heights.some(([key]) => key === el.dataset.sourcePath));
-                    }),
-                { message: `${path} is remembered` }
-            )
-            .toBe(true);
+        await block.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+        await untilSettled(page);
+        const remembered = await block.evaluate((el) => {
+            const notes: [string, [string, number][]][] =
+                window.app.plugins.plugins["daily-notes-stream"].layoutMemory.notes.toJSON().heights;
+            return notes.some(([, heights]) => heights.some(([key]) => key === el.dataset.sourcePath));
+        });
+        expect(remembered, `${path} is remembered`).toBe(true);
     }
-    await untilSettled(container.page());
+}
+
+/** Creates `files`, and waits until Obsidian has resolved the links in each. */
+export async function createNotes(page: Page, files: Record<string, string>): Promise<void> {
+    await page.evaluate(async (entries) => {
+        const { metadataCache, vault } = window.app;
+        const unresolved = new Set(entries.map(([path]) => path));
+        if (unresolved.size === 0) return;
+        const resolved = new Promise<void>((done) => {
+            const ref = metadataCache.on("resolve", (file: { path: string }) => {
+                unresolved.delete(file.path);
+                if (unresolved.size > 0) return;
+                metadataCache.offref(ref);
+                done();
+            });
+        });
+        for (const [path, body] of entries) {
+            const folder = path.split("/").slice(0, -1).join("/");
+            if (folder && !vault.getAbstractFileByPath(folder)) await vault.createFolder(folder);
+            await vault.create(path, body);
+        }
+        await resolved;
+    }, Object.entries(files));
+}
+
+/**
+ * Waits until the stream has read every note while idle (D-263). The reads run
+ * one after another once their timer fires, so `untilSettled` does not wait
+ * for them: this hears each read end.
+ */
+export async function untilIdleReadsDone(page: Page): Promise<void> {
+    await page.evaluate(
+        () =>
+            new Promise<void>((done) => {
+                const reader = window.app.workspace.getLeavesOfType("daily-notes-stream-view")[0]!.view.idleReads;
+                if (reader.unread.length === 0) return done();
+                const read = reader.read;
+                reader.read = async (file: unknown) => {
+                    try {
+                        return await read(file);
+                    } finally {
+                        if (reader.unread.length === 0) {
+                            reader.read = read;
+                            done();
+                        }
+                    }
+                };
+            })
+    );
+}
+
+/**
+ * Does `act`, which opens a stream, and waits until the stream is open and
+ * settled. The ribbon icon, the commands and Show in stream each open it
+ * through the plugin's `activateView`, which resolves once it is shown.
+ */
+export async function untilStreamOpened(page: Page, act: () => Promise<unknown>): Promise<void> {
+    await page.evaluate(() => {
+        const plugin = window.app.plugins.plugins["daily-notes-stream"];
+        window.streamOpened = new Promise<void>((opened) => {
+            plugin.activateView = async function (this: unknown, ...args: unknown[]) {
+                delete plugin.activateView;
+                try {
+                    return await plugin.activateView.call(this, ...args);
+                } finally {
+                    opened();
+                }
+            };
+        });
+    });
+    await act();
+    await page.evaluate(() => window.streamOpened);
+    await untilSettled(page);
+}
+
+/**
+ * Does `act`, and waits until a leaf has opened `path`. Every way Obsidian
+ * opens a note, from a link, a menu or a command, ends in
+ * `WorkspaceLeaf.openFile`, which resolves once the note is shown. The wait is
+ * set up before `act`, so the open cannot come first.
+ */
+export async function untilOpened(page: Page, path: string, act: () => Promise<void>): Promise<void> {
+    await page.evaluate((path) => {
+        const leaf = Object.getPrototypeOf(window.app.workspace.getMostRecentLeaf());
+        const own = leaf.openFile;
+        window.noteOpened = new Promise<void>((opened) => {
+            leaf.openFile = async function (this: unknown, file: { path: string }, ...rest: unknown[]) {
+                await own.call(this, file, ...rest);
+                if (file.path !== path) return;
+                leaf.openFile = own;
+                opened();
+            };
+        });
+    }, path);
+    await act();
+    await page.evaluate(() => window.noteOpened);
+}
+
+/**
+ * Scrolls `target`'s pane by what `off` measures, twice, then checks that it
+ * measures under 2 px. Notes above change height as they render, so the first
+ * scroll may not land; the second comes once the stream has settled.
+ */
+export async function landScroll(target: Locator, off: () => Promise<number>) {
+    for (let scroll = 0; scroll < 2; scroll++) {
+        const by = await off();
+        await target.evaluate((el, by) => (el.closest(".view-content")!.scrollTop += by), by);
+        await untilSettled(target.page());
+    }
+    expect(Math.abs(await off())).toBeLessThan(2);
+}
+
+/**
+ * Scrolls `pane` to its end, once the stream has settled each time, until
+ * `reached` says so, at most once for each seeded note. Each batch loads when
+ * the end comes into view, and a note growing above can put the end out of
+ * reach again.
+ */
+export async function scrollToEndUntil(pane: Locator, reached: () => Promise<boolean>) {
+    for (let batch = 0; batch < SEEDED_DAYS && !(await reached()); batch++) {
+        await pane.evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: "instant" }));
+        await untilSettled(pane.page());
+    }
+    expect(await reached()).toBe(true);
+}
+
+/** Scrolls `pane` to its end until `note` has loaded (`scrollToEndUntil`). */
+export function scrollToEndUntilLoaded(pane: Locator, note: Locator) {
+    return scrollToEndUntil(pane, async () => (await note.count()) === 1);
+}
+
+/** Scrolls `path`'s top a fifth of the way down, below the note above. */
+export async function scrollToNote(container: Locator, path: string) {
+    const block = container.locator(`.daily-note-block[data-source-path="${path}"]`);
+    await landScroll(block, () =>
+        block.evaluate((el) => {
+            const pane = el.closest(".view-content")!;
+            return el.getBoundingClientRect().top - window.visibleTop(pane) - pane.clientHeight * 0.2;
+        })
+    );
+}
+
+/**
+ * Scrolls the top of `path`'s title to `by` px below the middle of
+ * what shows of the pane, or above it for a negative `by`.
+ */
+export async function scrollTitleToMiddle(container: Locator, path: string, by: number) {
+    const title = container.locator(`.daily-note-block[data-source-path="${path}"] > .daily-note-header`);
+    await landScroll(title, () =>
+        title.evaluate((el, by) => {
+            const pane = el.closest(".view-content")!;
+            const middle = (window.visibleTop(pane) + pane.getBoundingClientRect().bottom) / 2;
+            return el.getBoundingClientRect().top - middle - by;
+        }, by)
+    );
+}
+
+/**
+ * Waits until every animation on the page that ends has finished, such as a
+ * prompt sliding up. A spinner never ends.
+ */
+export function untilAnimationsEnd(page: Page) {
+    return page.evaluate(() =>
+        Promise.all(
+            document
+                .getAnimations()
+                .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+                // A cancelled one rejects, and is over too.
+                .map((animation) => animation.finished.catch(() => {}))
+        )
+    );
+}
+
+/**
+ * Does `act`, which changes the pane's width, and waits until Obsidian has
+ * told the stream, which it does late, and the stream has settled.
+ */
+export async function resizeStream(page: Page, act: () => Promise<unknown>) {
+    await page.evaluate(() => {
+        const view = window.app.workspace.getLeavesOfType("daily-notes-stream-view")[0]!.view;
+        const own = view.onResize;
+        window.streamResized = new Promise<void>((resized) => {
+            view.onResize = function (this: unknown) {
+                view.onResize = own;
+                own.call(this);
+                resized();
+            };
+        });
+    });
+    await act();
+    await untilAnimationsEnd(page);
+    await page.evaluate(() => window.streamResized);
+    await untilSettled(page);
+}
+
+/**
+ * Does `act`, which starts a smooth scroll of `pane`, and waits until it has
+ * ended and the stream has settled. The browser fires `scrollend` once a
+ * smooth scroll ends; the listener is added first, so it cannot be missed.
+ */
+export async function untilScrollEnds(pane: Locator, act: () => Promise<void>) {
+    await pane.evaluate((el) => {
+        window.scrollEnded = new Promise<void>((ended) =>
+            el.addEventListener("scrollend", () => ended(), { once: true })
+        );
+    });
+    await act();
+    await pane.page().evaluate(() => window.scrollEnded);
+    await untilSettled(pane.page());
 }
 
 /**
@@ -918,24 +1192,17 @@ export async function scrollThroughStream(container: Locator) {
  * heights tall around it.
  */
 export async function unloadFar(note: Locator) {
-    await expect(note).toHaveClass(/is-far/);
-    // While still rendering, it only marks the note to be unloaded. Ask again
-    // after the idle wait until it is unloaded.
-    await expect
-        .poll(
-            () =>
-                note.evaluate((el) => {
-                    const block = el as HTMLElement;
-                    const view = window.app.workspace.getLeavesOfType("daily-notes-stream-view")[0]!
-                        .view as unknown as {
-                        stream: { window: { unload(block: HTMLElement): void } };
-                    };
-                    if (!block.classList.contains("is-unloaded")) view.stream.window.unload(block);
-                    return block.classList.contains("is-unloaded");
-                }),
-            { intervals: [1000] }
-        )
-        .toBe(true);
+    await untilSettled(note.page());
+    expect(await note.getAttribute("class")).toMatch(/\bis-far\b/);
+    await note.evaluate((el) => {
+        const view = window.app.workspace.getLeavesOfType("daily-notes-stream-view")[0]!.view as unknown as {
+            stream: { window: { unload(block: HTMLElement): void } };
+        };
+        view.stream.window.unload(el as HTMLElement);
+    });
+    // It empties the note once the pane has been still a moment.
+    await untilSettled(note.page());
+    expect(await note.getAttribute("class")).toMatch(/\bis-unloaded\b/);
 }
 
 /**
@@ -1107,17 +1374,24 @@ export async function closeSearchPanes(page: Page) {
  * so the press waits until Obsidian has recorded the pane's place.
  */
 export async function clickInHeader(page: Page, target: Locator): Promise<void> {
-    await expect
-        .poll(() =>
-            target.evaluate((el) => {
+    await target.evaluate(
+        (el) =>
+            new Promise<void>((recorded) => {
                 const navbar = window.app.mobileNavbar;
                 const pane = el
-                    .closest(".workspace-leaf-content")
-                    ?.querySelector<HTMLElement>(":scope > .view-content");
-                return !navbar || (!!pane && (navbar.scrollTops.get(pane) ?? 0) === pane.scrollTop);
+                    .closest(".workspace-leaf-content")!
+                    .querySelector<HTMLElement>(":scope > .view-content")!;
+                const isRecorded = () => !navbar || (navbar.scrollTops.get(pane) ?? 0) === pane.scrollTop;
+                if (isRecorded()) return recorded();
+                // Added after the view's own listener, so it runs after the
+                // view has told the navbar.
+                pane.addEventListener("scroll", function heard() {
+                    if (!isRecorded()) return;
+                    pane.removeEventListener("scroll", heard);
+                    recorded();
+                });
             })
-        )
-        .toBe(true);
+    );
     await page.evaluate(() => {
         if (document.body.classList.contains("is-hidden-nav")) window.dispatchEvent(new MouseEvent("mousedown"));
     });

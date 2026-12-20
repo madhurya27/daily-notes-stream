@@ -21,9 +21,7 @@ test.describe("status bar", () => {
         await page.evaluate(async () => {
             await window.app.workspace.getLeaf("tab").openFile(window.app.vault.getFileByPath("Reading list.md")!);
         });
-        await expect
-            .poll(() => page.evaluate(() => window.app.workspace.getActiveFile()?.path))
-            .toBe("Reading list.md");
+        expect(await page.evaluate(() => window.app.workspace.getActiveFile()?.path)).toBe("Reading list.md");
 
         await page.evaluate(() => {
             const stream = window.app.workspace.getLeavesOfType("daily-notes-stream-view")[0]!;
@@ -32,7 +30,7 @@ test.describe("status bar", () => {
 
         // A phone has no status bar, so there the check is only the active
         // file.
-        await expect.poll(() => activeFile(page)).toBeNull();
+        expect(await activeFile(page)).toBeNull();
         await expect(wordCount).toBeHidden();
         await expect(page.locator(".status-bar-item.plugin-backlink")).toBeHidden();
     });

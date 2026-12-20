@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openStream, withSetting } from "./obsidian";
+import { test, expect, openStream, untilOpened, withSetting } from "./obsidian";
 
 /**
  * Where each open note is: its path, and whether its leaf is in the stream's
@@ -54,14 +54,13 @@ test.describe("note title", () => {
         const { page } = obsidian;
         const container = await openStream(page);
 
-        await container.locator(".daily-note-title").first().click();
+        await untilOpened(page, "Notes/2026-03-14.md", () => container.locator(".daily-note-title").first().click());
 
-        await expect
-            .poll(async () => (await openNotes(page)).map((n: { path?: string }) => n.path))
-            .toEqual(["Notes/2026-03-14.md"]);
+        expect((await openNotes(page)).map((n: { path?: string }) => n.path)).toEqual(["Notes/2026-03-14.md"]);
         expect(await streamIsOpen(page)).toBe(false);
-        await page.evaluate(() => window.app.commands.executeCommandById("app:go-back"));
-        await expect.poll(() => streamIsOpen(page)).toBe(true);
+        // What Back does, awaited.
+        await page.evaluate(() => window.app.workspace.activeLeaf.history.back());
+        expect(await streamIsOpen(page)).toBe(true);
     });
 
     test("opens the note in a split when mod-alt-clicked", async ({ obsidian, mobileLayout }) => {
@@ -69,33 +68,39 @@ test.describe("note title", () => {
         const { page } = obsidian;
         const container = await openStream(page);
 
-        await container
-            .locator(".daily-note-title")
-            .first()
-            .click({ modifiers: ["ControlOrMeta", "Alt"] });
+        await untilOpened(page, "Notes/2026-03-14.md", () =>
+            container
+                .locator(".daily-note-title")
+                .first()
+                .click({ modifiers: ["ControlOrMeta", "Alt"] })
+        );
 
-        await expect.poll(() => openNotes(page)).toEqual([{ path: "Notes/2026-03-14.md", besideStream: false }]);
+        expect(await openNotes(page)).toEqual([{ path: "Notes/2026-03-14.md", besideStream: false }]);
     });
 
     test("opens the note in a new tab when mod-clicked, keeping the stream", async ({ obsidian }) => {
         const { page } = obsidian;
         const container = await openStream(page);
 
-        await container
-            .locator(".daily-note-title")
-            .first()
-            .click({ modifiers: ["ControlOrMeta"] });
+        await untilOpened(page, "Notes/2026-03-14.md", () =>
+            container
+                .locator(".daily-note-title")
+                .first()
+                .click({ modifiers: ["ControlOrMeta"] })
+        );
 
-        await expect.poll(() => openNotes(page)).toEqual([{ path: "Notes/2026-03-14.md", besideStream: true }]);
+        expect(await openNotes(page)).toEqual([{ path: "Notes/2026-03-14.md", besideStream: true }]);
     });
 
     test("opens the note in a new tab when middle-clicked, keeping the stream", async ({ obsidian }) => {
         const { page } = obsidian;
         const container = await openStream(page);
 
-        await container.locator(".daily-note-title").first().click({ button: "middle" });
+        await untilOpened(page, "Notes/2026-03-14.md", () =>
+            container.locator(".daily-note-title").first().click({ button: "middle" })
+        );
 
-        await expect.poll(() => openNotes(page)).toEqual([{ path: "Notes/2026-03-14.md", besideStream: true }]);
+        expect(await openNotes(page)).toEqual([{ path: "Notes/2026-03-14.md", besideStream: true }]);
     });
 
     test("offers the file menu on right-click", async ({ obsidian, mobileLayout }) => {
@@ -119,6 +124,7 @@ test.describe("note title", () => {
             // Obsidian shows the menu at once, but listens for Escape only
             // from a timer it starts then. A timer started after it runs after
             // it.
+            // eslint-disable-next-line no-restricted-syntax -- runs after Obsidian's timer, not a wait.
             await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
             // A phone's menu is a sheet over a background, and ignores Escape.
             if (mobileLayout) await page.locator(".suggestion-bg").click({ position: { x: 5, y: 5 } });

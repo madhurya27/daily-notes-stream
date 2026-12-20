@@ -5616,3 +5616,32 @@ little. Sync writes a new note, then its text, so merging renders it once.
 - Holding Bases' own redraws — reaches into Bases' internals.
 - Keeping the place by setting the scroll mid-glide — iOS stops the glide
   (D-036).
+
+## D-279 — An e2e test waits for a signal, never a poll or a set time (2026-12-19)
+
+**Decision:** lint bans `expect.poll`, `toPass`, `waitForFunction`,
+`waitForTimeout`, WebdriverIO's `waitFor...` and `waitUntil`, and a promise
+around `setTimeout` in `e2e-tests/`. A test waits for what causes the change:
+the stream settling (`untilSettled`, the phone's `rest`), an Obsidian event or
+method it wraps, a browser event, or a change to the page (`untilPage` on the
+phone, a `MutationObserver`). A loop that acts, then waits on a signal, is
+allowed when it is bounded. A real exception disables the rule on its line and
+says why: a startup step with no event, a pace that is the test's input, a
+deadline, or something with no event, such as macOS hiding a window, iOS's
+keyboard layer or its date picker popup. Outside `obsidian.ts` and
+`ios/phone.ts`, lint also bans the signals their helpers wait on, naming the
+helper.
+
+**Why:** a poll or a sleep passes when the change comes in time, and hides why
+it is late. Waiting on signals found tests that acted before the stream settled,
+a note drawn before Obsidian indexed it, and a Base scrolled to before it grew.
+Desktop e2e took 5.3 min instead of 6.3.
+
+**Rejected:**
+
+- A suppressions file for the polls already there — they would never be fixed.
+- Polling with a shorter interval — still passes by chance.
+- Flagging a loop with only reads in it — lint cannot tell reads from waits on a
+  signal: 2 of the 3 loops it flagged were not polls.
+- Banning `detachLeavesOfType` outside the helpers — most uses close tabs with
+  nothing opened after.

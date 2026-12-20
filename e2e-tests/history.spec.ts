@@ -1,5 +1,13 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openStream, restoreScrollAnchoring, seededDate, withoutScrollAnchoring } from "./obsidian";
+import {
+    test,
+    expect,
+    openStream,
+    restoreScrollAnchoring,
+    seededDate,
+    withoutScrollAnchoring,
+    untilSettled,
+} from "./obsidian";
 
 /**
  * Defines `window.streamPlace` in the page: the first note that is at least
@@ -41,24 +49,12 @@ function measurePlaces(page: Page) {
 const place = (page: Page) => page.evaluate(() => window.streamPlace!());
 
 /**
- * Waits until the stream's place stops changing, because rendering moves it,
- * and a Base fills in even later.
+ * The stream's place once it has settled: rendering moves it, and a Base fills
+ * in even later.
  */
 async function settledPlace(page: Page) {
-    let before = await place(page);
-    let stillSince = Date.now();
-    await expect
-        .poll(
-            async () => {
-                const now = await place(page);
-                if (now !== before) stillSince = Date.now();
-                before = now;
-                return Date.now() - stillSince;
-            },
-            { intervals: [250], timeout: 20_000 }
-        )
-        .toBeGreaterThan(1500);
-    return before;
+    await untilSettled(page);
+    return place(page);
 }
 
 /**
@@ -161,9 +157,10 @@ test.describe("history", () => {
             await window.app.workspace.getLeaf(false).openFile(window.app.vault.getFileByPath("Reading list.md")!);
         });
         await expect(container).toHaveCount(0);
-        await page.evaluate(() => window.app.commands.executeCommandById("app:go-back"));
+        // What Back does, awaited.
+        await page.evaluate(() => window.app.workspace.activeLeaf.history.back());
 
-        await expect.poll(() => place(page)).toEqual(before);
+        expect(await settledPlace(page)).toEqual(before);
     });
 
     test("Back shows the stream only at the place it left", async ({ obsidian }) => {

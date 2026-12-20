@@ -29,14 +29,19 @@ const showCalendar = (phone: Phone) =>
     phone.runAsync(() => window.app.workspace.revealLeaf(window.app.workspace.getLeavesOfType("calendar")[0]!));
 
 /** The month Calendar shows, and the day it highlights. */
-function calendarShows(phone: Phone) {
-    return phone.run(() => {
-        const calendar = document.querySelector('.workspace-leaf-content[data-type="calendar"]');
-        return {
-            month: calendar?.querySelector(".title")?.textContent?.replace(/\s+/g, " ").trim(),
-            day: calendar?.querySelector(".day.active")?.textContent?.trim() ?? null,
-        };
-    });
+/** Waits until Calendar shows `day` of `month` as the active one. */
+function untilCalendarShows(phone: Phone, { month, day }: { month: string; day: string }) {
+    return phone.untilPage(
+        `Calendar did not show ${day} ${month}`,
+        (month: string, day: string) => {
+            const calendar = document.querySelector('.workspace-leaf-content[data-type="calendar"]');
+            return (
+                calendar?.querySelector(".title")?.textContent?.replace(/\s+/g, " ").trim() === month &&
+                calendar.querySelector(".day.active")?.textContent?.trim() === day
+            );
+        },
+        [month, day]
+    );
 }
 
 /** The month and day of the note being read, as Calendar writes them. */
@@ -57,14 +62,14 @@ test("a flick takes Calendar to the day being read", async ({ phone }) => {
     expect(read).not.toEqual(top);
     await showCalendar(phone);
 
-    await expect.poll(() => calendarShows(phone)).toEqual(read);
+    await untilCalendarShows(phone, read);
 });
 
 test("a jump to another month turns Calendar to it", async ({ phone }) => {
     await phone.openStream();
     await showCalendar(phone);
     const top = await reading(phone);
-    await expect.poll(() => calendarShows(phone)).toEqual(top);
+    await untilCalendarShows(phone, top);
     await hideCalendar(phone);
 
     // In July, below the journal, which ends in September.
@@ -73,5 +78,5 @@ test("a jump to another month turns Calendar to it", async ({ phone }) => {
     expect(read.month).not.toBe(top.month);
     await showCalendar(phone);
 
-    await expect.poll(() => calendarShows(phone)).toEqual(read);
+    await untilCalendarShows(phone, read);
 });

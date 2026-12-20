@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openStream, STREAM } from "./obsidian";
+import { test, expect, openStream, STREAM, scrollToEndUntilLoaded, untilSettled, untilIndexed } from "./obsidian";
 
 const NEWEST = "Notes/2026-03-14.md";
 const SECOND = "Notes/2026-03-13.md";
@@ -119,15 +119,11 @@ test.describe("a stream following the vault", () => {
                 .reverse()
         );
         const blocks = container.locator(".daily-note-block");
-        await expect
-            .poll(async () => {
-                await container.evaluate((el) => {
-                    const pane = el.parentElement!;
-                    pane.scrollTo({ top: pane.scrollHeight, behavior: "instant" });
-                });
-                return blocks.evaluateAll((els) => els.map((el) => el.dataset.sourcePath));
-            })
-            .toEqual(dailyNotes);
+        await scrollToEndUntilLoaded(
+            container.locator("xpath=.."),
+            container.locator(`.daily-note-block[data-source-path="${dailyNotes.at(-1)}"]`)
+        );
+        expect(await blocks.evaluateAll((els) => els.map((el) => el.dataset.sourcePath))).toEqual(dailyNotes);
     });
 
     test("leaves out a dated note in a subfolder the format does not name, at startup and on create", async ({
@@ -142,9 +138,9 @@ test.describe("a stream following the vault", () => {
         await expect(container.locator(".daily-note-title").first()).toHaveText("2026-03-14");
 
         await write(page, "Notes/Archive/2026-03-26.md", "## Archived too\n");
-        // Give the vault events time to do the wrong thing, if they are going
-        // to.
-        await page.waitForTimeout(1000);
+        // The stream has heard of the note once Obsidian has indexed it.
+        await untilIndexed(page);
+        await untilSettled(page);
 
         await expect(container.locator(".daily-note-title").first()).toHaveText("2026-03-14");
         await expect(container.locator(".daily-note-block[data-source-path^='Notes/Archive/']")).toHaveCount(0);

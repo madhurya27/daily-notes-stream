@@ -1,4 +1,4 @@
-import { test, expect, openStream, restoreNote, seededDate, todayNote, writeNote } from "./obsidian";
+import { test, expect, openStream, restoreNote, seededDate, todayNote, writeNote, untilSettled } from "./obsidian";
 
 /**
  * A note only draws again the sections a save changed (ADR 0019). What it draws
@@ -110,19 +110,13 @@ for (const [which, pathOf] of NOTES) {
             await content(page).evaluate((el) => el.querySelector("[data-kept]")!.removeAttribute("data-kept"));
             // On mobile, any scrolling boxes are clipped once the stream stops
             // scrolling.
-            let inPlace = "";
-            await expect
-                .poll(async () => {
-                    const before = inPlace;
-                    await page.waitForTimeout(1000);
-                    inPlace = await drawn();
-                    return inPlace === before;
-                })
-                .toBe(true);
+            await untilSettled(page);
+            const inPlace = await drawn();
             await openStream(page);
             await expect(content(page)).toContainText("A paragraph of its own.");
             // Code blocks and links finish drawing after the note itself.
-            await expect.poll(drawn).toBe(inPlace);
+            await untilSettled(page);
+            expect(await drawn()).toBe(inPlace);
         });
 
         test("draws the properties a save added above its text, the text kept", async ({ obsidian }) => {
@@ -130,6 +124,8 @@ for (const [which, pathOf] of NOTES) {
             await openStream(page);
             await save(page, (text) => text.replace("entry 3.", "entry 3, edited."));
             await expect(content(page)).toContainText("entry 3, edited.");
+            // Done drawing the first save, so only the second can replace it.
+            await untilSettled(page);
             await content(page).evaluate((el) => el.querySelector("h2")!.setAttribute("data-kept", ""));
 
             await save(page, (text) => `---\nmood: tired\n---\n${text}`);

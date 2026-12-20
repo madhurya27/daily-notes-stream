@@ -6,11 +6,9 @@ test("the test window follows the system color scheme", async ({ obsidian }) => 
     const prefersDark = await page.evaluate(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
 
     // Playwright switches to light mode when it attaches, unless the test setup
-    // clears it. Checked repeatedly, because on a busy machine the mobile
-    // layout's rebuild sets the class late.
-    await expect
-        .poll(() => page.evaluate(() => document.body.className.match(/theme-\w+/)?.[0] ?? "none"))
-        .toBe(prefersDark ? "theme-dark" : "theme-light");
+    // clears it. On a busy machine the mobile layout's rebuild sets Obsidian's
+    // class late.
+    await expect(page.locator("body")).toHaveClass(prefersDark ? /\btheme-dark\b/ : /\btheme-light\b/);
 });
 
 test("the test window draws on screen, but nothing of it shows", async ({ obsidian }) => {
@@ -32,6 +30,8 @@ test("shows nothing of a window Obsidian opens beside it", async ({ obsidian, mo
     await page.evaluate(() => window.app.setting.open());
     await settingsWindow;
     try {
+        // macOS lists a new window a moment after it opens, and says nothing.
+        // eslint-disable-next-line no-restricted-syntax -- macOS's window list has no event.
         await expect.poll(() => obsidian.windowsOnScreen().length).toBe(2);
         expect(obsidian.windowsOnScreen().map(({ alpha }) => alpha)).toEqual([0, 0]);
     } finally {
@@ -192,7 +192,13 @@ test("a new worker uses the window of the one before", async ({ obsidian }, test
 
 test("names where the page's JavaScript is when the page stops answering", async ({ obsidian }) => {
     const reports: string[] = [];
-    const stop = await watchForFreeze(obsidian.page, (text) => reports.push(text), { everyMs: 200, withinMs: 1_000 });
+    let reported!: () => void;
+    const firstReport = new Promise<void>((resolve) => (reported = resolve));
+    const report = (text: string) => {
+        reports.push(text);
+        reported();
+    };
+    const stop = await watchForFreeze(obsidian.page, report, { everyMs: 200, withinMs: 1_000 });
     try {
         await obsidian.page.evaluate(() => {
             function spinForThreeSeconds() {
@@ -202,7 +208,8 @@ test("names where the page's JavaScript is when the page stops answering", async
             spinForThreeSeconds();
         });
 
-        await expect.poll(() => reports).toHaveLength(1);
+        await firstReport;
+        expect(reports).toHaveLength(1);
         expect(reports[0]).toContain("at spinForThreeSeconds");
         expect(reports[0]).toContain(">>>");
     } finally {

@@ -11,7 +11,7 @@ const BAR = ".daily-notes-search:not(.is-closed) input";
  */
 async function search(phone: Phone, query: string): Promise<void> {
     await phone.tapInHeader('.view-action[aria-label="Search"]');
-    await expect.poll(() => phone.has(BAR), "the search bar did not open").toBe(true);
+    await phone.untilShown(BAR, "the search bar did not open");
     await phone.raiseKeyboard();
     await phone.type(query);
     expect(await phone.run((bar: string) => document.querySelector<HTMLInputElement>(bar)!.value, BAR)).toBe(query);
@@ -20,8 +20,9 @@ async function search(phone: Phone, query: string): Promise<void> {
     // it (D-022). The reader moves to one.
     const current = () => phone.run((name: string) => CSS.highlights.get(name)?.size ?? 0, CURRENT);
     if ((await current()) === 0) await phone.tap('.daily-notes-search [aria-label="Next"]');
-    await expect.poll(current).toBe(1);
+    // Rested, so the search's queue is done.
     await phone.rest();
+    expect(await current()).toBe(1);
 }
 
 /**
@@ -73,6 +74,7 @@ async function paints(phone: Phone, which: number | "current", from: string[]): 
             from,
             put
         );
+        // eslint-disable-next-line no-restricted-syntax -- the device's screen tells no one it has a new frame.
         await new Promise((settle) => setTimeout(settle, 250));
     };
     const before = await phone.screenshot();
@@ -195,7 +197,7 @@ test.describe("a step back to a hidden note with a Base above its match", () => 
 
     test("lands on its match and holds it still", { tag: "@portrait" }, async ({ phone }) => {
         await phone.tapInHeader('.view-action[aria-label="Search"]');
-        await expect.poll(() => phone.has(BAR), "the search bar did not open").toBe(true);
+        await phone.untilShown(BAR, "the search bar did not open");
         await phone.run(
             (bar: string, word: string) => {
                 const input = document.querySelector<HTMLInputElement>(bar)!;
@@ -289,12 +291,20 @@ test.describe("a match the reader cannot see", () => {
             WORD
         );
 
-    const count = (phone: Phone) =>
-        phone.run(() => document.querySelector(".daily-notes-search .document-search-count")!.textContent);
+    /** Waits until the bar's count reads `text`, or any text if null. */
+    const untilCount = (phone: Phone, text: string | null) =>
+        phone.untilPage(
+            `the count did not read ${text ?? "anything"}`,
+            (text: string | null) => {
+                const count = document.querySelector(".daily-notes-search .document-search-count")!.textContent;
+                return text === null ? count !== "" : count === text;
+            },
+            [text]
+        );
 
     const openBar = async (phone: Phone) => {
         await phone.tapInHeader('.view-action[aria-label="Search"]');
-        await expect.poll(() => phone.has(BAR), "the search bar did not open").toBe(true);
+        await phone.untilShown(BAR, "the search bar did not open");
     };
 
     test("is not marked under the keyboard as you type", async ({ phone }) => {
@@ -305,7 +315,7 @@ test.describe("a match the reader cannot see", () => {
 
         await searchWord(phone);
 
-        await expect.poll(() => count(phone)).toBe("1 note");
+        await untilCount(phone, "1 note");
         expect(await phone.run((name: string) => CSS.highlights.get(name)?.size ?? 0, CURRENT)).toBe(0);
     });
 
@@ -321,10 +331,10 @@ test.describe("a match the reader cannot see", () => {
         // it takes over (D-249).
         const barHeight = (await paneTop()) - closedTop;
         await searchWord(phone);
-        await expect.poll(() => count(phone)).not.toBe("");
+        await untilCount(phone, null);
         await phone.escape(BAR);
         // Obsidian puts the navbar back once the keyboard is down.
-        await expect.poll(() => phone.has(".mobile-navbar"), "the navbar is back").toBe(true);
+        await phone.untilShown(".mobile-navbar", "the navbar did not come back");
         const navbar = await phone.run(() => document.querySelector(".mobile-navbar")!.getBoundingClientRect().top);
         expect(
             (await placeLine(phone, navbar + 8 - barHeight)) + barHeight,
@@ -333,7 +343,7 @@ test.describe("a match the reader cannot see", () => {
 
         await openBar(phone);
 
-        await expect.poll(() => count(phone)).toBe("1 note");
+        await untilCount(phone, "1 note");
         expect(await phone.run((name: string) => CSS.highlights.get(name)?.size ?? 0, CURRENT)).toBe(0);
     });
 });

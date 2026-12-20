@@ -60,6 +60,7 @@ export async function flick(page: Page, distance: number, area: Locator): Promis
     const total = weights.reduce((sum, weight) => sum + weight, 0);
     for (const [i, weight] of weights.entries()) {
         await page.mouse.wheel(0, (distance * weight) / total);
+        // eslint-disable-next-line no-restricted-syntax -- a person's pace, for the recording.
         await page.waitForTimeout(14 + (i % 3) * 3);
     }
 }
@@ -73,6 +74,7 @@ export async function typeLikeAPerson(page: Page, text: string): Promise<void> {
     for (const [i, key] of [...text].entries()) {
         await page.keyboard.type(key);
         const beat = 90 + ((i * 37) % 90);
+        // eslint-disable-next-line no-restricted-syntax -- a person's pace, for the recording.
         await page.waitForTimeout(/[\s.,]/.test(key) ? beat + 120 : beat);
     }
 }
@@ -213,10 +215,12 @@ export async function glideTo(page: Page, x: number, y: number): Promise<void> {
             u * u * from.x + 2 * u * eased * control.x + eased * eased * end.x,
             u * u * from.y + 2 * u * eased * control.y + eased * eased * end.y
         );
+        // eslint-disable-next-line no-restricted-syntax -- a person's pace, for the recording.
         await page.waitForTimeout(14 + (i % 4) * 2);
     }
     for (const t of [0.5, 1]) {
         await page.mouse.move(end.x + (x - end.x) * t, end.y + (y - end.y) * t);
+        // eslint-disable-next-line no-restricted-syntax -- a person's pace, for the recording.
         await page.waitForTimeout(40);
     }
     pointers.set(page, { x, y, glides: from.glides + 1 });
@@ -253,9 +257,11 @@ export async function clickLikeAPerson(page: Page, target: Locator, modifiers: s
 /** Moves to (x, y) and clicks there, holding `modifiers` while it does. */
 export async function clickAt(page: Page, x: number, y: number, modifiers: string[] = []): Promise<void> {
     await glideTo(page, x, y);
+    // eslint-disable-next-line no-restricted-syntax -- a person's pace, for the recording.
     await page.waitForTimeout(180);
     for (const key of modifiers) await page.keyboard.down(key);
     await page.mouse.down();
+    // eslint-disable-next-line no-restricted-syntax -- a person's pace, for the recording.
     await page.waitForTimeout(70);
     await page.mouse.up();
     for (const key of modifiers) await page.keyboard.up(key);

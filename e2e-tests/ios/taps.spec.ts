@@ -32,6 +32,13 @@ const CHEVRON = `${HEADING} > .collapse-indicator`;
 
 const folded = (phone: Phone) =>
     phone.run((s: string) => document.querySelector(s)!.classList.contains("is-collapsed"), HEADING);
+/** Waits until the heading is folded, or unfolded. */
+const untilFolded = (phone: Phone, folded: boolean) =>
+    phone.untilPage(
+        folded ? "the heading did not fold" : "the heading did not unfold",
+        (s: string, folded: boolean) => document.querySelector(s)!.classList.contains("is-collapsed") === folded,
+        [HEADING, folded]
+    );
 
 test("a tap on a heading's chevron folds it while a note on screen draws links", async ({ phone }) => {
     await phone.openStream();
@@ -39,11 +46,11 @@ test("a tap on a heading's chevron folds it while a note on screen draws links",
     try {
         await phone.tapWhileDrawing(await phone.pointOf(CHEVRON), LINK);
 
-        await expect.poll(() => folded(phone)).toBe(true);
+        await untilFolded(phone, true);
     } finally {
         // The stream remembers a fold.
         if (await folded(phone)) await phone.tap(CHEVRON);
-        await expect.poll(() => folded(phone)).toBe(false);
+        await untilFolded(phone, false);
     }
 });
 
@@ -56,5 +63,5 @@ test("a tap on a link opens its note while a note on screen draws links", async 
 
     await phone.tapWhileDrawing(await phone.pointOf(NOTE_LINK), LINK);
 
-    await expect.poll(() => phone.run(() => window.app.workspace.getActiveFile()?.path ?? null)).not.toBeNull();
+    await phone.untilPage("no note opened", () => window.app.workspace.getActiveFile() !== null, []);
 });

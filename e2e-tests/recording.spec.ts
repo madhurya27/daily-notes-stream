@@ -23,6 +23,7 @@ test.describe("README recording", () => {
         test.skip(testInfo.project.name === "mobile", "no phone recording yet");
         const { page } = obsidian;
         const container = await openStream(page);
+        // eslint-disable-next-line no-restricted-syntax -- a person's pace, for the recording.
         const pause = (ms: number) => page.waitForTimeout(ms);
         const addition = " Strong coffee helped.";
         // The newest note's morning line, which the editor shows without

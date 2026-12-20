@@ -52,6 +52,7 @@ export async function watchForFreeze(
     let watching = true;
     void (async () => {
         while (watching) {
+            // eslint-disable-next-line no-restricted-syntax -- a watchdog's deadline, not a wait.
             await new Promise((r) => setTimeout(r, timing.everyMs));
             if (!watching || (await answers(page, timing.withinMs))) continue;
             if (watching) report(await whereItIs(cdp, timing.withinMs));
@@ -73,6 +74,7 @@ function answers(page: Page, withinMs: number): Promise<boolean> {
                 () => true,
                 () => true
             ),
+        // eslint-disable-next-line no-restricted-syntax -- a watchdog's deadline, not a wait.
         new Promise<boolean>((r) => setTimeout(() => r(false), withinMs)),
     ]);
 }
@@ -82,6 +84,7 @@ async function whereItIs(cdp: CDPSession, withinMs: number): Promise<string> {
     try {
         const paused = new Promise<{ callFrames: CallFrame[] }>((r) => cdp.once("Debugger.paused", r));
         await cdp.send("Debugger.pause");
+        // eslint-disable-next-line no-restricted-syntax -- a watchdog's deadline, not a wait.
         const event = await Promise.race([paused, new Promise<null>((r) => setTimeout(() => r(null), withinMs))]);
         if (!event) return "The page stopped answering, and the debugger could not pause it.";
         const top = event.callFrames[0]!;

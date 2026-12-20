@@ -68,7 +68,7 @@ const form = (phone: Phone) =>
 /** Whether the kanban is drawn as cards, once it is near the screen. */
 const kanbanAsCards = async (phone: Phone) => {
     await phone.placeAt(KANBAN, -40);
-    await expect.poll(() => phone.has(`${KANBAN} .bases-cards-item`)).toBe(true);
+    await phone.untilShown(`${KANBAN} .bases-cards-item`);
     return !(await phone.has(`${KANBAN} .bases-kanban-card`));
 };
 

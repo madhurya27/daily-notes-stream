@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { expect, untilIndexed } from "./obsidian";
 import { execFileSync } from "child_process";
 import { mkdirSync } from "fs";
 import { dirname, join, resolve } from "path";
@@ -30,10 +31,10 @@ export async function prepareDemo(page: Page): Promise<void> {
             if (folder && !vault.getAbstractFileByPath(folder)) await vault.createFolder(folder);
             await vault.create(path, text);
         }
-        // The stream renders from metadataCache, which is updated after the
-        // file is written.
-        await new Promise((r) => setTimeout(r, 1000));
     }, files);
+    // The stream draws from metadataCache, which is updated after the file is
+    // written.
+    await untilIndexed(page);
     await page.evaluate(() => window.app.workspace.leftSplit?.collapse?.());
     // Sync's status icon is red in a vault with no account.
     await page.evaluate(() => window.app.internalPlugins.getPluginById("sync")?.disable(false));
@@ -47,7 +48,7 @@ export async function prepareDemo(page: Page): Promise<void> {
  */
 export async function showLightTheme(page: Page): Promise<void> {
     await page.emulateMedia({ colorScheme: "light" });
-    await page.waitForFunction(() => document.body.classList.contains("theme-light"));
+    await expect(page.locator("body")).toHaveClass(/\btheme-light\b/);
 }
 
 /**

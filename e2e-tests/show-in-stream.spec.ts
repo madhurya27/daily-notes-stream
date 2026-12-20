@@ -10,6 +10,7 @@ import {
     SEEDED_DAYS,
     STREAM,
     withSetting,
+    untilStreamOpened,
 } from "./obsidian";
 
 /** Past the first batch of ten, so reaching it has to load more. */
@@ -22,7 +23,7 @@ async function openNote(page: Page, path: string) {
     await page.evaluate(async (path) => {
         await window.app.workspace.getLeaf(false).openFile(window.app.vault.getFileByPath(path)!);
     }, path);
-    await expect.poll(() => page.evaluate(() => window.app.workspace.getActiveFile()?.path)).toBe(path);
+    expect(await page.evaluate(() => window.app.workspace.getActiveFile()?.path)).toBe(path);
 }
 
 /**
@@ -48,16 +49,19 @@ test.describe("show in stream", () => {
         const { page } = obsidian;
         await openNote(page, OLDEST);
 
-        await page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:show-in-stream"));
+        await untilStreamOpened(page, () =>
+            page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:show-in-stream"))
+        );
 
         await expect(page.locator(STREAM)).toBeVisible();
-        await expect.poll(() => distanceFromTop(page, OLDEST)).toBeCloseTo(0, 0);
+        expect(await distanceFromTop(page, OLDEST)).toBeCloseTo(0, 0);
         // The note's tab became the stream; no tab was added.
         expect(await page.evaluate(() => window.app.workspace.getLeavesOfType("markdown").length)).toBe(0);
 
-        await page.evaluate(() => window.app.commands.executeCommandById("app:go-back"));
+        // What Back does, awaited.
+        await page.evaluate(() => window.app.workspace.activeLeaf.history.back());
         await expect(page.locator(STREAM)).toHaveCount(0);
-        await expect.poll(() => page.evaluate(() => window.app.workspace.getActiveFile()?.path)).toBe(OLDEST);
+        expect(await page.evaluate(() => window.app.workspace.getActiveFile()?.path)).toBe(OLDEST);
     });
 
     test("offers it in the file explorer's menu, and opens the stream there", async ({ obsidian }) => {
@@ -69,9 +73,9 @@ test.describe("show in stream", () => {
             await page.evaluate(() => window.app.commands.executeCommandById("file-explorer:reveal-active-file"));
 
             await page.locator(`.nav-file-title[data-path="${OLDEST}"]`).click({ button: "right" });
-            await page.locator(".menu").getByText("Show in stream").click();
+            await untilStreamOpened(page, () => page.locator(".menu").getByText("Show in stream").click());
 
-            await expect.poll(() => distanceFromTop(page, OLDEST)).toBeCloseTo(0, 0);
+            expect(await distanceFromTop(page, OLDEST)).toBeCloseTo(0, 0);
         });
     });
 

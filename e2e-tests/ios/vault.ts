@@ -229,6 +229,7 @@ async function open(phone: Phone): Promise<void> {
     if ((await name()) === VAULT) return;
     await phone.openUrl(`obsidian://open?vault=${encodeURIComponent(VAULT)}`);
     try {
+        // eslint-disable-next-line no-restricted-syntax -- the page reloads as a vault opens, with no page to listen in.
         await expect.poll(name, { timeout: 10_000 }).toBe(VAULT);
         return;
     } catch {
@@ -236,11 +237,9 @@ async function open(phone: Phone): Promise<void> {
     }
     // Each step draws the chooser again, so each waits for what the last one
     // drew.
-    const shows = (selector: string) => () =>
-        phone.run((sel: string) => !!document.querySelector(sel), selector).catch(() => false);
     // Already shown, with no vault open, if an earlier run stopped there.
     await phone.run(() => document.querySelector(".mobile-vault-chooser") || window.app.openVaultChooser());
-    await expect.poll(shows(".mobile-vault-chooser .lucide-plus-circle")).toBe(true);
+    await phone.untilShown(".mobile-vault-chooser .lucide-plus-circle");
     // Found by its icon, not its label, because Obsidian may be in another
     // language.
     await phone.run(() =>
@@ -249,7 +248,7 @@ async function open(phone: Phone): Promise<void> {
             .closest<HTMLElement>(".mobile-vault-chooser-action")!
             .click()
     );
-    await expect.poll(shows('.mobile-vault-chooser input[type="text"]')).toBe(true);
+    await phone.untilShown('.mobile-vault-chooser input[type="text"]');
     await phone.run((vault: string) => {
         const input = document.querySelector<HTMLInputElement>('.mobile-vault-chooser input[type="text"]')!;
         input.value = vault;
@@ -260,6 +259,7 @@ async function open(phone: Phone): Promise<void> {
         if (iCloud?.checked) iCloud.click();
         document.querySelector<HTMLButtonElement>(".mobile-vault-chooser button.mod-cta")!.click();
     }, VAULT);
+    // eslint-disable-next-line no-restricted-syntax -- the page reloads as a vault opens, with no page to listen in.
     await expect.poll(name, { timeout: 30_000 }).toBe(VAULT);
 }
 
@@ -298,6 +298,7 @@ async function seed(phone: Phone): Promise<void> {
             if (!window.app.plugins.isEnabled()) await window.app.plugins.setEnable(true);
         })
         .catch(() => undefined);
+    // eslint-disable-next-line no-restricted-syntax -- this may reload the app, with no page to listen in.
     await expect.poll(ready).toBe(true);
     await phone.runAsync(async (files: Record<string, string>) => {
         const { adapter } = window.app.vault;
@@ -326,6 +327,7 @@ async function seed(phone: Phone): Promise<void> {
             PLUGIN_ID
         )
         .catch(() => undefined);
+    // eslint-disable-next-line no-restricted-syntax -- this may reload the app, with no page to listen in.
     await expect.poll(ready).toBe(true);
     // The old page still answers until the reload happens. Marked, it cannot be
     // mistaken for the new one.
@@ -339,6 +341,7 @@ async function seed(phone: Phone): Promise<void> {
         !(window as unknown as { staleVault?: boolean }).staleVault &&
         !!window.app?.plugins?.plugins?.[id] &&
         !!window.app.workspace.layoutReady;
+    // eslint-disable-next-line no-restricted-syntax -- the app reloads, with no page to listen in.
     await expect.poll(() => phone.run(reloaded, PLUGIN_ID).catch(() => false), { timeout: 30_000 }).toBe(true);
 }
 
@@ -367,6 +370,7 @@ export async function useVault(phone: Phone): Promise<void> {
  * throws an error.
  */
 async function laidOut(phone: Phone): Promise<void> {
+    // eslint-disable-next-line no-restricted-syntax -- Obsidian may still be loading, with no page to listen in.
     await expect
         .poll(() => phone.run(() => !!window.app?.workspace?.layoutReady).catch(() => false), { timeout: 60_000 })
         .toBe(true);
@@ -378,14 +382,7 @@ async function laidOut(phone: Phone): Promise<void> {
  * during the tests. This takes minutes for a new five-year vault.
  */
 async function indexed(phone: Phone): Promise<void> {
-    const done = () => {
-        const { vault, metadataCache } = window.app;
-        const notes = vault.getMarkdownFiles() as { path: string }[];
-        return notes.every(
-            (note) => metadataCache.getFileCache(note) !== null && note.path in metadataCache.resolvedLinks
-        );
-    };
-    await expect.poll(() => phone.run(done).catch(() => false), { timeout: 600_000, intervals: [2_000] }).toBe(true);
+    await phone.untilIndexed(600_000);
 }
 
 function openVault(phone: Phone): Promise<string | undefined> {

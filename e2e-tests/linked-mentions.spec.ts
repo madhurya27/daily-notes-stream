@@ -1,5 +1,16 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, openStream, seededDate, today, STREAM, unloadFar } from "./obsidian";
+import {
+    test,
+    expect,
+    openStream,
+    seededDate,
+    today,
+    STREAM,
+    unloadFar,
+    untilOpened,
+    untilSettled,
+    createNotes,
+} from "./obsidian";
 
 const NEWEST = seededDate(0);
 
@@ -36,16 +47,6 @@ function linkingTo(page: Page, target: string): Promise<string[]> {
     );
 }
 
-async function create(page: Page, files: Record<string, string>): Promise<void> {
-    await page.evaluate(async (entries) => {
-        for (const [path, body] of entries) {
-            const folder = path.split("/").slice(0, -1).join("/");
-            if (folder && !window.app.vault.getAbstractFileByPath(folder)) await window.app.vault.createFolder(folder);
-            await window.app.vault.create(path, body);
-        }
-    }, Object.entries(files));
-}
-
 async function remove(page: Page, paths: string[]): Promise<void> {
     await page.evaluate(async (all) => {
         for (const path of [...all, "Ideas"]) {
@@ -74,8 +75,8 @@ async function footerOfNewest(page: Page): Promise<Locator> {
 test.describe("linked mentions", () => {
     test.beforeEach(async ({ obsidian }) => {
         const { page } = obsidian;
-        await create(page, SOURCES);
-        await expect.poll(() => linkingTo(page, `Notes/${NEWEST}.md`)).toEqual(["Ideas/Plan.md", "Trip.md"]);
+        await createNotes(page, SOURCES);
+        expect(await linkingTo(page, `Notes/${NEWEST}.md`)).toEqual(["Ideas/Plan.md", "Trip.md"]);
     });
 
     test.afterEach(async ({ obsidian }) => {
@@ -123,27 +124,29 @@ test.describe("linked mentions", () => {
         const { page } = obsidian;
         const footer = await footerOfNewest(page);
 
-        await footer.locator(".daily-note-mention-title", { hasText: "Plan" }).click();
+        await untilOpened(page, "Ideas/Plan.md", () =>
+            footer.locator(".daily-note-mention-title", { hasText: "Plan" }).click()
+        );
 
-        await expect.poll(() => page.evaluate(() => window.app.workspace.getActiveFile()?.path)).toBe("Ideas/Plan.md");
+        expect(await page.evaluate(() => window.app.workspace.getActiveFile()?.path)).toBe("Ideas/Plan.md");
     });
 
     test("resolves an excerpt's links from the note it was written in", async ({ obsidian }) => {
         const { page } = obsidian;
         const footer = await footerOfNewest(page);
 
-        await footer.locator(".daily-note-mention-excerpt .internal-link", { hasText: "Agenda" }).click();
+        await untilOpened(page, "Ideas/Agenda.md", () =>
+            footer.locator(".daily-note-mention-excerpt .internal-link", { hasText: "Agenda" }).click()
+        );
 
-        await expect
-            .poll(() => page.evaluate(() => window.app.workspace.getActiveFile()?.path))
-            .toBe("Ideas/Agenda.md");
+        expect(await page.evaluate(() => window.app.workspace.getActiveFile()?.path)).toBe("Ideas/Agenda.md");
     });
 
     test("adds a note that starts linking here while the stream is open", async ({ obsidian }) => {
         const { page } = obsidian;
         const footer = await footerOfNewest(page);
 
-        await create(page, { "Later.md": `Back to [[${NEWEST}]].\n` });
+        await createNotes(page, { "Later.md": `Back to [[${NEWEST}]].\n` });
 
         await expect(footer.locator(".daily-note-mentions-count")).toHaveText("3");
         await expect(footer.locator(".daily-note-mention-title")).toHaveText(["Plan", "Later", "Trip"]);
@@ -192,19 +195,18 @@ test.describe("linked mentions", () => {
         await expect(footer.locator("table")).toBeVisible();
         // Obsidian makes the parent of a table on its own scroll. The guard
         // cuts it off once scrolling stops.
-        await expect
-            .poll(() =>
-                footer.evaluate((root) =>
-                    Array.from(root.querySelectorAll("*"))
-                        .filter((el) => !(el instanceof SVGElement))
-                        .filter((el) => {
-                            const style = getComputedStyle(el);
-                            return /auto|scroll|hidden/.test(`${style.overflowX} ${style.overflowY}`);
-                        })
-                        .map((el) => `${el.tagName.toLowerCase()}.${Array.from(el.classList).join(".")}`)
-                )
+        await untilSettled(obsidian.page);
+        expect(
+            await footer.evaluate((root) =>
+                Array.from(root.querySelectorAll("*"))
+                    .filter((el) => !(el instanceof SVGElement))
+                    .filter((el) => {
+                        const style = getComputedStyle(el);
+                        return /auto|scroll|hidden/.test(`${style.overflowX} ${style.overflowY}`);
+                    })
+                    .map((el) => `${el.tagName.toLowerCase()}.${Array.from(el.classList).join(".")}`)
             )
-            .toEqual([]);
+        ).toEqual([]);
     });
 
     // The footer reads the linking notes after the note draws. A note that the
@@ -216,45 +218,59 @@ test.describe("linked mentions", () => {
         const container = page.locator(STREAM);
         const blocks = container.locator(".daily-note-block");
         const newest = blocks.first();
-        await expect
-            .poll(() =>
-                newest.evaluate((el) =>
-                    window.app.plugins.plugins["daily-notes-stream"].layoutMemory.notes
-                        .toJSON()
-                        .heights.some(([, heights]: [string, [string, number][]]) =>
-                            heights.some(([path]) => path === el.dataset.sourcePath)
-                        )
-                )
+        await untilSettled(page);
+        expect(
+            await newest.evaluate((el) =>
+                window.app.plugins.plugins["daily-notes-stream"].layoutMemory.notes
+                    .toJSON()
+                    .heights.some(([, heights]: [string, [string, number][]]) =>
+                        heights.some(([path]) => path === el.dataset.sourcePath)
+                    )
             )
-            .toBe(true);
+        ).toBe(true);
         const height = (await newest.boundingBox())!.height;
 
         for (let i = 1; !(await newest.getAttribute("class"))!.includes("is-far"); i++) {
             await blocks.nth(i).evaluate((el) => el.scrollIntoView({ block: "start" }));
-            await page.waitForTimeout(400);
+            await untilSettled(page);
         }
         await unloadFar(newest);
 
         // Reading the linking notes now takes longer than the wait for the note
         // to settle, as on a slow disk.
-        const heights = await page.evaluate(async () => {
+        type Watch = { slowRead: Promise<void>; stop(): { seen: number[]; rendered: boolean } };
+        await page.evaluate(() => {
             const vault = window.app.vault;
             const read = vault.cachedRead.bind(vault);
+            let done!: () => void;
+            const slowRead = new Promise<void>((resolve) => (done = resolve));
             vault.cachedRead = async (file: { path: string }) => {
                 if (file.path !== "Ideas/Plan.md") return read(file);
+                // eslint-disable-next-line no-restricted-syntax -- a slow disk, not a wait.
                 await new Promise((resolve) => setTimeout(resolve, 800));
-                return read(file);
+                try {
+                    return await read(file);
+                } finally {
+                    done();
+                }
             };
             const block = document.querySelector<HTMLElement>(".daily-note-block")!;
             const seen: number[] = [];
             const observer = new ResizeObserver(() => seen.push(block.getBoundingClientRect().height));
             observer.observe(block);
             block.scrollIntoView({ block: "start" });
-            await new Promise((resolve) => setTimeout(resolve, 2000));
-            observer.disconnect();
-            vault.cachedRead = read;
-            return { seen, rendered: !block.classList.contains("is-unloaded") };
+            (window as unknown as { watch: Watch }).watch = {
+                slowRead,
+                stop() {
+                    observer.disconnect();
+                    vault.cachedRead = read;
+                    return { seen, rendered: !block.classList.contains("is-unloaded") };
+                },
+            };
         });
+        await page.evaluate(() => (window as unknown as { watch: Watch }).watch.slowRead);
+        await untilSettled(page);
+        const heights = await page.evaluate(() => (window as unknown as { watch: Watch }).watch.stop());
 
         expect(heights.rendered).toBe(true);
         expect(heights.seen.length).toBeGreaterThan(0);
@@ -270,9 +286,9 @@ test("lists the notes linking to a note written before it was", async ({ obsidia
     const path = `Notes/${date}.md`;
     await remove(page, [path]);
     try {
-        await create(page, { "Plan.md": `Talk about [[${date}]].` });
+        await createNotes(page, { "Plan.md": `Talk about [[${date}]].` });
         const container = await openStream(page);
-        await create(page, { [path]: "Morning." });
+        await createNotes(page, { [path]: "Morning." });
 
         const heading = container.locator(`.daily-note-block[data-source-path="${path}"] .daily-note-mentions-heading`);
         await expect(heading).toBeVisible();

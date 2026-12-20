@@ -1,4 +1,4 @@
-import { test, expect, openStream, restoreNote, seededDate, writeNote } from "./obsidian";
+import { test, expect, openStream, restoreNote, seededDate, writeNote, untilSettled } from "./obsidian";
 import { longNote } from "./long-note";
 
 /**
@@ -121,10 +121,12 @@ test.describe("a long note's far runs", () => {
         const chevron = note.locator("h1 > .collapse-indicator");
 
         await chevron.click();
-        await expect.poll(height).toBeLessThan(200);
+        await untilSettled(obsidian.page);
+        expect(await height()).toBeLessThan(200);
         await expect(content.locator(".daily-note-far-run")).toHaveCount(0);
 
         await chevron.click();
-        await expect.poll(async () => Math.abs((await height()) - open)).toBeLessThan(0.5);
+        await untilSettled(obsidian.page);
+        expect(Math.abs((await height()) - open)).toBeLessThan(0.5);
     });
 });

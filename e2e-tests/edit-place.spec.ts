@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, openStream, withSetting } from "./obsidian";
+import { test, expect, landScroll, openStream, withSetting, untilSettled } from "./obsidian";
 
 // Editing opens a note at the spot being read in the stream (D-268).
 
@@ -22,27 +22,60 @@ const LINES = Array.from({ length: 40 }, (_, i) => [
 
 /**
  * Scrolls the stream so the middle of `el` is at the middle of what shows of
- * the pane, the reading line (D-241), and waits until it stays there. Once
- * scrolling stops, the stream may still change heights (ADR 0014), which can
- * move `el`.
+ * the pane, the reading line (D-241).
  */
 async function readAt(el: Locator) {
-    await expect
-        .poll(() =>
-            el.evaluate(async (el) => {
-                const pane = el.closest(".daily-notes-stream-container")!.parentElement!;
-                const off = () => {
-                    const middle = (window.visibleTop(pane) + pane.getBoundingClientRect().bottom) / 2;
-                    const own = el.getBoundingClientRect();
-                    return (own.top + own.bottom) / 2 - middle;
-                };
-                pane.scrollTop += off();
-                // Longer than the stream waits to count scrolling as stopped.
-                await new Promise((resolve) => setTimeout(resolve, 400));
-                return Math.abs(off()) < 2;
-            })
-        )
-        .toBe(true);
+    await landScroll(el, () =>
+        el.evaluate((el) => {
+            const pane = el.closest(".daily-notes-stream-container")!.parentElement!;
+            const middle = (window.visibleTop(pane) + pane.getBoundingClientRect().bottom) / 2;
+            const own = el.getBoundingClientRect();
+            return (own.top + own.bottom) / 2 - middle;
+        })
+    );
+}
+
+/**
+ * Does what Edit current note does, and waits until it is done and the
+ * editor has scrolled: CodeMirror scrolls in its next measure.
+ */
+async function editCurrentNote(page: Page) {
+    await page.evaluate(async () => {
+        const stream = window.app.workspace.getLeavesOfType("daily-notes-stream-view")[0]!.view;
+        await stream.editCurrentNote();
+        const { cm } = window.app.workspace.activeEditor!.editor!;
+        await new Promise((measured) => cm.requestMeasure({ read: () => null, write: measured }));
+    });
+}
+
+/**
+ * Waits until each embed the open editor holds shows what it embeds, and
+ * CodeMirror has measured the heights they took. Embeds far from the screen are
+ * not in the page, so there is nothing to wait for.
+ */
+async function untilEmbedsDrawn(page: Page) {
+    await page.locator(".workspace-leaf.mod-active .cm-editor").evaluate(async (editor) => {
+        const shown = (embed: Element) =>
+            embed.matches(".image-embed")
+                ? !!embed.querySelector("img")
+                : embed.matches(".markdown-embed")
+                  ? !!embed.querySelector(".markdown-embed-content *")
+                  : !!embed.querySelector(".bases-td");
+        const embeds = () => editor.querySelectorAll(".internal-embed, .bases-view");
+        await new Promise<void>((drawn) => {
+            const check = () => Array.from(embeds()).every(shown);
+            if (check()) return drawn();
+            const observer = new MutationObserver(() => {
+                if (!check()) return;
+                observer.disconnect();
+                drawn();
+            });
+            observer.observe(editor, { childList: true, subtree: true });
+        });
+        await Promise.all(Array.from(editor.querySelectorAll("img"), (img) => img.decode().catch(() => undefined)));
+        const { cm } = window.app.workspace.activeEditor!.editor!;
+        await new Promise((measured) => cm.requestMeasure({ read: () => null, write: measured }));
+    });
 }
 
 /** The number of the source line at the middle of the open editor. */
@@ -133,11 +166,11 @@ test.describe("editing the note being read", () => {
         await readAt(content.locator("p", { hasText: "Paragraph 25 of the day" }));
         await page.screenshot({ path: info.outputPath("stream.png") });
 
-        await page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:edit-current-note"));
+        await editCurrentNote(page);
 
         await expect(container).toHaveCount(0);
         const line = LINES.findIndex((l) => l.startsWith("Paragraph 25 "));
-        await expect.poll(() => lineAtEditorMiddle(page)).toBe(line);
+        expect(await lineAtEditorMiddle(page)).toBe(line);
         await page.screenshot({ path: info.outputPath("editor.png") });
     });
 
@@ -162,14 +195,14 @@ test.describe("editing the note being read", () => {
             const container = await openStream(page);
             const content = container.locator(`.daily-note-block[data-source-path="${NOTE}"] .daily-note-content`);
             await readAt(read(content));
-            await page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:edit-current-note"));
-            await expect.poll(() => lineAtEditorMiddle(page)).toBe(readLine);
+            await editCurrentNote(page);
+            expect(await lineAtEditorMiddle(page)).toBe(readLine);
 
             await page.keyboard.type("X");
 
-            await expect
-                .poll(() => page.evaluate((n) => window.app.workspace.activeEditor!.editor!.getLine(n), endLine))
-                .toMatch(/X$/);
+            expect(await page.evaluate((n) => window.app.workspace.activeEditor!.editor!.getLine(n), endLine)).toMatch(
+                /X$/
+            );
             expect(await lineAtEditorMiddle(page)).toBe(readLine);
         });
 
@@ -179,11 +212,11 @@ test.describe("editing the note being read", () => {
         const content = container.locator(`.daily-note-block[data-source-path="${NOTE}"] .daily-note-content`);
         await readAt(content.locator("li", { hasText: "Walked the dog" }).nth(29));
 
-        await page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:edit-current-note"));
+        await editCurrentNote(page);
 
         await expect(container).toHaveCount(0);
         const line = LINES.map((l, i) => (l === "- Walked the dog" ? i : -1)).filter((i) => i >= 0)[29];
-        await expect.poll(() => lineAtEditorMiddle(page)).toBe(line);
+        expect(await lineAtEditorMiddle(page)).toBe(line);
     });
 
     // The editor draws the Base as one block over all its lines.
@@ -203,11 +236,11 @@ test.describe("editing the note being read", () => {
         await expect(base.locator(".bases-cards-item[draggable], .bases-tr").first()).toBeVisible();
         await readAt(base);
 
-        await page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:edit-current-note"));
+        await editCurrentNote(page);
 
         await expect(container).toHaveCount(0);
         const start = WITH_BASE.indexOf("```base");
-        await expect.poll(() => lineAtEditorMiddle(page)).toBeGreaterThanOrEqual(start);
+        expect(await lineAtEditorMiddle(page)).toBeGreaterThanOrEqual(start);
         expect(await lineAtEditorMiddle(page)).toBeLessThan(start + BASE.length);
         // Drawn, not shown as its source, as it would be with the cursor in it.
         await expect(page.locator(".workspace-leaf.mod-active .cm-editor .bases-view")).toBeVisible();
@@ -220,27 +253,19 @@ test.describe("editing the note being read", () => {
         const { page } = obsidian;
         const container = await openStream(page);
         const content = container.locator(`.daily-note-block[data-source-path="${NOTE}"] .daily-note-content`);
-        await expect
-            .poll(() =>
-                content.evaluate(async (content) => {
-                    const pane = content.closest(".daily-notes-stream-container")!.parentElement!;
-                    const off = () => {
-                        const middle = (window.visibleTop(pane) + pane.getBoundingClientRect().bottom) / 2;
-                        const below =
-                            (content.getBoundingClientRect().bottom +
-                                content.parentElement!.getBoundingClientRect().bottom) /
-                            2;
-                        return below - middle;
-                    };
-                    pane.scrollTop += off();
-                    await new Promise((resolve) => setTimeout(resolve, 400));
-                    return Math.abs(off()) < 2;
-                })
-            )
-            .toBe(true);
+        await landScroll(content, () =>
+            content.evaluate((content) => {
+                const pane = content.closest(".daily-notes-stream-container")!.parentElement!;
+                const middle = (window.visibleTop(pane) + pane.getBoundingClientRect().bottom) / 2;
+                const below =
+                    (content.getBoundingClientRect().bottom + content.parentElement!.getBoundingClientRect().bottom) /
+                    2;
+                return below - middle;
+            })
+        );
         await page.screenshot({ path: info.outputPath("stream.png") });
 
-        await page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:edit-current-note"));
+        await editCurrentNote(page);
 
         await expect(container).toHaveCount(0);
         const lines = page.locator(".workspace-leaf.mod-active .cm-line");
@@ -258,14 +283,12 @@ test.describe("editing the note being read", () => {
             const content = container.locator(`.daily-note-block[data-source-path="${NOTE}"] .daily-note-content`);
             await readAt(content.locator("p", { hasText: "Paragraph 25 of the day" }));
 
-            await page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:edit-current-note"));
+            await editCurrentNote(page);
 
             await expect(container).toHaveCount(0);
-            await expect
-                .poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf()?.view.getMode()))
-                .toBe("source");
+            expect(await page.evaluate(() => window.app.workspace.getMostRecentLeaf()?.view.getMode())).toBe("source");
             const line = LINES.findIndex((l) => l.startsWith("Paragraph 25 "));
-            await expect.poll(() => lineAtEditorMiddle(page)).toBe(line);
+            expect(await lineAtEditorMiddle(page)).toBe(line);
         });
     });
 
@@ -303,15 +326,13 @@ test.describe("editing the note being read", () => {
                 await readAt(read(content));
                 await page.screenshot({ path: info.outputPath("stream.png") });
 
-                await page.evaluate(() =>
-                    window.app.commands.executeCommandById("daily-notes-stream:edit-current-note")
-                );
+                await editCurrentNote(page);
 
                 await expect(container).toHaveCount(0);
                 const at = BELOW_EMBEDS.indexOf(line);
-                await expect.poll(() => lineAtEditorMiddle(page)).toBe(at);
+                expect(await lineAtEditorMiddle(page)).toBe(at);
                 // Still there once the embeds have drawn.
-                await page.waitForTimeout(2000);
+                await untilEmbedsDrawn(page);
                 expect(await lineAtEditorMiddle(page)).toBe(at);
                 await page.screenshot({ path: info.outputPath("editor.png") });
             } finally {
@@ -447,10 +468,10 @@ test.describe("editing the note at an embed being read", () => {
             // A Base fills in once it is near the screen, which changes its
             // height.
             await readAt(embed);
-            await page.waitForTimeout(500);
+            await untilSettled(page);
             await readAt(embed);
 
-            await page.evaluate(() => window.app.commands.executeCommandById("daily-notes-stream:edit-current-note"));
+            await editCurrentNote(page);
 
             await expect(container).toHaveCount(0);
             const editor = page.locator(".workspace-leaf.mod-active .cm-editor");
@@ -463,7 +484,6 @@ test.describe("editing the note at an embed being read", () => {
             if (mobileLayout) return;
 
             await page.keyboard.type("X");
-            await page.waitForTimeout(300);
 
             const text = await page.evaluate(() => window.app.workspace.activeEditor!.editor!.getValue());
             const expected = [...EMBEDS];

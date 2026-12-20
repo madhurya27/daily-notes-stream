@@ -76,6 +76,68 @@ const SRC_RESTRICTED_SYNTAX = [
     },
 ];
 
+/** Waits that check again and again, or for a set time (D-279). */
+const E2E_WAITS = [
+    {
+        selector: "MemberExpression[object.name='expect'][property.name='poll']",
+        message: "expect.poll checks again and again. Wait for a signal, such as untilSettled.",
+    },
+    {
+        selector: "MemberExpression[property.name='toPass']",
+        message: "toPass checks again and again. Wait for a signal, such as untilSettled.",
+    },
+    {
+        selector: "MemberExpression[property.name='waitForFunction']",
+        message: "waitForFunction checks again and again. Wait for a signal, such as untilSettled.",
+    },
+    {
+        selector: "MemberExpression[property.name='waitForTimeout']",
+        message: "waitForTimeout waits for a set time. Wait for a signal, such as untilSettled.",
+    },
+    {
+        selector: "NewExpression[callee.name='Promise'] CallExpression[callee.name='setTimeout']",
+        message: "A promise around setTimeout waits for a set time. Wait for a signal, such as untilSettled.",
+    },
+    ...["waitForExist", "waitForDisplayed", "waitForClickable", "waitForEnabled", "waitForStable", "waitUntil"].map(
+        (wait) => ({
+            selector: `MemberExpression[property.name='${wait}']`,
+            message: `WebdriverIO's ${wait} checks again and again. Wait for a signal, such as the phone's untilPage.`,
+        })
+    ),
+];
+
+/** Signals that a helper in e2e-tests/obsidian.ts already waits on. */
+const E2E_HELPER_SIGNALS = [
+    {
+        selector: "CallExpression[callee.property.name='saveSettings']",
+        message: "Change the plugin's settings with setPluginSettings or untilSettingsSaved from ./obsidian.",
+    },
+    {
+        selector: "CallExpression[callee.property.name='on'][arguments.0.value='raw']",
+        message: "Wait for a config file's write with untilConfigWritten from ./obsidian.",
+    },
+    {
+        selector: "CallExpression[callee.property.name='on'][arguments.0.value='resolve']",
+        message: "Wait for links to resolve with createNotes or untilIndexed from ./obsidian.",
+    },
+    {
+        selector: "MemberExpression[property.name='onCleanCache']",
+        message: "Wait for Obsidian's index with untilIndexed from ./obsidian.",
+    },
+    {
+        selector: "CallExpression[callee.property.name='addEventListener'][arguments.0.value='scrollend']",
+        message: "Wait for a smooth scroll with untilScrollEnds from ./obsidian.",
+    },
+    {
+        selector: "CallExpression[callee.property.name='getAnimations']",
+        message: "Wait for animations with untilAnimationsEnd from ./obsidian.",
+    },
+    {
+        selector: "CallExpression[callee.property.name='activateView']",
+        message: "Open the stream with openStream or untilStreamOpened from ./obsidian.",
+    },
+];
+
 export default tseslint.config(
     {
         ignores: commentWidthOnly,
@@ -269,6 +331,19 @@ export default tseslint.config(
                 { property: "setConfig", message: "Change a setting with withSetting from ./obsidian." },
             ],
         },
+    },
+    // A test waits for a signal from the stream or Obsidian, not by checking
+    // again and again or for a set time (D-279). A real exception disables the
+    // rule on its line and says why. Outside the shared helpers, obsidian.ts
+    // and ios/phone.ts, a test uses them rather than the signals they wait on.
+    {
+        files: ["e2e-tests/**/*.ts"],
+        rules: { "no-restricted-syntax": ["error", ...E2E_WAITS] },
+    },
+    {
+        files: ["e2e-tests/**/*.ts"],
+        ignores: ["e2e-tests/obsidian.ts", "e2e-tests/settle.ts", "e2e-tests/ios/phone.ts"],
+        rules: { "no-restricted-syntax": ["error", ...E2E_WAITS, ...E2E_HELPER_SIGNALS] },
     },
     // After Prettier's config, which turns max-len off. Prettier wraps code but
     // never comments, so this checks comment lines only: 80 columns, counting

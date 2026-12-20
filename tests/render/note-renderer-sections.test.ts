@@ -624,6 +624,31 @@ describe("NoteRenderer, a note by section", () => {
         expect(noon.hasClass("is-hidden")).toBe(true);
     });
 
+    // A reader may fold while a save is still being drawn. The update reads the
+    // saved folds only once its new sections are in place, so the fold holds.
+    it("keeps a heading folded while a save elsewhere in the note is drawn", async () => {
+        await openSaved(["## Morning", ...days(), "## Evening", "Day Y."]);
+        const changed = ["## Morning", ...days(), "## Evening", "Day Y."];
+        changed[3] = `Day X.${FILLER}`;
+
+        const saving = save(changed);
+        content().querySelector<HTMLElement>("h2 .collapse-indicator")!.click();
+
+        expect(await saving).toBe(true);
+        expect(content().querySelector("h2")!.hasClass("is-collapsed")).toBe(true);
+        expect(content().children[3]!.hasClass("is-hidden")).toBe(true);
+    });
+
+    it("draws a folded heading folded again when the whole note is redrawn", async () => {
+        await openSaved(["## Morning", ...days(), "## Evening", "Day Y."]);
+        content().querySelector<HTMLElement>("h2 .collapse-indicator")!.click();
+
+        await rerender();
+
+        expect(content().querySelector("h2")!.hasClass("is-collapsed")).toBe(true);
+        expect(content().children[1]!.hasClass("is-hidden")).toBe(true);
+    });
+
     it("wraps text beside a block in each section", async () => {
         renderer = makeRenderer(today);
         vi.spyOn(MarkdownRenderer, "render").mockImplementation(async (_app, _markdown, el) => {

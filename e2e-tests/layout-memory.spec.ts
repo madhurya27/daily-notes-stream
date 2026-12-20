@@ -1,4 +1,4 @@
-import { test, expect, openStream } from "./obsidian";
+import { test, expect, openStream, untilSettled } from "./obsidian";
 
 /**
  * What the stream measured, kept between sessions (ADR 0010), and the height it
@@ -25,11 +25,13 @@ test("reserves a note never measured at what the vault's notes measured, erring 
                 placeholder: unmeasured?.style.getPropertyValue("--daily-note-placeholder-height"),
             };
         });
-    await expect.poll(async () => (await reserved()).estimate).toBeGreaterThan(0);
+    await untilSettled(obsidian.page);
+    const { estimate, placeholder } = await reserved();
+    expect(estimate).toBeGreaterThan(0);
 
     // An empty block made before anything was measured gets the new height once
     // the notes on screen are measured (ADR 0014).
-    await expect.poll(async () => (await reserved()).placeholder).toBe(`${(await reserved()).estimate}px`);
+    expect(placeholder).toBe(`${estimate}px`);
 });
 
 // When a note is edited on another device, or while the plugin was off, its
@@ -48,20 +50,34 @@ test("keeps each height with its note's mtime, and forgets it as the note is edi
                 now: window.app.vault.getFileByPath(path)!.stat.mtime,
             };
         }, path);
-    await expect.poll(async () => (await stored()).heights).toBeGreaterThan(0);
-    expect((await stored()).mtime).toBe((await stored()).now);
+    await untilSettled(page);
+    const before = await stored();
+    expect(before.heights).toBeGreaterThan(0);
+    expect(before.mtime).toBe(before.now);
 
-    const original = await page.evaluate(async (path) => {
-        const file = window.app.vault.getFileByPath(path)!;
-        const text = await window.app.vault.read(file);
-        await window.app.vault.modify(file, `${text}\n\nA line written later.\n`);
-        return text;
+    // Returns once Obsidian has indexed the edit, which the stream redraws on.
+    const { original, forgotten } = await page.evaluate(async (path) => {
+        const { metadataCache, vault } = window.app;
+        const file = vault.getFileByPath(path)!;
+        const text = await vault.read(file);
+        const indexed = new Promise<void>((done) => {
+            const ref = metadataCache.on("changed", (changed: { path: string }) => {
+                if (changed.path !== path) return;
+                metadataCache.offref(ref);
+                done();
+            });
+        });
+        await vault.modify(file, `${text}\n\nA line written later.\n`);
+        const heights = window.app.plugins.plugins["daily-notes-stream"].layoutMemory.notes.heightsOf(path).length;
+        await indexed;
+        return { original: text, forgotten: heights === 0 };
     }, path);
     try {
-        expect((await stored()).heights).toBe(0);
+        expect(forgotten).toBe(true);
         // When rendered, it is measured again, at the edit's change time.
-        await expect.poll(async () => (await stored()).heights).toBeGreaterThan(0);
+        await untilSettled(page);
         const after = await stored();
+        expect(after.heights).toBeGreaterThan(0);
         expect(after.mtime).toBe(after.now);
     } finally {
         await page.evaluate(
@@ -78,7 +94,8 @@ test("forgets every height on a device build's command", async ({ obsidian }) =>
             const layout = `${column.clientWidth}:${getComputedStyle(column).getPropertyValue("--font-preferred-size").trim()}`;
             return window.app.plugins.plugins["daily-notes-stream"].layoutMemory.notes.entries(layout).length as number;
         });
-    await expect.poll(stored).toBeGreaterThan(0);
+    await untilSettled(obsidian.page);
+    expect(await stored()).toBeGreaterThan(0);
 
     const forgotten = await obsidian.page.evaluate(() => {
         // A release build, which e2e uses, has no command, so call what the

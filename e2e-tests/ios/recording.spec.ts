@@ -40,7 +40,7 @@ async function rehearse(
     const jump = await phone.pointOf(`${HEADER} .view-action[aria-label="Jump to date"]`);
     const title = await phone.pointOf(`${HEADER} .view-header-title`);
     await phone.tapAt(search);
-    await expect.poll(() => phone.keyboardShown()).toBe(true);
+    await phone.raiseKeyboard();
     await phone.type("Mara");
     const next = await phone.pointOf(`${SEARCH} .document-search-button[aria-label="Next"]`);
     const close = await phone.pointOf(`${SEARCH} .document-search-close-button`);
@@ -53,14 +53,14 @@ async function rehearse(
     }, `${SEARCH} input`);
     await phone.tapAt(close);
     await phone.tapAt(jump);
-    await expect.poll(() => phone.has(".prompt .suggestion-item")).toBe(true);
+    await phone.untilShown(".prompt .suggestion-item");
     const input = await phone.pointOf(".prompt input.prompt-input");
     await phone.tapAt(input);
-    await expect.poll(() => phone.keyboardShown()).toBe(true);
+    await phone.raiseKeyboard();
     await phone.type("09-0");
     const day = await phone.pointOf(DAY);
     await phone.run(() => document.querySelector<HTMLElement>(".modal-container .modal-bg")?.click());
-    await expect.poll(() => phone.has(".prompt")).toBe(false);
+    await phone.untilGone(".prompt");
     return { search, next, close, jump, input, day, title };
 }
 
@@ -68,6 +68,8 @@ test("README recording on the phone", async ({ phone }) => {
     test.skip(!recordingAsked(), "set CAPTURE_RECORDING=1 to record");
     test.skip(drivesIPad(process.env), "the README records a Mac and an iPhone, not an iPad");
     test.setTimeout(300_000);
+    // The scene's rhythm, as a person's, for the recording.
+    // eslint-disable-next-line no-restricted-syntax -- see above.
     const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
     await phone.openStream();
@@ -86,12 +88,12 @@ test("README recording on the phone", async ({ phone }) => {
     // Scrolling down hid the bars (D-249). A short swipe back up shows them,
     // as it does for a reader.
     await phone.flick("down", 1, { share: 0.15, ms: 220 });
-    await expect.poll(() => phone.run(() => document.body.classList.contains("is-hidden-nav"))).toBe(false);
+    await phone.untilGone("body.is-hidden-nav", "the bars did not come back");
     await pause(300);
 
     // Search: typed on the phone's own keyboard, then moved from note to note.
     await phone.tapAt(at.search);
-    await expect.poll(() => phone.keyboardShown()).toBe(true);
+    await phone.raiseKeyboard();
     await pause(150);
     await phone.type("Mara", PAIRS);
     await pause(400);
@@ -107,10 +109,10 @@ test("README recording on the phone", async ({ phone }) => {
     // Jump: the list first, then the keyboard on a tap, a few keys to narrow
     // the list, and a tap on the day.
     await phone.tapAt(at.jump);
-    await expect.poll(() => phone.has(".prompt .suggestion-item")).toBe(true);
+    await phone.untilShown(".prompt .suggestion-item");
     await pause(400);
     await phone.tapAt(at.input);
-    await expect.poll(() => phone.keyboardShown()).toBe(true);
+    await phone.raiseKeyboard();
     await phone.type("09-0", PAIRS);
     await pause(400);
     expect(await phone.run((s: string) => document.querySelector(s)?.textContent, DAY)).toBe("2026-09-08");

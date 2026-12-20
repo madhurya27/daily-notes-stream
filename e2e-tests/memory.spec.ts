@@ -1,5 +1,17 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openStream, emulatePhoneCpu, seededDate, setHideEmptyNotes, SEEDED_DAYS } from "./obsidian";
+import {
+    test,
+    expect,
+    openStream,
+    emulatePhoneCpu,
+    seededDate,
+    setHideEmptyNotes,
+    SEEDED_DAYS,
+    createNotes,
+    untilIdleReadsDone,
+    untilSettled,
+    closeLeaves,
+} from "./obsidian";
 
 /**
  * The limit ADR 0006 exists to remove: a vault of several years, scrolled to
@@ -50,7 +62,7 @@ test.describe("a multi-year vault scrolled to the end", () => {
 
         // Wait for things to finish, because the last scroll leaves notes being
         // rendered and unloaded.
-        await page.waitForTimeout(2000);
+        await untilSettled(page);
         const end = await sample();
         const renderedAtEnd = await container.locator(".daily-note-block:not(.is-unloaded)").count();
         // Chromium's Nodes count includes removed nodes until they are freed,
@@ -104,7 +116,7 @@ test.describe("a multi-year vault scrolled to the end", () => {
         for (const position of [0, 1, 0, 1]) {
             await scroller.evaluate((el, at) => void (el.scrollTop = at * el.scrollHeight), position);
         }
-        await page.waitForTimeout(3000);
+        await untilSettled(page);
 
         const rendered = await container.locator(".daily-note-block:not(.is-unloaded)").count();
         console.log(`[memory] after four flicks across ${SEEDED_DAYS} notes: ${rendered} rendered`);
@@ -211,20 +223,7 @@ test.describe("search across a multi-year vault", () => {
     test("reads every note while idle, so the first search reads from memory", async ({ obsidian, mobileLayout }) => {
         const { page } = obsidian;
         await openStream(page);
-        await expect
-            .poll(
-                () =>
-                    page.evaluate(
-                        () =>
-                            (
-                                window.app.workspace.getLeavesOfType("daily-notes-stream-view")[0].view.idleReads as {
-                                    unread: unknown[];
-                                }
-                            ).unread.length
-                    ),
-                { timeout: 30_000 }
-            )
-            .toBe(0);
+        await untilIdleReadsDone(page);
 
         const restoreCpu = mobileLayout ? await emulatePhoneCpu(page) : async () => {};
         const first = await timeSearch(page, "the");
@@ -287,8 +286,7 @@ test.describe("opening a multi-year vault", () => {
 
         // Timed until the first note's content shows, in the page, because
         // openStream's own waits would be much longer.
-        await page.evaluate(() => window.app.workspace.detachLeavesOfType("daily-notes-stream-view"));
-        await page.waitForTimeout(1000);
+        await closeLeaves(page, ["daily-notes-stream-view"]);
         // Off by default, and then no note is read (D-156).
         await setHideEmptyNotes(page, true);
         // No note has been read, as on the first open in a session, and nothing
@@ -304,10 +302,18 @@ test.describe("opening a multi-year vault", () => {
             notes.reader.read = (file: unknown) => (notes.reads++, read(file));
         });
         const open = await page.evaluate(async () => {
+            const shown = new Promise<void>((shown) => {
+                const sel = ".daily-notes-stream-container .daily-note-content";
+                const observer = new MutationObserver(() => {
+                    if (!document.querySelector(sel)) return;
+                    observer.disconnect();
+                    shown();
+                });
+                observer.observe(document.body, { childList: true, subtree: true });
+            });
             const start = performance.now();
             await window.app.commands.executeCommandById("daily-notes-stream:open-stream");
-            while (!document.querySelector(".daily-notes-stream-container .daily-note-content"))
-                await new Promise((resolve) => setTimeout(resolve, 5));
+            await shown;
             const ms = Math.round(performance.now() - start);
             return { ms, reads: window.app.plugins.plugins["daily-notes-stream"].emptyNotes.reads as number };
         });
@@ -367,28 +373,15 @@ test.describe("links resolved across a multi-year vault", () => {
         mobileLayout,
     }) => {
         const { page } = obsidian;
-        await page.evaluate(
-            async ({ count, dates }) => {
-                const { vault } = window.app;
-                if (!vault.getAbstractFileByPath("Linking")) await vault.createFolder("Linking");
-                for (let i = 0; i < count; i++) {
-                    const path = `Linking/Meeting ${i}.md`;
-                    if (!vault.getAbstractFileByPath(path)) await vault.create(path, `On [[${dates[i]}]].`);
-                }
-            },
-            { count: LINKING_NOTES, dates: Array.from({ length: LINKING_NOTES }, (_, i) => seededDate(i)) }
+        const linking = Object.fromEntries(
+            Array.from({ length: LINKING_NOTES }, (_, i) => [`Linking/Meeting ${i}.md`, `On [[${seededDate(i)}]].`])
         );
-        await expect
-            .poll(() =>
-                page.evaluate(
-                    (count) =>
-                        Object.keys(window.app.metadataCache.resolvedLinks).filter((path) =>
-                            path.startsWith("Linking/")
-                        ).length,
-                    LINKING_NOTES
-                )
-            )
-            .toBe(LINKING_NOTES);
+        // An earlier test in this Obsidian may have made them.
+        const missing = await page.evaluate(
+            (paths) => paths.filter((path) => !window.app.vault.getAbstractFileByPath(path)),
+            Object.keys(linking)
+        );
+        await createNotes(page, Object.fromEntries(missing.map((path) => [path, linking[path]!])));
         await openStream(page);
 
         const restoreCpu = mobileLayout ? await emulatePhoneCpu(page) : async () => {};

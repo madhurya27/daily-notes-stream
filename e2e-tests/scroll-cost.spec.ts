@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { pdf } from "../scripts/pdf.mjs";
-import { test, expect, openStream, seededDate } from "./obsidian";
+import { test, expect, openStream, seededDate, untilSettled, untilIndexed } from "./obsidian";
 
 /**
  * How much of the screen is not yet painted when a reader scrolls with the
@@ -234,8 +234,11 @@ async function wheel(page: Page, speed: number, seconds: number): Promise<Measur
         // has caught up.
         if (delta !== 0) void page.mouse.wheel(0, delta);
         sent += delta;
+        // eslint-disable-next-line no-restricted-syntax -- a wheel's pace, not a wait.
         await new Promise((resolve) => setTimeout(resolve, 16));
     }
+    // What is measured: a fixed time after the last wheel step.
+    // eslint-disable-next-line no-restricted-syntax -- see above.
     await page.waitForTimeout(300);
     return page.evaluate(() => (window as unknown as { stopMeasuring: () => Measured }).stopMeasuring());
 }
@@ -266,7 +269,7 @@ test.describe("scroll cost on a slowed desktop", () => {
                 files: Object.entries(withEmbeds ? EMBED_FILES : {}),
             }
         );
-        await obsidian.page.waitForTimeout(3000);
+        await untilIndexed(obsidian.page);
     });
 
     for (const rate of RATES) {
@@ -286,7 +289,7 @@ test.describe("scroll cost on a slowed desktop", () => {
                         mobile: false,
                     });
                 await openStream(page);
-                await page.waitForTimeout(1500);
+                await untilSettled(page);
                 await cdp.send("Emulation.setCPUThrottlingRate", { rate });
                 try {
                     const r = await wheel(page, speed, SECONDS);
