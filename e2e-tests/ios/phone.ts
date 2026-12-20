@@ -376,7 +376,9 @@ export class Phone {
      * to an iPad, iOS hides its own. Pressing one key through XCTest makes iOS
      * show it again, and it stays shown until the keyboard is detached and
      * attached again. So if the keyboard has not appeared, this presses Right
-     * Arrow on an iPad.
+     * Arrow on an iPad. The page hears `keyboardDidShow` for iOS's shortcut bar
+     * too, which shows alone while a keyboard is attached, so what iOS shows is
+     * checked after it.
      */
     async raiseKeyboard(): Promise<void> {
         // Listened for first, so a keyboard rising meanwhile is not missed.
@@ -386,11 +388,12 @@ export class Phone {
             () => true,
             () => false
         );
-        if (rose) return;
+        if (rose && (await this.keyboardShown())) return;
         if (!drivesIPad(process.env)) throw new Error("iOS's keyboard did not rise");
         const pressed = await this.listenFor("keyboardDidShow");
         await this.driver.execute("mobile: keys", { keys: [RIGHT_ARROW] });
         await this.untilHeard(pressed, "iOS's keyboard did not rise");
+        if (!(await this.keyboardShown())) throw new Error("iOS showed only its shortcut bar, not its keyboard");
     }
 
     /**
