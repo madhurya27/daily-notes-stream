@@ -207,6 +207,10 @@ test.describe("README screenshots on the phone", () => {
     });
 
     test("jump to date", async ({ phone }) => {
+        // iOS leaves the top of the prompt, just below the floating header,
+        // unblurred, in Obsidian's own notes too. So the gap between two notes
+        // goes there, not a title.
+        await toTop(phone, `${STREAM} .daily-note-block:nth-child(2) .daily-note-header`, 62);
         await click(phone, ACTION("Jump to date"));
         await expect.poll(() => phone.has(".prompt .suggestion-item")).toBe(true);
         await fill(phone, ".prompt input.prompt-input", "2026-09-1");
