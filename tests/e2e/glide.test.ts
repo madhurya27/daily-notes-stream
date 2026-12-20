@@ -78,6 +78,20 @@ describe("glideEnding", () => {
         expect(glideEnding(heard(slowing, crawl, still(4687, 270, 400)))).toBe("slowed");
     });
 
+    // On an iPad on 2026-12-19, the crawl's last two pixels came on a frame
+    // 90 ms late and on one 1 ms after it.
+    it("tells a glide that crawls to its end, its last pixel 1 ms after a late frame", () => {
+        const slowing = frames([5000, 4900, 4820, 4760, 4720, 4700, 4690]);
+        const crawl = [
+            { at: 150, top: 4689 },
+            { at: 200, top: 4688 },
+            { at: 290, top: 4687 },
+            { at: 291, top: 4686 },
+        ];
+
+        expect(glideEnding(heard(slowing, crawl, still(4686, 291, 400)))).toBe("slowed");
+    });
+
     // On an iPad, the frame at the lift and the next were 1 ms apart: one is
     // heard on the touch, the next as that frame is drawn.
     it("tells a glide stopped at speed when its first two frames came together", () => {

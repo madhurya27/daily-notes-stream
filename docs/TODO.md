@@ -45,6 +45,11 @@ there is a screen recording of them (D-099).
       glides with no new notes were cut too. In that of 2026-12-14, 09:35–10:00,
       33 of 142 deep in the stream, nearly all as math, Bases, a table and code
       drew ahead; holding Bases' redraws (an unmerged branch) did not help.
+    - In that of 2026-12-19, about 14:53, the probe saw no cut in 50 glides near
+      the top, and 2 in 30 deep in the stream, toward a note of math and one of
+      every kind. Both stopped at the lift: the pane never moved after it, and
+      the page changed nothing from the touch to 800 ms after, so nothing had
+      drawn ahead yet. Their touches matched full glides'.
     - Probes: `.dev/zcut.spec.ts`, `.dev/zsync-top.spec.ts`. Obsidian's reading
       view of one long note had 0 cuts in 48 (`.dev/zcontrol.spec.ts`), but it
       loads and adds nothing during a glide, so it is no fair control.

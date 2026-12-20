@@ -36,6 +36,11 @@ const HAND_OVER_MS = 300;
  * without it.
  */
 const STALL_MS = 100;
+/**
+ * A frame at 120 Hz. A move is drawn on a frame, so it took at least this long,
+ * though a late frame and the next can come 1 ms apart.
+ */
+const FRAME_MS = 8;
 type Step = { speed: number; at: Heard; stalled: boolean };
 
 /**
@@ -67,7 +72,7 @@ export function glideEnding(frames: Heard[]): GlideEnding {
         }
         // Since the last move, not the last frame: at the end of a glide, a
         // pixel's move can land on a frame 2 ms after the one before.
-        const sinceMove = now.at - (last?.at.at ?? before.at);
+        const sinceMove = Math.max(now.at - (last?.at.at ?? before.at), FRAME_MS);
         steps.push({ speed: Math.abs(step) / sinceMove, at: now, stalled: ms >= STALL_MS });
     }
     const last = steps.at(-1);
