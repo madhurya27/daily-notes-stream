@@ -11,6 +11,7 @@ import { recordingAsked, screenshotsAsked } from "../recording-asked";
 import { writeWebp } from "../../scripts/recording.mjs";
 import { FRAMES, startScreenCapture, type Scene } from "./screen-capture";
 import { APPIUM_PORT } from "./session";
+import { appiumLog } from "./run-files";
 import { buildPointingAtLog } from "./wda-build";
 import { driverIsPinned, XCUITEST_VERSION } from "./xcuitest-driver";
 
@@ -104,7 +105,7 @@ async function waitForAppium(): Promise<void> {
         }
         await new Promise((r) => setTimeout(r, 250));
     }
-    throw new Error(`Appium did not start: see ${join(DEV, "appium.log")}`);
+    throw new Error(`Appium did not start: see ${appiumLog(process.env)}`);
 }
 
 /**
@@ -180,11 +181,12 @@ export default async function startAppium(): Promise<() => Promise<void>> {
     installDriver(process.env);
     buildWebDriverAgent(process.env);
 
-    const appium = spawn(
-        APPIUM,
-        ["--port", String(APPIUM_PORT), "--log", join(DEV, "appium.log"), "--log-level", "info:debug"],
-        { env: process.env, stdio: "ignore" }
-    );
+    const log = join(REPO, appiumLog(process.env));
+    mkdirSync(dirname(log), { recursive: true });
+    const appium = spawn(APPIUM, ["--port", String(APPIUM_PORT), "--log", log, "--log-level", "info:debug"], {
+        env: process.env,
+        stdio: "ignore",
+    });
     try {
         await waitForAppium();
     } catch (e) {

@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 import { deviceProjects } from "./e2e-tests/ios/device";
 import type { DeviceOptions } from "./e2e-tests/ios/phone";
+import { runReport } from "./e2e-tests/ios/run-files";
 
 /**
  * When this run started, to the second, in a form that is safe in a file name.
@@ -29,8 +30,8 @@ export default defineConfig<DeviceOptions>({
     projects: deviceProjects(process.env),
     reporter: [
         ["list"],
-        ["json", { outputFile: `test-results/ios-runs/${runStamp}.json` }],
+        ["json", { outputFile: runReport(runStamp) }],
         // Glides iOS cut short, which no test fails on (D-270).
-        ["./e2e-tests/ios/cut-report.ts", { report: `test-results/ios-runs/${runStamp}.json` }],
+        ["./e2e-tests/ios/cut-report.ts", { report: runReport(runStamp) }],
     ],
 });

@@ -30,6 +30,7 @@ import { connect, OBSIDIAN } from "./session";
 import { closeStreams, resetPluginInPage, restoreInPage, settleStreams } from "../settle";
 import { PLUGIN_ID } from "./vault-config";
 import { LANE_SLOT, LANE_TEXT, useVault } from "./vault";
+import { within } from "./within";
 
 /**
  * Obsidian on an iPhone connected by USB (ADR 0016). The touches are real, sent
@@ -121,6 +122,12 @@ const PANE_EDGE = 20;
  * then, a keyboard is attached.
  */
 const KEYBOARD_RISE = 5_000;
+
+/**
+ * How long a failed test waits for its screenshot, and then for the app in
+ * front. Each takes about a second.
+ */
+const FAILURE_CAPTURE_MS = 10_000;
 
 /**
  * XCTest's code for the Right Arrow key. Pressing it in an input types nothing.
@@ -1104,7 +1111,7 @@ export class Phone {
             throw new Error(
                 `A flick ended no further than ${before.into} px into note ${before.note}, at ${after.into} px into note ${after.note}: the stream moved itself back, ` +
                     "or something is in front of Obsidian, such as its Face ID lock. " +
-                    'What the page heard is attached as "flick that moved nothing".'
+                    'What the page heard is attached as "flick that moved nothing", and the screen as "screen at the failure".'
             );
         }
     }
@@ -1631,6 +1638,26 @@ export class Phone {
         return (await this.driver.execute("mobile: viewportScreenshot")) as string;
     }
 
+    /**
+     * Attaches the whole screen and the app in front, which show what the page
+     * cannot, such as a banner over Obsidian or the Home Screen. Each gives up
+     * after FAILURE_CAPTURE_MS, since the device may be what failed, and a
+     * failure is attached, never thrown, so the test's own error is the one
+     * reported.
+     */
+    async attachFailure(): Promise<void> {
+        const attach = (name: string, body: string | Buffer, contentType: string) =>
+            base.info().attach(name, { body, contentType });
+        try {
+            const screen = await within(this.wholeScreen(), FAILURE_CAPTURE_MS, "the screenshot");
+            await attach("screen at the failure", Buffer.from(screen, "base64"), "image/png");
+            const front = await within(this.frontApp(), FAILURE_CAPTURE_MS, "reading the app in front");
+            await attach("app in front at the failure", front, "text/plain");
+        } catch (e) {
+            await attach("failure capture failed", String(e), "text/plain");
+        }
+    }
+
     /** The whole screen as a PNG, iOS's status bar included. */
     async wholeScreen(): Promise<string> {
         await this.native();
@@ -2044,7 +2071,7 @@ export class Phone {
 export type DeviceOptions = { orientation: Orientation };
 
 export const test = base.extend<
-    { quietConsole: void; screenNoted: void; freshStreams: void },
+    { quietConsole: void; screenNoted: void; freshStreams: void; failureScreen: void },
     { phone: Phone } & DeviceOptions
 >({
     orientation: ["PORTRAIT", { option: true, scope: "worker" }],
@@ -2073,6 +2100,16 @@ export const test = base.extend<
             await phone.runAsync(resetPluginInPage, PLUGIN_ID);
             await use();
             await phone.runAsync(closeStreams);
+        },
+        { auto: true },
+    ],
+    // A test meant to pass whose body failed attaches the screen. Set up last,
+    // so it is torn down first, before the streams close. A test meant to
+    // fail, as the harness's are, attaches nothing.
+    failureScreen: [
+        async ({ phone }, use, testInfo) => {
+            await use();
+            if (testInfo.expectedStatus === "passed" && testInfo.status !== "passed") await phone.attachFailure();
         },
         { auto: true },
     ],

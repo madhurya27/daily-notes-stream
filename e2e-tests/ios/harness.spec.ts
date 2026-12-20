@@ -1,5 +1,6 @@
 import { test, expect, type FlickStart, type Phone } from "./phone";
 import { longNote } from "../long-note";
+import { OBSIDIAN } from "./session";
 
 // A report says what the test ran on.
 test("a test notes the device and the shape of its screen", { tag: "@portrait" }, async ({ phone }) => {
@@ -84,6 +85,18 @@ test("a flick that moves nothing reports what took the touch", async ({ phone })
     } finally {
         await phone.run(() => document.querySelector(".test-cover")?.remove());
     }
+});
+
+// A failed test attaches what the page cannot show, such as a banner over
+// Obsidian or the Home Screen. The fixture calls this only on a failure.
+test("a failure attaches the whole screen and the app in front", async ({ phone }) => {
+    await phone.attachFailure();
+
+    const attached = (name: string) => test.info().attachments.find((a) => a.name === name);
+    expect(attached("app in front at the failure")?.body?.toString()).toBe(OBSIDIAN);
+    const screen = attached("screen at the failure");
+    expect(screen?.contentType).toBe("image/png");
+    expect(screen?.body?.subarray(1, 4).toString()).toBe("PNG");
 });
 
 // The status bar's clock changes, so two screenshots of a screen that is not
