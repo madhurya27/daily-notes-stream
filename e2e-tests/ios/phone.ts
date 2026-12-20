@@ -29,6 +29,7 @@ import { keyboardAfterRun } from "./keyboard";
 import { connect, OBSIDIAN } from "./session";
 import { closeStreams, resetPluginInPage, restoreInPage, settleStreams } from "../settle";
 import { PLUGIN_ID } from "./vault-config";
+import { showMonth } from "./month-picker";
 import { LANE_SLOT, LANE_TEXT, useVault } from "./vault";
 import { within } from "./within";
 
@@ -1749,14 +1750,25 @@ export class Phone {
     async pickDate(date: string): Promise<void> {
         await this.native();
         const day = new Date(`${date}T12:00:00Z`);
-        const month = day.toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-        const shown = this.driver.$("~Month");
-        await shown.waitForExist();
-        for (let steps = 0; (await shown.getAttribute("value")) !== month; steps++) {
-            if (steps === 24) throw new Error(`The picker never showed ${month}.`);
-            const later = new Date(`1 ${await shown.getAttribute("value")} UTC`) > day;
-            await this.driver.$(later ? "~DatePicker.PreviousMonth" : "~DatePicker.NextMonth").click();
-        }
+        await this.driver.$("~Month").waitForExist();
+        await showMonth(
+            {
+                // Found again on each read: iOS replaces the label as the
+                // month changes, and the one found before is gone.
+                shown: async () => {
+                    const [label] = await this.driver.$$("~Month");
+                    try {
+                        return (await label?.getAttribute("value")) ?? undefined;
+                    } catch (e) {
+                        if (/stale element/.test(String(e))) return undefined;
+                        throw e;
+                    }
+                },
+                step: async (earlier) =>
+                    this.driver.$(earlier ? "~DatePicker.PreviousMonth" : "~DatePicker.NextMonth").click(),
+            },
+            day
+        );
         const label = day.toLocaleString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
         await this.driver.$(`-ios predicate string:label ENDSWITH ", ${label}"`).click();
         await this.driver.$("~Done").click();
