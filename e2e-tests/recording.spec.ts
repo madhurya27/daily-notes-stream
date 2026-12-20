@@ -21,6 +21,9 @@ test.describe("README recording", () => {
         // Desktop only for now. docs/TODO.md lists what a phone recording is
         // missing.
         test.skip(testInfo.project.name === "mobile", "no phone recording yet");
+        // The scene takes about 45 s, and drawing the window around each frame
+        // about half a minute more.
+        test.setTimeout(180_000);
         const { page } = obsidian;
         const container = await openStream(page);
         // eslint-disable-next-line no-restricted-syntax -- a person's pace, for the recording.

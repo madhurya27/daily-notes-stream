@@ -8,6 +8,7 @@ import { deviceToDrive } from "./device";
 import { keyboardAfterRun } from "./keyboard";
 import { loadLocalEnv } from "./local-env";
 import { recordingAsked, screenshotsAsked } from "../recording-asked";
+import { phoneLookUnshadowed, pngSize } from "../../scripts/device-frames.mjs";
 import { writeWebp } from "../../scripts/recording.mjs";
 import { FRAMES, startScreenCapture, type Scene } from "./screen-capture";
 import { APPIUM_PORT } from "./session";
@@ -121,7 +122,7 @@ async function waitForAppium(): Promise<void> {
  */
 const TOUCH_SHIFT_MS = -150;
 
-function encodeScene(): void {
+async function encodeScene(): Promise<void> {
     let scene: Scene;
     try {
         scene = JSON.parse(readFileSync(join(FRAMES, "scene.json"), "utf8")) as Scene;
@@ -150,7 +151,14 @@ function encodeScene(): void {
     // Lossy, because scrolling changes the whole screen each frame, and
     // lossless makes the file twice the size. Thirty frames a second, because a
     // key's bubble shows for about 60 ms, and scrolling looks jerky at ten.
-    writeWebp(frames, scene.output, { quality: 80, minInterval: 1 / 30 });
+    // Shown in the phone, drawn at the frames' own size, with no shadow
+    // (D-161).
+    const screen = pngSize(readFileSync(frames[0]!.path));
+    await writeWebp(frames, scene.output, {
+        quality: 80,
+        minInterval: 1 / 30,
+        device: { look: phoneLookUnshadowed(screen), scale: 1 },
+    });
 }
 
 /**
@@ -200,7 +208,7 @@ export default async function startAppium(): Promise<() => Promise<void>> {
         await stopCapture();
         // A recording's scene.json stays with the frames. Encoding it again on
         // a normal run replaced the README's recording.
-        if (recordingAsked()) encodeScene();
+        if (recordingAsked()) await encodeScene();
     };
 }
 

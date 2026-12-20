@@ -1,12 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
-import { mkdtempSync, rmSync, writeFileSync } from "fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import { pngSize, windowLook } from "../scripts/device-frames.mjs";
 import { writeWebp } from "../scripts/recording.mjs";
 
 /**
  * Records the page while `scene` plays, and writes it to `output` as a lossless
- * animated WebP. Frames come from Chromium's screencast. They are only at the
+ * animated WebP, shown as a window (D-126). Frames come from Chromium's
+ * screencast. They are only at the
  * display's scale when the window is shown (E2E_SHOW_WINDOW=1), as for
  * screenshots.
  */
@@ -33,7 +35,12 @@ export async function record(page: Page, output: string, scene: () => Promise<vo
             writeFileSync(path, Buffer.from(data, "base64"));
             return { timestamp, path };
         });
-        writeWebp(files, output, { minInterval: 1 / 30 });
+        const [first] = files;
+        if (!first) throw new Error("nothing recorded");
+        // Obsidian's window sets no Playwright viewport.
+        const viewport = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+        const scale = pngSize(readFileSync(first.path)).width / viewport.width;
+        await writeWebp(files, output, { minInterval: 1 / 30, device: { look: windowLook(viewport), scale } });
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }

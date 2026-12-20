@@ -9,6 +9,7 @@ import { webkit } from "@playwright/test";
 import { execFileSync } from "child_process";
 import { mkdirSync, writeFileSync } from "fs";
 import { join, resolve } from "path";
+import { PHONE_STYLE, phoneHtml } from "./device-frames.mjs";
 import { isMain } from "./is-main.mjs";
 
 /**
@@ -48,23 +49,31 @@ const COPY = {
 
 const FEATURES = /** @type {(keyof COPY)[]} */ (Object.keys(COPY));
 
-/** The directory's desktop images: the stream's pane, then a pair of phones. */
+/** The desktop image of a pair of phones, light and dark. */
+const PHONES = {
+    feature: "phone",
+    headline: "In your *pocket*, too.",
+    subtitle: "The same stream on your phone, in light or dark.",
+    layout: /** @type {const} */ ("phones"),
+    shots: ["stream-phone.png", "stream-dark-phone.png"],
+};
+
+/**
+ * The directory's desktop images: the stream's pane, a pair of phones, then
+ * each other feature's pane. The phones come second, because most visitors see
+ * only the first few images, and other plugins can search and jump too.
+ */
 /** @type {Card[]} */
 export const DESKTOP_CARDS = [
-    ...FEATURES.map((feature, index) => ({
-        name: `${index + 1}-${feature}`,
+    ...FEATURES.map((feature) => ({
+        feature,
         ...COPY[feature],
         layout: /** @type {const} */ ("pane"),
         shots: [`${feature}-desktop.png`],
     })),
-    {
-        name: "5-phone",
-        headline: "In your *pocket*, too.",
-        subtitle: "The same stream on your phone, in light or dark.",
-        layout: "phones",
-        shots: ["stream-phone.png", "stream-dark-phone.png"],
-    },
-];
+]
+    .toSpliced(1, 0, PHONES)
+    .map(({ feature, ...card }, index) => ({ name: `${index + 1}-${feature}`, ...card }));
 
 /**
  * The directory's mobile images: one phone each, the last one in the dark
@@ -121,20 +130,15 @@ p { margin-top: 14px; font-size: 21px; color: #7a7067; }
 }
 .pane img { width: 100%; display: block; }
 .phones { position: absolute; top: 200px; left: 0; right: 0; display: flex; justify-content: center; gap: 56px; }
-.phone {
-    width: 244px; aspect-ratio: 402 / 874; border-radius: 44px; padding: 9px; background: #1d1b1a;
-    box-shadow: 0 30px 70px rgba(60, 40, 20, 0.25);
-}
-.screen { width: 100%; height: 100%; border-radius: 36px; overflow: hidden; position: relative; }
-.screen img { width: 100%; height: 100%; display: block; }
+${PHONE_STYLE}
+.phone { box-shadow: 0 30px 70px rgba(60, 40, 20, 0.25); }
 br.narrow { display: none; }
 .portrait br.narrow { display: inline; }
 .portrait .copy { padding: 44px 24px 0; }
 .portrait h1 { font-size: 34px; letter-spacing: -0.8px; }
 .portrait p { margin-top: 12px; font-size: 16px; }
 .portrait .phones { top: 184px; }
-.portrait .phone { width: 256px; }
-.island { position: absolute; top: 9px; left: 50%; transform: translateX(-50%); width: 76px; height: 22px; border-radius: 11px; background: #000; }
+.portrait .screen { width: 238px; height: calc(238px * 874 / 402); }
 `;
 
 /**
@@ -145,12 +149,7 @@ export function cardHtml({ headline, subtitle, layout, shots }) {
     const shown =
         layout === "pane"
             ? `<div class="pane"><img src="${shots[0]}"></div>`
-            : `<div class="phones">${shots
-                  .map(
-                      (shot) =>
-                          `<div class="phone"><div class="screen"><img src="${shot}"><div class="island"></div></div></div>`
-                  )
-                  .join("")}</div>`;
+            : `<div class="phones">${shots.map(phoneHtml).join("")}</div>`;
     return `<!doctype html><html><head><meta charset="utf-8"><style>${STYLE}</style></head><body class="${layout === "phone" ? "portrait" : ""}">
 <div class="copy"><h1>${cardTextHtml(headline)}</h1><p>${cardTextHtml(subtitle)}</p></div>
 ${shown}

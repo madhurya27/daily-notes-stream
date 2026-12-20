@@ -2108,8 +2108,16 @@ lossless took 8 MB for the scrolling alone, an APNG 20 MB in total, and lossy
 missing. Recording over USB draws a clean status bar, the same in every
 recording.
 
+Each step of a fade is lossless (`isFade` in `scripts/recording.mjs`). A lossy
+frame keeps each 8x8 block that changed by about 4 shades or less, so in a fade
+some blocks change and their neighbors don't. The still screen after it then
+showed stripes until the page scrolled. Lossless fades cost 1.6 MB.
+
 **Rejected:**
 
+- Quality 90 for the whole phone recording — 2.5 MB more, and the stripes only
+  fainter.
+- Near-lossless — no stripes, at 11.5 to 15 MB.
 - APNG (D-045) — over twice the size on desktop, and four times on the phone.
 - WebDriverAgent's screen stream — JPEG frames, with the real clock and battery
   in each recording, and the same size once encoded.
@@ -2276,15 +2284,15 @@ need new tags, and no reader ran a `0.x` draft.
 - Making the `0.x` tags again — they would mark releases that nobody outside the
   project ran.
 
-## D-126 — The README's desktop screenshots show the stream's window (2026-10-12, changed 2026-10-19)
+## D-126 — The README's desktop screenshots show the stream's window (2026-10-12, changed 2026-12-20)
 
 **Decision:** each desktop screenshot is the stream's pane, including its tab
 bar and header, in a 904 px window, the same as the directory images use, and
 960 px tall. It is shown as a window, with rounded corners, a thin edge and a
-soft shadow (`scripts/window-still.mjs`). Each one goes from a note's date to
-the end of what it shows, and below its last whole line, the page's background
-is painted. The first screenshot is the stream itself: one whole note, the line
-between notes, and the next note's date.
+soft shadow (`scripts/device-frames.mjs`), and so is the desktop recording. Each
+one goes from a note's date to the end of what it shows, and below its last
+whole line, the page's background is painted. The first screenshot is the stream
+itself: one whole note, the line between notes, and the next note's date.
 
 **Why:** the README is there to win readers over. A window looks like Obsidian
 at a glance, and a screenshot that starts on a date and shows its feature in
@@ -2932,21 +2940,23 @@ ended up 409px below their place in 5 turns out of 60.
 - Moving the shift into the scroll while still keeping the place read before the
   reflow — changes what every caller of `handOver` gets, to fix one.
 
-## D-161 — The directory's screenshots are images with headlines (2026-10-19)
+## D-161 — The directory's screenshots are images with headlines (2026-10-19, changed 2026-12-20)
 
 **Decision:** each of the plugin directory's images has a headline in Avenir
 Next on a warm paper-colored background. The five desktop images show the
-stream's tab alone, with the sidebar closed, and the last one shows a light and
-a dark phone. The five mobile images show one whole phone each, the last one in
-the dark theme. Each phone is drawn at the 402x874 shape of its screenshot.
+stream's tab alone, with the sidebar closed, and the second one shows a light
+and a dark phone. The five mobile images show one whole phone each, the last one
+in the dark theme. Each phone is drawn as in the README (D-281).
 
 **Why:** a plain window says nothing on its own, and its sidebar took a third of
 the image. A headline names the feature the picture shows. The mobile image
 slots are 9:16, shorter than a phone's screen, so a plain screenshot was cut off
-or had empty bars.
+or had empty bars. The phones come second because the plugin works on a phone as
+well as on desktop, which a reader would not expect.
 
 **Rejected:**
 
+- The phones last — a reader browsing the images may stop before them.
 - The whole window with the sidebar open — mostly Obsidian's file list, not the
   plugin.
 - Plain phone screenshots cut to 9:16 — cuts off the phone's own bars.
@@ -4622,8 +4632,9 @@ catches any other wrong report, which a reader would not report.
 iPhone on USB, with WebDriverAgent's screenshot of the whole screen. Each scene
 is set up by script, as on desktop. The phone's screen is recorded over USB
 during the run, because iOS then draws a clean status bar, at 9:41. Every README
-still, desktop and phone, is a lossless WebP, twice the width the README shows
-it at.
+still, desktop and phone, is a lossless WebP, at least twice the width the
+README shows it at. The phone stills are at the iPhone's own resolution, three
+times their size in points.
 
 **Why:** the stills show iOS's real status bar and WebKit's real rendering.
 Chromium's phone-sized window left the status bar's band blank.
@@ -5670,3 +5681,25 @@ no settings.
   the stream is still busy, the race D-251 ended.
 - A shorter idle time for the tests — the tests would run a setting readers
   never have.
+
+## D-281 — The README's phone images are drawn in a phone (2026-12-20)
+
+**Decision:** the phone stills and the phone recording are drawn inside an
+iPhone's body, with an 8 px edge at a 226 px screen, circular corners and the
+camera cutout (`scripts/device-frames.mjs`). The stills have a soft shadow. The
+recording has none, and its outline is hard: each pixel solid or see-through.
+The README shows every phone the same size, the stills two to a row.
+
+**Why:** a plain screenshot is a rectangle, and looked unlike the phone it came
+from. The edge is thinner than a real iPhone 18 Pro's, which is 4% of the
+screen's width, so the screen stands out. A lossy recording spoils both a shadow
+and a soft outline where a frame's changed area reaches the corners: the shadow
+smudged, and about 90 outline pixels came out solid outside the curve.
+
+**Rejected:**
+
+- Rounded corners and a shadow, with no body — looks like a card, not a phone.
+- The real edge, 9 px — read as heavy next to the screen.
+- iPhone-style smoother corners — looked worse than circular ones.
+- Two copies of the recording, on GitHub's light and dark page colors — keeps
+  the soft outline, at a second 10 MB file.

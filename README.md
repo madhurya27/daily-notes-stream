@@ -6,7 +6,19 @@ It works with the daily notes you already have. There's no new folder, format, o
 
 **You'll need daily notes set up already:** Obsidian's core **Daily notes** plugin, or Periodic Notes with daily notes turned on, and at least one note. The stream shows the notes in that folder whose names match its date format.
 
-<p><img src="docs/images/demo-desktop.webp" alt="Recording on desktop: the newest note, open in a split, is edited and the stream beside it updates as the words are typed. The stream then scrolls through older days, a search steps through notes mentioning Mara, a jump goes to an older date, and the command palette scrolls it back to the top" width="800"></p>
+<details open>
+<summary>Desktop</summary>
+
+<p align="center"><img src="docs/images/demo-desktop.webp" alt="Recording on desktop: the newest note, open in a split, is edited and the stream beside it updates as the words are typed. The stream then scrolls through older days, a search steps through notes mentioning Mara, a jump goes to an older date, and the command palette scrolls it back to the top" width="800"></p>
+
+</details>
+
+<details open>
+<summary>Phone</summary>
+
+<p align="center"><img src="docs/images/demo-phone.webp" alt="Recording on an iPhone: flicks glide down through older days, a search for Mara is typed and stepped through, a jump goes to an older date, and a tap on the title glides back to the newest note" width="321"></p>
+
+</details>
 
 ## Features
 
@@ -128,16 +140,16 @@ On a phone or tablet, nothing inside a note scrolls on its own, so one swipe mov
 
 On desktop, wide tables and code blocks scroll sideways in their own box, as they do in Obsidian.
 
-<p><img src="docs/images/demo-phone.webp" alt="Recording on an iPhone: flicks glide down through older days, a search for Mara is typed and stepped through, a jump goes to an older date, and a tap on the title glides back to the newest note" width="300"></p>
-
 <details>
 <summary>Phone layout</summary>
 
-<p><img src="docs/images/stream-phone.webp" alt="The stream in Obsidian's phone layout" width="260"> <img src="docs/images/search-phone.webp" alt="Search in the phone layout" width="260"> <img src="docs/images/jump-phone.webp" alt="Jump to date in the phone layout" width="260"></p>
+<p align="center">Light and dark<br><img src="docs/images/stream-phone.webp" alt="The stream in Obsidian's phone layout" width="385"> <img src="docs/images/stream-dark-phone.webp" alt="The stream in the dark theme, phone layout" width="385"></p>
 
-<p><img src="docs/images/collapse-phone.webp" alt="Collapsed sections in the phone layout" width="260"> <img src="docs/images/mentions-phone.webp" alt="Linked mentions in the phone layout" width="260"> <img src="docs/images/bases-phone.webp" alt="A Base drawn as cards in the phone layout" width="260"></p>
+<p align="center">Search and jump to a date<br><img src="docs/images/search-phone.webp" alt="Search in the phone layout" width="385"> <img src="docs/images/jump-phone.webp" alt="Jump to date in the phone layout" width="385"></p>
 
-<p><img src="docs/images/stream-dark-phone.webp" alt="The stream in the dark theme, phone layout" width="260"></p>
+<p align="center">Folded sections and linked mentions<br><img src="docs/images/collapse-phone.webp" alt="Collapsed sections in the phone layout" width="385"> <img src="docs/images/mentions-phone.webp" alt="Linked mentions in the phone layout" width="385"></p>
+
+<p align="center">A Base in a note<br><img src="docs/images/bases-phone.webp" alt="A Base drawn as cards in the phone layout" width="385"></p>
 
 </details>
 

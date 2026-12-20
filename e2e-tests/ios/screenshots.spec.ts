@@ -1,7 +1,7 @@
-import { execFileSync } from "child_process";
-import { copyFileSync, mkdirSync, writeFileSync } from "fs";
+import { mkdirSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join, resolve } from "path";
+import { frameImages, phoneLook } from "../../scripts/device-frames.mjs";
 import { saveWebp } from "../demo";
 import { screenshotsAsked } from "../recording-asked";
 import { drivesIPad } from "./device";
@@ -20,11 +20,6 @@ const SEARCH = ".daily-notes-search";
 const ACTION = (label: string) =>
     `.workspace-leaf-content[data-type="daily-notes-stream-view"] .view-action[aria-label="${label}"]`;
 const note = (path: string) => `${STREAM} [data-source-path="${path}"]`;
-/**
- * The width of the README's phone images: twice the 260 px the README shows
- * them at, for high-resolution screens.
- */
-const WIDTH = 520;
 /** Where `scripts/listing-cards.mjs` reads the directory's screenshots. */
 const LISTING = resolve(import.meta.dirname, "..", "..", ".dev", "listing", "raw");
 
@@ -48,10 +43,11 @@ async function capture(phone: Phone, name: string): Promise<void> {
     const full = join(LISTING, `${name}-phone.png`);
     mkdirSync(LISTING, { recursive: true });
     writeFileSync(full, Buffer.from(await phone.wholeScreen(), "base64"));
-    const raw = join(tmpdir(), `${name}-phone.png`);
-    copyFileSync(full, raw);
-    execFileSync("sips", ["--resampleWidth", String(WIDTH), raw], { stdio: "ignore" });
-    saveWebp(raw, `${name}-phone`);
+    // In the phone, at the iPhone's own resolution: three times the phone's
+    // size in points, and over twice the size the README shows it (D-161).
+    const still = join(tmpdir(), `${name}-phone.png`);
+    await frameImages(phoneLook(), [{ raw: full, out: still }], 3);
+    saveWebp(still, `${name}-phone`);
 }
 
 /**
@@ -63,6 +59,46 @@ async function center(phone: Phone, block: string, part = ""): Promise<void> {
     await phone.run(centered, block);
     await phone.untilShown(`${block} .daily-note-content`);
     await phone.run(centered, `${block} ${part}`.trim());
+    await phone.rest();
+}
+
+/**
+ * The clock's text in the status bar, 26 to 39 pt from the top, with 2 pt above
+ * and below: text under it reads as if the clock sat on it.
+ */
+const CLOCK_ROW = { top: 24, bottom: 41 };
+
+/**
+ * Scrolls the pane by the least it can, at most 60 pt, so that no line of
+ * text, picture or box lies behind the clock's row: the gap between two
+ * paragraphs goes there instead.
+ */
+async function clearClock(phone: Phone): Promise<void> {
+    const off = await phone.run(
+        (s: string, row: { top: number; bottom: number }) => {
+            const pane = document.querySelector(s)!.parentElement!;
+            const boxes: DOMRect[] = [];
+            const walker = document.createTreeWalker(pane, NodeFilter.SHOW_TEXT);
+            for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+                if (!text.textContent?.trim()) continue;
+                const range = document.createRange();
+                range.selectNodeContents(text);
+                boxes.push(...range.getClientRects());
+            }
+            for (const el of pane.querySelectorAll("img, input, svg, hr, table, .bases-cards-item")) {
+                boxes.push(el.getBoundingClientRect());
+            }
+            const clear = (d: number) => boxes.every((b) => b.bottom - d <= row.top || b.top - d >= row.bottom);
+            for (let step = 0; step <= 60; step++) {
+                for (const d of [step, -step]) if (clear(d)) return d;
+            }
+            return null;
+        },
+        STREAM,
+        CLOCK_ROW
+    );
+    if (off === null) throw new Error("no gap within 60 pt to put behind the clock");
+    await phone.run((s: string, d: number) => (document.querySelector(s)!.parentElement!.scrollTop += d), STREAM, off);
     await phone.rest();
 }
 
@@ -220,9 +256,11 @@ test.describe("README screenshots on the phone", () => {
 
     test("jump to date", async ({ phone }) => {
         // iOS leaves the top of the prompt, just below the floating header,
-        // unblurred, in Obsidian's own notes too. So the gap between two notes
-        // goes there, not a title.
-        await toTop(phone, `${STREAM} .daily-note-block:nth-child(2) .daily-note-header`, 62);
+        // unblurred, in Obsidian's own notes too, and the clock shows the text
+        // under it. The gap between two notes, about 120 pt, spans both: the
+        // note above ends above the clock, and the next date starts under the
+        // prompt's first row.
+        await toTop(phone, `${STREAM} .daily-note-block:nth-child(2) .daily-note-header`, 42);
         await click(phone, ACTION("Jump to date"));
         await phone.untilShown(".prompt .suggestion-item");
         await fill(phone, ".prompt input.prompt-input", "2026-09-1");
@@ -244,6 +282,7 @@ test.describe("README screenshots on the phone", () => {
         const newest = `${STREAM} .daily-note-block:first-child`;
         await phone.untilShown(`${newest} .daily-note-mention`);
         await center(phone, newest, ".daily-note-mentions");
+        await clearClock(phone);
         await capture(phone, "mentions");
     });
 
@@ -270,6 +309,7 @@ test.describe("README screenshots on the phone", () => {
         }, sunday);
         await toTop(phone, `${sunday} [data-still-start]`, 0);
         await phone.untilShown(`${sunday} :is(.bases-thead, .bases-cards-item)`);
+        await clearClock(phone);
         await capture(phone, "bases");
     });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pickFrames, webpArgs } from "../../scripts/recording.mjs";
+import { isFade, pickFrames, webpArgs } from "../../scripts/recording.mjs";
 
 const at = (...timestamps: number[]) => timestamps.map((timestamp) => ({ timestamp }));
 const options = { minInterval: 0.1, hold: 2 };
@@ -56,8 +56,27 @@ describe("webpArgs", () => {
         ]);
     });
 
-    it("encodes lossy at `quality` when given one", () => {
-        expect(webpArgs(frames, "out.webp", { quality: 80 }).slice(0, 5)).toEqual(["-loop", "0", "-lossy", "-q", "80"]);
+    // Without -exact, pixels left from earlier frames can show as gray stripes.
+    it("encodes lossy at `quality` when given one, each pixel exact", () => {
+        expect(webpArgs(frames, "out.webp", { quality: 80 }).slice(0, 6)).toEqual([
+            ...["-loop", "0", "-lossy", "-q", "80", "-exact"],
+        ]);
+    });
+
+    // A fade is saved losslessly, and the frames after it lossy again.
+    it("encodes a frame marked lossless losslessly, between lossy ones", () => {
+        const fade = [
+            { path: "a.png", delay: 0.1 },
+            { path: "b.png", delay: 0.1, lossless: true },
+            { path: "c.png", delay: 0.1 },
+        ];
+        const lossy = ["-lossy", "-q", "80", "-exact"];
+        expect(webpArgs(fade, "out.webp", { quality: 80 })).toEqual([
+            ...["-loop", "0", ...lossy, "-d", "100", "a.png"],
+            ...["-lossless", "-d", "100", "b.png"],
+            ...[...lossy, "-d", "100", "c.png"],
+            ...["-o", "out.webp"],
+        ]);
     });
 
     it("rounds each delay so the whole runs as long as the frames do", () => {
@@ -66,5 +85,57 @@ describe("webpArgs", () => {
         const thirds = [0.1234, 0.1234, 0.1234].map((delay, i) => ({ path: `${i}.png`, delay }));
         const ms = webpArgs(thirds, "out.webp").flatMap((arg, i, all) => (all[i - 1] === "-d" ? [Number(arg)] : []));
         expect(ms.reduce((sum, each) => sum + each, 0)).toBe(370);
+    });
+});
+
+describe("isFade", () => {
+    /**
+     * A screen of `size` gray pixels, the first `changed` of them `by` shades
+     * lighter.
+     */
+    function screens(size: number, changed: number, by: number): [Uint8ClampedArray, Uint8ClampedArray] {
+        const before = new Uint8ClampedArray(size * 4).fill(100);
+        const after = before.slice();
+        for (let i = 0; i < changed; i++) after.fill(100 + by, i * 4, i * 4 + 3);
+        return [before, after];
+    }
+
+    it("finds a fade: much of the screen changes, each pixel slightly", () => {
+        expect(isFade(...screens(100, 80, 2))).toBe(true);
+    });
+
+    it("counts a change of 4 shades as slight", () => {
+        expect(isFade(...screens(100, 80, 4))).toBe(true);
+    });
+
+    it("leaves out a change of more than 4 shades, such as a scroll", () => {
+        expect(isFade(...screens(100, 80, 5))).toBe(false);
+    });
+
+    it("leaves out a slight change to a fifth of the screen or less", () => {
+        expect(isFade(...screens(100, 20, 2))).toBe(false);
+        expect(isFade(...screens(100, 21, 2))).toBe(true);
+    });
+
+    it("finds a fade when most of the changed pixels change slightly", () => {
+        const [before, after] = screens(100, 60, 2);
+        for (let i = 60; i < 80; i++) after.fill(200, i * 4, i * 4 + 3);
+        expect(isFade(before, after)).toBe(true);
+    });
+
+    it("leaves out a change where half the changed pixels change a lot", () => {
+        const [before, after] = screens(100, 40, 2);
+        for (let i = 40; i < 80; i++) after.fill(200, i * 4, i * 4 + 3);
+        expect(isFade(before, after)).toBe(false);
+    });
+
+    it("looks at color too, not only brightness", () => {
+        const [before, after] = screens(100, 0, 0);
+        for (let i = 0; i < 80; i++) after[i * 4 + 2] = 140;
+        expect(isFade(before, after)).toBe(false);
+    });
+
+    it("leaves out a screen that does not change", () => {
+        expect(isFade(...screens(100, 0, 0))).toBe(false);
     });
 });

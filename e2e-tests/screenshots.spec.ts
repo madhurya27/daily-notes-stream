@@ -4,7 +4,7 @@ import { readFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { prepareDemo, saveWebp, showLightTheme } from "./demo";
-import { windowStill } from "../scripts/window-still.mjs";
+import { frameImages, windowLook } from "../scripts/device-frames.mjs";
 
 /**
  * Takes the README's desktop screenshots from the real app, not a mockup. The
@@ -72,7 +72,7 @@ async function capture(page: Page, name: string, frame?: Frame): Promise<void> {
         await cover.evaluate((el) => el.remove());
     }
     const still = join(tmpdir(), `${name}-desktop-still.png`);
-    await windowStill(raw, still, clip);
+    await frameImages(windowLook(clip), [{ raw, out: still }], 2);
     expect(await edgeAlpha(page, still), "the window's shadow is cut off at the image's edge").toBe(0);
     saveWebp(still, `${name}-desktop`);
 }

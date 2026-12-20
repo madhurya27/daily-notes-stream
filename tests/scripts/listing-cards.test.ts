@@ -35,6 +35,19 @@ describe("the cards' phone screenshots", () => {
     });
 });
 
+describe("the desktop cards", () => {
+    // Search and jump to a date are common, so the phone comes before them.
+    it("show the stream, then the phones, then each feature", () => {
+        expect(DESKTOP_CARDS.map((card) => card.name)).toEqual([
+            "1-stream",
+            "2-phone",
+            "3-search",
+            "4-jump",
+            "5-bases",
+        ]);
+    });
+});
+
 describe("cardWebpArgs", () => {
     it("encodes a card lossless, at the smallest size cwebp finds", () => {
         expect(cardWebpArgs("raw/phone-5-dark.png", "cards/phone/5-dark.webp")).toEqual([
