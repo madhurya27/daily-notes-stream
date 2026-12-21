@@ -1055,13 +1055,13 @@ anchor undid the pull-back as if the reader had scrolled.
 ## D-057 — During a reflow, the anchor keeps the block that starts in the pane (2026-09-27)
 
 **Decision:** once the pane's width changes, `ScrollAnchor` keeps the first
-block that starts inside the pane, below the text at the pane's top, until the
-shift is moved into the scroll. It skips inline text, anything next to that
-text, and anything that takes no space. Otherwise it keeps the text at the top,
-as before. A Base at the top is kept by its fraction either way, never by what
-it draws. The anchor keeps the place it read before the width changed: it
-measures that place again on each frame, but chooses no new place until the
-shift is moved into the scroll.
+block that starts inside the pane until the shift is moved into the scroll: the
+block at the pane's top if it starts at or below it, or else the first below the
+text there. It skips inline text, anything next to that text, and anything that
+takes no space. Otherwise it keeps the text at the top, as before. A Base at the
+top is kept by its fraction either way, never by what it draws. The anchor keeps
+the place it read before the width changed: it measures that place again on each
+frame, but chooses no new place until the shift is moved into the scroll.
 
 **Why:** a turned phone reflows the text at the top, and keeping its top moved a
 title just below it out of view. The browser's own anchoring prefers what is
@@ -5742,3 +5742,22 @@ a pane of its own, but at the note's top and in the default view.
 
 - Middle-click — the header's buttons only hear a left click.
 - A setting for where the pencil opens — one more choice than a modifier key.
+
+## D-285 — The place is read 1 px below the pane's top (2026-12-21)
+
+**Decision:** `ScrollAnchor` finds the element at the pane's top 1 px below it
+(`READ_BELOW`), and its gap rules count an element whose bottom is above that
+line as ended.
+
+**Why:** an element read exactly at the pane's top may show nothing: its bottom
+is on that line. The gap rules measured from the pane's top while the hit test
+read 1 px below, so with an element's last pixel at the top and a gap below it,
+neither matched. The anchor then kept the whole note, and the text moved by
+whatever grew above it. The sweep across a note's end found it.
+
+**Rejected:**
+
+- Reading at a third or half of the pane — the platform keeps a place near the
+  top on desktop, and a change on screen would push text up out of view.
+- Comparing tops against the line too — a hidden part starting exactly at the
+  pane's top would no longer be kept.

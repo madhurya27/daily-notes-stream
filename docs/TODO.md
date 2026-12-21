@@ -134,18 +134,6 @@ How the checks run, not the plugin.
       log. Playwright already keeps each run's report and artifacts apart; the
       log adds the build and type check before it, and a run stopped before its
       report. Not on CI.
-- [ ] Sweep the pane's top across each other edge where `ScrollAnchor` picks its
-      place differently, as `scroll-anchor.test.ts` now does across a Base's
-      held box: a pixel's move of the reader must change the result by at most a
-      pixel. Each test now tries one spot, and the Base's edge hid a jump of the
-      new rows' height. The edges, one at a time:
-    - a note's end, and the gap before the next note (`endsAbove`, `partBelow`);
-    - a gap inside a note's content (`belowGap`), and the next element starting
-      inside the pane (`startingIn`);
-    - an element whose height is held (`placeOf`);
-    - a note drawn from its end, its top in the upper half of the pane or not
-      (`pickIn`);
-    - a Base's top at the pane's top (`movedSince`'s `crossed`).
 - [ ] Check the fake layout in `scroll-anchor.test.ts` against `styles.css`. It
       made a held Base's height a minimum, where the CSS fixes it, so no unit
       test could draw rows past the box, and nothing noticed.
@@ -168,8 +156,8 @@ Changes to how the code is built, not to what it does.
 - [ ] Split `ScrollAnchor` (about 900 lines) so each part can be read on its
       own: one part picks the place, another keeps it still. It also tracks what
       is owed, shifts the stream, settles, and follows turns, Bases, fingers and
-      the wheel, and its bugs come from these meeting. After the sweeps above,
-      which show that the split changes nothing.
+      the wheel, and its bugs come from these meeting. The sweeps in
+      `scroll-anchor.test.ts` show whether the split changes anything.
 
 ## To measure
 

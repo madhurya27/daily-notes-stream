@@ -81,6 +81,10 @@ function makePane(layout: (number | number[])[]) {
     Object.defineProperty(pane, "clientHeight", { configurable: true, get: () => paneHeight });
     Object.defineProperty(pane, "scrollHeight", { configurable: true, get: () => heightOf(content) });
 
+    /** The space above `el`, as a margin leaves it: its parent's, not hit. */
+    const gapAbove = (el: Element) => Number((el as HTMLElement).dataset.gapAbove ?? 0);
+    /** The space `el` takes up in its parent, its gaps included. */
+    const spanOf = (el: Element) => gapAbove(el) + heightOf(el) + Number((el as HTMLElement).dataset.gapBelow ?? 0);
     /**
      * A parent is as tall as its children, or the height it is held at. A
      * Base's box is exactly its held height, as styles.css sets it, and clips
@@ -91,7 +95,7 @@ function makePane(layout: (number | number[])[]) {
             ? Number((el as HTMLElement).dataset.heldAt)
             : el.children.length > 0
               ? Math.max(
-                    Array.from(el.children).reduce((sum, child) => sum + heightOf(child), 0),
+                    Array.from(el.children).reduce((sum, child) => sum + spanOf(child), 0),
                     Number((el as HTMLElement).dataset.heldAt ?? 0)
                 )
               : Number((el as HTMLElement).dataset.height ?? (el as HTMLElement).dataset.heldAt);
@@ -99,7 +103,7 @@ function makePane(layout: (number | number[])[]) {
         if (el === content) return paneTop + margin - scrollTop + shift(content);
         const parent = el.parentElement!;
         const before = Array.from(parent.children).slice(0, Array.from(parent.children).indexOf(el));
-        return before.reduce((top, sibling) => top + heightOf(sibling), topOf(parent));
+        return before.reduce((top, sibling) => top + spanOf(sibling), topOf(parent)) + gapAbove(el);
     };
     /** Gives `el` the rect this layout's arithmetic computes for it. */
     const layOut = (el: HTMLElement) => {
@@ -144,6 +148,12 @@ function makePane(layout: (number | number[])[]) {
     };
     vi.spyOn(document, "elementsFromPoint").mockImplementation((_x, y) => drawnAt(y));
     const resize = (el: Element, height: number) => ((el as HTMLElement).dataset.height = String(height));
+    /** Leaves `above` px above `el` and `below` px below it, as margins do. */
+    const space = (el: HTMLElement, above: number, below = 0) => {
+        el.dataset.gapAbove = String(above);
+        el.dataset.gapBelow = String(below);
+        return el;
+    };
     /**
      * A Base in `parent`, drawn into a child element, as `NoteBases` draws it.
      */
@@ -166,7 +176,7 @@ function makePane(layout: (number | number[])[]) {
         };
         return { base, draw, holdAt };
     };
-    return { pane, content, blocks, resize, add, addBase, turn, movePane, setMargin };
+    return { pane, content, blocks, resize, add, addBase, space, turn, movePane, setMargin };
 }
 
 /** More notes load below the stream's end. */
@@ -209,6 +219,27 @@ describe("ScrollAnchor", () => {
      * above it.
      */
     const readerTop = (blocks: HTMLElement[]) => blocks[2]!.getBoundingClientRect().top;
+
+    /**
+     * Sweeps the pane's top a pixel at a time over `[from, to]`, each spot with
+     * a new anchor. Returns the spots where `shiftAt` is not `expected`, give
+     * or take what adding fractions leaves over.
+     */
+    function wrongSpots(
+        [from, to]: [number, number],
+        shiftAt: (at: number) => number,
+        expected: (at: number) => number
+    ) {
+        const wrong: { at: number; shift: number; expected: number }[] = [];
+        for (let at = from; at <= to; at++) {
+            anchor.detach();
+            FakeResizeObserver.instances = [];
+            anchor = new ScrollAnchor(new ViewTimers());
+            const got = shiftAt(at);
+            if (Math.abs(got - expected(at)) > 1e-9) wrong.push({ at, shift: got, expected: expected(at) });
+        }
+        return wrong;
+    }
 
     // While scrolling, iOS controls the scroll position: setting it then is
     // ignored or undone, and setting it directly made a phone jump. So a change
@@ -509,6 +540,39 @@ describe("ScrollAnchor", () => {
 
         expect(shift(content)).toBe(-49_500);
         expect(text.getBoundingClientRect().top).toBe(0);
+    });
+
+    // Moves the pane's top a pixel at a time from the note above, 0 to 1000,
+    // into a note drawn from its end, 1000 to 2000: 500 px held empty above its
+    // text, which is 500 px. Drawing finishes 49,500 px taller above the text.
+    describe("swept into a note drawn from its end", () => {
+        function shiftAfter(at: number): number {
+            const { content, blocks, add } = watch([1000, 1000, 400], at);
+            const note = blocks[1]!;
+            const reserved = add(note, 500);
+            const body = add(note);
+            body.addClass("daily-note-content");
+            add(body, 500);
+
+            anchor.readPlace(note);
+            reserved.remove();
+            body.prepend(add(body, 50_000));
+            anchor.resized();
+            return shift(content);
+        }
+
+        // Its top in the pane's upper half, the note's text is kept (ADR
+        // 0022); in the lower half, the note above. Once its top is above the
+        // pane's, what is at the pane's top is kept: the note itself, where the
+        // space held empty for its title is there.
+        it("keeps the text, the note above, or the note's top, as ADR 0022 says", () => {
+            const wrong = wrongSpots([400, 1900], shiftAfter, (at) => {
+                const top = 1000 - at;
+                if (top > 0) return top <= 300 ? -49_500 : 0;
+                return at + 1 < 1500 ? 0 : -49_500;
+            });
+            expect(wrong).toEqual([]);
+        });
     });
 
     // Rendered from its end, a note's content grows above the reader. Its top
@@ -1190,6 +1254,78 @@ describe("ScrollAnchor", () => {
         expect(shift(content)).toBe(0);
     });
 
+    // Each test above tries the pane's top at one spot. These move it a pixel
+    // at a time from note A's title to note B's text, across every edge where
+    // the place is picked differently: a gap between a note's parts, the gap at
+    // the end of its content, the gap at its end, and the gap above the next
+    // note's title. When one element grows, the reader above its end sees
+    // nothing move, and the reader below it sees the text kept still.
+    describe("swept across a note's end", () => {
+        /**
+         * Note A, 400 to 950: a title 420 to 520, and content 560 to 890 that
+         * holds paragraphs 560 to 710 and 710 to 860. Note B, 950 to 1370: a
+         * title 970 to 1070, and text.
+         */
+        function twoNotes() {
+            const layout = makePane([400, [], [], 400]);
+            const { add, space } = layout;
+            const [before, noteA, noteB] = layout.blocks;
+            const title = space(add(noteA!, 100), 20);
+            const body = space(add(noteA!), 40, 60);
+            body.addClass("daily-note-content");
+            const first = add(body, 150);
+            const last = space(add(body, 150), 0, 30);
+            space(add(noteB!, 100), 20);
+            add(noteB!, 300);
+            return { ...layout, before: before!, title, first, last };
+        }
+
+        type Parts = ReturnType<typeof twoNotes>;
+
+        /** The shift after `grow` resizes a part, the pane's top at `at`. */
+        function shiftAfter(at: number, grow: (parts: Parts) => void): number {
+            const parts = twoNotes();
+            anchor.attach(parts.pane, parts.content, moreBelow);
+            for (const block of parts.blocks) anchor.observe(block);
+            observer().resized(...parts.blocks);
+            parts.pane.scrollTop = at;
+            anchor.onScroll();
+
+            grow(parts);
+            anchor.resized();
+            return shift(parts.content);
+        }
+
+        /**
+         * The spots from 400 to 1100 where the shift after `grow` is not 0
+         * above `end` and `-grown` below it. The place is read 1 px below the
+         * pane's top.
+         */
+        const wrongAfter = (grow: (parts: Parts) => void, end: number, grown: number) =>
+            wrongSpots(
+                [400, 1100],
+                (at) => shiftAfter(at, grow),
+                (at) => (at + 1 < end ? 0 : -grown)
+            );
+
+        it("keeps the text still wherever the pane's top is, as a block above grows", () => {
+            expect(wrongAfter(({ before, resize }) => resize(before, 700), 400, 300)).toEqual([]);
+        });
+
+        it("moves nothing above a note's title as it grows, and keeps what is below it", () => {
+            expect(wrongAfter(({ title, resize }) => resize(title, 150), 520, 50)).toEqual([]);
+        });
+
+        it("moves nothing above a paragraph as it grows, and keeps what is below it", () => {
+            expect(wrongAfter(({ first, resize }) => resize(first, 250), 710, 100)).toEqual([]);
+        });
+
+        // As a Base at the end of a note's content fills in.
+        it("moves nothing above a note's last paragraph as it grows, and keeps the next note", () => {
+            expect(wrongAfter(({ last, resize }) => resize(last, 350), 860, 200)).toEqual([]);
+        });
+    });
+
     it("has no place to read before it is attached", () => {
         expect(() => anchor.readPlace()).not.toThrow();
     });
@@ -1445,6 +1581,67 @@ describe("ScrollAnchor", () => {
             expect(anchor.holdsReflow()).toBe(false);
         });
 
+        // Moves the pane's top a pixel at a time through a note, and each time
+        // turns the pane and lets one paragraph reflow shorter. What is kept is
+        // the first paragraph that starts inside the pane, or else the one
+        // crossing its top (D-057). So text above the one kept may move, and
+        // the one kept and what follows it do not.
+        describe("swept through a note as the width changes", () => {
+            /** Where each paragraph of the note starts, and where it ends. */
+            const paragraphs = [
+                { top: 400, bottom: 1200 },
+                { top: 1200, bottom: 1500 },
+                { top: 1500, bottom: 1800 },
+                { top: 1800, bottom: 2100 },
+            ];
+            const paneHeight = 600;
+
+            /** The paragraph kept with the pane's top at `at`. */
+            function kept(at: number): number {
+                const crossing = paragraphs.findIndex(({ top, bottom }) => top <= at + 1 && at + 1 < bottom);
+                if (paragraphs[crossing]!.top >= at) return crossing;
+                const next = paragraphs[crossing + 1];
+                return next && next.top < at + paneHeight ? crossing + 1 : crossing;
+            }
+
+            /**
+             * The shift after paragraph `shrunk` reflows 100 px shorter, the
+             * pane's top at `at`.
+             */
+            function shiftAfter(at: number, shrunk: number): number {
+                const heights = paragraphs.map(({ top, bottom }) => bottom - top);
+                const { content, blocks, resize, turn } = watch([400, heights, 400], at);
+                const note = blocks[1]!;
+                turn();
+                resize(note.children[shrunk]!, heights[shrunk]! - 100);
+                observer().resized(note);
+                return shift(content);
+            }
+
+            /**
+             * The spots from 400 to 1900 where the shift after paragraph
+             * `shrunk` reflows does not keep the paragraph `kept` names.
+             */
+            const wrongAfter = (shrunk: number) =>
+                wrongSpots(
+                    [400, 1900],
+                    (at) => shiftAfter(at, shrunk),
+                    (at) => (kept(at) > shrunk ? 100 : 0)
+                );
+
+            it("keeps the first paragraph starting in the pane as one taller than the pane reflows", () => {
+                expect(wrongAfter(0)).toEqual([]);
+            });
+
+            it("keeps the first paragraph starting in the pane as the second reflows", () => {
+                expect(wrongAfter(1)).toEqual([]);
+            });
+
+            it("keeps the first paragraph starting in the pane as the third reflows", () => {
+                expect(wrongAfter(2)).toEqual([]);
+            });
+        });
+
         // From a phone's log: new heights for empty blocks, due as the phone
         // turned, were set before any resize was reported, and moving the shift
         // into the scroll ended the reflow the turn had started.
@@ -1647,6 +1844,31 @@ describe("ScrollAnchor", () => {
 
             expect(shift(content)).toBe(300);
             expect(base.getBoundingClientRect().top).toBe(-200);
+        });
+
+        // Moves the pane's top a pixel at a time from the text above a Base,
+        // through the Base, 400 to 1400, into the note after it, as the Base
+        // turns from cards 1000 px tall into a table 400 px tall. Through the
+        // Base, the reader stays as far through it as they were, so the shift
+        // grows from nothing at its top to all it shrank at its end.
+        it("keeps the place smoothly as a Base the pane's top crosses is redrawn shorter", () => {
+            const shiftAt = (at: number) => {
+                const { pane, content, blocks, addBase } = makePane([[400], 400, 400]);
+                const { draw } = addBase(blocks[0]!);
+                draw(...Array<number>(10).fill(100));
+                anchor.attach(pane, content, moreBelow);
+                for (const block of blocks) anchor.observe(block);
+                observer().resized(...blocks);
+                pane.scrollTop = at;
+                anchor.onScroll();
+
+                draw(400);
+                observer().resized(blocks[0]!);
+                return shift(content);
+            };
+            const through = (at: number) => Math.min(Math.max((at - 400) / 1000, 0), 1);
+
+            expect(wrongSpots([300, 1500], shiftAt, (at) => through(at + 1 >= 1400 ? 1400 : at) * 600)).toEqual([]);
         });
 
         // From a phone's log: after a turn, the cards reflow wider before the
@@ -2138,6 +2360,52 @@ describe("ScrollAnchor", () => {
             anchor.resized();
 
             expect(shift(content)).toBe(0);
+        });
+
+        // Moves the pane's top a pixel at a time into, through and out of a
+        // note held at 1500 px, 400 to 1900, as Back holds a note filling in.
+        // Its paragraphs, 400 to 1600, then grow to fill the box.
+        describe("swept through a held note", () => {
+            /**
+             * The shift once the note's first paragraph grows 300 px. The
+             * pane's top is moved to `at` by the reader, or by the stream.
+             */
+            function shiftAfter(at: number, movedBy: "reader" | "stream"): number {
+                const { pane, content, blocks, resize } = watch([400, [400, 400, 400], 400, 400], 0);
+                const note = blocks[1]!;
+                note.dataset.heldAt = "1500";
+                note.style.setProperty("--daily-note-held-height", "1500px");
+                if (movedBy === "stream") anchor.moveScroll(() => (pane.scrollTop = at));
+                else {
+                    pane.scrollTop = at;
+                    anchor.onScroll();
+                }
+
+                resize(note.children[0]!, 700);
+                anchor.resized();
+                return shift(content);
+            }
+
+            // Where the scroll was set for it, the note's text is not yet
+            // where it will be (D-053).
+            it("keeps the note itself where the stream set the scroll", () => {
+                const wrong = wrongSpots(
+                    [300, 2000],
+                    (at) => shiftAfter(at, "stream"),
+                    () => 0
+                );
+                expect(wrong).toEqual([]);
+            });
+
+            // Once the reader scrolls, the place is the text (D-197).
+            it("keeps the text below the paragraph that grew where the reader scrolled", () => {
+                const wrong = wrongSpots(
+                    [300, 2000],
+                    (at) => shiftAfter(at, "reader"),
+                    (at) => (at + 1 >= 800 && at + 1 < 1600 ? -300 : 0)
+                );
+                expect(wrong).toEqual([]);
+            });
         });
 
         // Read while the note's height was held, the place stayed at the note's
@@ -3060,7 +3328,7 @@ describe("ScrollAnchor", () => {
     // After a turn, the text reflows over several frames, with a bounce among
     // them.
     it("holds a reflow through a bounce at the top that owed nothing", () => {
-        const { pane, content, blocks, resize, turn } = watch([[400, 400, 400], 400], 0);
+        const { pane, blocks, turn } = watch([[400, 400, 400], 400], 0);
         turn();
         observer().resized(...blocks);
         pane.scrollTop = -120;
@@ -3068,11 +3336,7 @@ describe("ScrollAnchor", () => {
         pane.scrollTop = 0;
         anchor.onScroll();
 
-        resize(blocks[0]!.children[0]!, 200);
-        observer().resized(blocks[0]!);
-
-        expect(shift(content)).toBe(200);
-        expect(blocks[0]!.children[1]!.getBoundingClientRect().top).toBe(400);
+        expect(anchor.holdsReflow()).toBe(true);
     });
 
     it("lands a scroll headed for the top at the top through a bounce", () => {

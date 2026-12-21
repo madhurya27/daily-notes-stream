@@ -27,6 +27,12 @@ const LAYOUT_UNIT = 1 / 64;
 const STEPS_AHEAD = 3;
 
 /**
+ * How far below the pane's top the place is read, so the element found shows
+ * at least a pixel. An element that ends above that line counts as ended.
+ */
+const READ_BELOW = 1;
+
+/**
  * The elements from a block down to one inside it, each with its position in
  * the pane and its height.
  */
@@ -657,9 +663,10 @@ export class ScrollAnchor {
         const pane = visibleRect(this.scrollRoot!);
         this.placeScroll = this.scrollRoot!.scrollTop;
         this.placeWidth = this.scrollRoot!.clientWidth;
-        const drawn = this.scrollRoot!.ownerDocument.elementsFromPoint(pane.left + pane.width / 2, pane.top + 1).find(
-            (el) => el !== stream && stream.contains(el)
-        );
+        const drawn = this.scrollRoot!.ownerDocument.elementsFromPoint(
+            pane.left + pane.width / 2,
+            pane.top + READ_BELOW
+        ).find((el) => el !== stream && stream.contains(el));
         const hit = drawn ?? blockAt(stream, pane.top);
         if (!hit) return;
         const crossing = base ?? this.belowGap(hit, pane.top);
@@ -703,7 +710,7 @@ export class ScrollAnchor {
         if (el.parentElement === this.stream && this.endsAbove(el, paneTop)) return el.nextElementSibling ?? el;
         if (el.parentElement === this.stream) return this.partBelow(el, paneTop) ?? el;
         if (!el.hasClass(NOTE_CONTENT_CLASS)) return el;
-        const below = Array.from(el.children).find((child) => child.getBoundingClientRect().bottom > paneTop);
+        const below = Array.from(el.children).find((child) => this.reachesPast(child, paneTop));
         return below ?? this.after(el) ?? el;
     }
 
@@ -721,23 +728,31 @@ export class ScrollAnchor {
 
     /**
      * The first part of `block` that starts at or below `paneTop`, if nothing
-     * above it reaches past `paneTop`. A part that crosses `paneTop` without
-     * being drawn there, as the hidden title of a note drawn from its end
-     * (ADR 0022), leaves the block itself as the place.
+     * above it reaches past the line the place is read on. A part that crosses
+     * `paneTop` without being drawn there, as the hidden title of a note drawn
+     * from its end (ADR 0022), leaves the block itself as the place.
      */
     private partBelow(block: Element, paneTop: number): Element | undefined {
-        const next = Array.from(block.children).find((child) => child.getBoundingClientRect().bottom > paneTop);
+        const next = Array.from(block.children).find((child) => this.reachesPast(child, paneTop));
         if (next && next.getBoundingClientRect().top >= paneTop) return this.belowGap(next, paneTop);
         return undefined;
     }
 
     /**
-     * Whether everything rendered in `block` ends above `paneTop`. An empty
-     * block has nothing rendered, so it doesn't.
+     * Whether everything rendered in `block` ends above the line the place is
+     * read on. An empty block has nothing rendered, so it doesn't.
      */
     private endsAbove(block: Element, paneTop: number): boolean {
         const drawn = Array.from(block.children);
-        return drawn.length > 0 && drawn.every((child) => child.getBoundingClientRect().bottom <= paneTop);
+        return drawn.length > 0 && drawn.every((child) => !this.reachesPast(child, paneTop));
+    }
+
+    /**
+     * Whether `el` reaches past the line the place is read on, `READ_BELOW`
+     * under `paneTop`. One that ends between the two is not hit there.
+     */
+    private reachesPast(el: Element, paneTop: number): boolean {
+        return el.getBoundingClientRect().bottom > paneTop + READ_BELOW;
     }
 
     /**
@@ -836,8 +851,9 @@ export class ScrollAnchor {
     }
 
     /**
-     * The first block element after `crossing`, or after one of its parents,
-     * that starts inside the pane: the paragraph or note title below the text
+     * The first block element that starts inside the pane: the one at the top,
+     * if it starts at or below the pane's top, or else the first after it, or
+     * after one of its parents, as the paragraph or note title below the text
      * at the top. Not a span inside text, which reflows with the text. Returns
      * `crossing` when the next element starts below the pane.
      */
@@ -845,11 +861,12 @@ export class ScrollAnchor {
         // Stryker disable next-line ConditionalExpression: nothing above the stream starts inside the pane.
         for (let el: Element | null = crossing; el && el !== stream; el = el.parentElement) {
             if (getComputedStyle(el).display.startsWith("inline")) continue;
+            if (el.getBoundingClientRect().top >= pane.top) return el;
             const next = this.nextDrawn(el);
             if (!next) continue;
             const { top } = next.getBoundingClientRect();
             if (top >= pane.bottom) return crossing;
-            // Stryker disable next-line EqualityOperator: an element that starts at the top of the pane is `crossing` itself, since it is read 1 px below the top.
+            // Stryker disable next-line EqualityOperator: what follows an element crossing the line the place is read on starts below that line.
             if (top >= pane.top) return next;
         }
         return crossing;
