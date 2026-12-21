@@ -45,7 +45,8 @@ there is a screen recording of them (D-099).
       were cut as often. Deep in the stream, cuts follow Bases, math, tables and
       code drawing ahead, not plain text.
     - On 2026-12-21, streaks at about 03:33–03:40 UTC (13 of 41 glides cut) and
-      18:28–18:46 (15 of 89). At 19:00, 0 of 60 in the hunt.
+      18:28–18:46 (15 of 89), and 2 of 31 at 21:34, both over math, Bases, a
+      table and code. In the hunt at 19:00 and at 21:39, 0 of 60.
     - How often, in 2,046 glides from 2026-11-13 to 12-03: 0.7% over plain text,
       4% over a Base, 6–12% as math, Bases, a table and code render ahead. 20%
       after 3 or more frames over 50 ms in the 5 s before the flick, against 5%
@@ -164,15 +165,11 @@ How the checks run, not the plugin.
 
 Changes to how the code is built, not to what it does.
 
-- [ ] Measure how far an element reaches with one function everywhere
-      `ScrollAnchor` measures. A Base was measured by what it draws when kept,
-      and by its box when picked, and the two disagreed until the note re-pinned
-      it.
-- [ ] Split `ScrollAnchor` (about 900 lines) so each part can be read on its
-      own: one part picks the place, another keeps it still. It also tracks what
-      is owed, shifts the stream, settles, and follows turns, Bases, fingers and
-      the wheel, and its bugs come from these meeting. The sweeps in
-      `scroll-anchor.test.ts` show whether the split changes anything.
+- [ ] Split the rest of `ScrollAnchor` (about 770 lines) so each part can be
+      read on its own. `PlacePicker` now picks the place; the anchor keeps it
+      still, tracks what is owed, shifts the stream, settles, and follows turns,
+      Bases, fingers and the wheel, and its bugs come from these meeting. The
+      sweeps in `scroll-anchor.test.ts` show whether the split changes anything.
 
 ## To measure
 

@@ -2,7 +2,8 @@ import { Platform } from "obsidian";
 import { BASE_SLOT_CLASS } from "../render/bases/bases-as-cards";
 import { NOTE_CONTENT_CLASS } from "../render/note-renderer";
 import { GlideCarry, ScrollSpeed } from "./glide-carry";
-import { blockAt, visibleRect, type VisibleRect } from "./stream-blocks";
+import { drawnRect, inBase, PlacePicker, topInPane, type Place } from "./place-picker";
+import { blockAt, visibleRect } from "./stream-blocks";
 import type { ViewTimers } from "./view-timers";
 
 /**
@@ -25,18 +26,6 @@ const LAYOUT_UNIT = 1 / 64;
  * scroll position it reports (D-176).
  */
 const STEPS_AHEAD = 3;
-
-/**
- * How far below the pane's top the place is read, so the element found shows
- * at least a pixel. An element that ends above that line counts as ended.
- */
-const READ_BELOW = 1;
-
-/**
- * The elements from a block down to one inside it, each with its position in
- * the pane and its height.
- */
-type Place = { el: Element; top: number; height: number }[];
 
 /**
  * Keeps the reader's place where the platform does not. Chromium keeps it
@@ -73,6 +62,8 @@ export class ScrollAnchor {
      * to the scroll.
      */
     private stream: HTMLElement | null = null;
+    /** Finds the place in `stream`, while attached. */
+    private picker: PlacePicker | null = null;
     /** The blocks being watched. */
     private readonly watched = new Set<Element>();
     /**
@@ -199,6 +190,7 @@ export class ScrollAnchor {
         }
         this.scrollRoot = scrollRoot;
         this.stream = stream;
+        this.picker = new PlacePicker(scrollRoot, stream, () => this.readerScrolled);
         this.placeWidth = scrollRoot.clientWidth;
         // styles.css sets overflow-anchor to none, so the browser's own partial
         // anchoring does not correct the scroll a second time.
@@ -231,7 +223,7 @@ export class ScrollAnchor {
         const next = block.nextElementSibling;
         if (!this.scrollRoot || !next) return;
         this.hold();
-        this.place = this.placeOf(this.stream!, next);
+        this.place = this.picker!.placeOf(next);
         this.reflowPlace = this.place;
     }
 
@@ -312,20 +304,8 @@ export class ScrollAnchor {
     readPlace(drawn?: HTMLElement): void {
         if (!this.scrollRoot) return;
         this.hold();
-        if (drawn && this.scrollRoot.scrollTop > 0) this.pickIn(drawn);
-    }
-
-    /**
-     * The text at the top of `block`, if the block's top is in the upper half
-     * of the pane.
-     */
-    private pickIn(block: HTMLElement): void {
-        const { top } = block.getBoundingClientRect();
-        const pane = visibleRect(this.scrollRoot!);
-        const content = block.querySelector(`:scope > .${NOTE_CONTENT_CLASS}`);
-        if (top <= pane.top || top > pane.top + pane.height / 2 || !content) return;
-        this.place = this.placeOf(this.stream!, this.belowGap(content, top));
-        this.reflowPlace = this.place;
+        const place = drawn && this.scrollRoot.scrollTop > 0 && this.picker!.pickIn(drawn);
+        if (place) this.place = this.reflowPlace = place;
     }
 
     /**
@@ -384,9 +364,9 @@ export class ScrollAnchor {
      */
     keepingTop(add: () => void): void {
         const top = this.markedStream && this.pane!.scrollTop === 0 ? this.markedStream.firstElementChild : null;
-        const before = top?.getBoundingClientRect().top;
+        const before = top && drawnRect(top).top;
         add();
-        if (top) this.pane!.scrollTop += top.getBoundingClientRect().top - before!;
+        if (top) this.pane!.scrollTop += drawnRect(top).top - before!;
     }
 
     /**
@@ -479,7 +459,7 @@ export class ScrollAnchor {
      */
     private topDueInView(moved: number): boolean {
         const stream = this.stream;
-        return this.owed < 0 && !!stream && this.topInPane(stream) + STEPS_AHEAD * Math.max(moved, 0) >= 0;
+        return this.owed < 0 && !!stream && topInPane(this.scrollRoot!, stream) + STEPS_AHEAD * Math.max(moved, 0) >= 0;
     }
 
     /**
@@ -552,6 +532,7 @@ export class ScrollAnchor {
         this.scrollRoot = null;
         this.pane = null;
         this.stream = null;
+        this.picker = null;
         this.unshift();
     }
 
@@ -572,7 +553,7 @@ export class ScrollAnchor {
                 ? this.pane!.scrollTop - this.stepFrom
                 : 0
             : this.markedStream.contains(mark.block)
-              ? mark.top - mark.block.getBoundingClientRect().top
+              ? mark.top - drawnRect(mark.block).top
               : 0;
         this.lastReaderStep = Math.abs(moved) < 1 ? 0 : Math.trunc(moved);
         this.stepFrom = this.pane!.scrollTop;
@@ -588,7 +569,7 @@ export class ScrollAnchor {
     }
 
     private mark(block: Element | null): void {
-        this.stepMark = block && { block, top: block.getBoundingClientRect().top };
+        this.stepMark = block && { block, top: drawnRect(block).top };
     }
 
     /**
@@ -647,131 +628,19 @@ export class ScrollAnchor {
         return point;
     }
 
-    /**
-     * Reads the place: the element rendered at the top of what shows of the
-     * pane, below a phone's header (D-249), ignoring anything on top of the
-     * stream, and the elements up to its block. It stops at an element whose
-     * height is held, because its text is not yet where it will be, and at a
-     * Base, because a Base reflows and is re-rendered as a whole.
-     */
+    /** Reads the place, as `PlacePicker.pick` says. */
     private pick(): void {
-        const base = this.baseStillAt(visibleRect(this.scrollRoot!).top);
-        this.place = [];
-        // Stryker disable next-line ArrayDeclaration: only read while the text reflows, and no element of an old one is in the pane.
-        this.reflowPlace = [];
-        const stream = this.stream!;
-        const pane = visibleRect(this.scrollRoot!);
         this.placeScroll = this.scrollRoot!.scrollTop;
         this.placeWidth = this.scrollRoot!.clientWidth;
-        const drawn = this.scrollRoot!.ownerDocument.elementsFromPoint(
-            pane.left + pane.width / 2,
-            pane.top + READ_BELOW
-        ).find((el) => el !== stream && stream.contains(el));
-        const hit = drawn ?? blockAt(stream, pane.top);
-        if (!hit) return;
-        const crossing = base ?? this.belowGap(hit, pane.top);
-
-        this.place = this.placeOf(stream, crossing);
-        this.watchBase();
-        // A Base is kept by how far down it the top of the pane is, whether the
-        // text reflows or not.
-        if (this.place.some(({ el }) => el.hasClass(BASE_SLOT_CLASS))) {
-            this.reflowPlace = this.place;
+        const picked = this.picker!.pick(this.place);
+        if (!picked) {
+            this.place = [];
+            // Stryker disable next-line ArrayDeclaration: only read while the text reflows, and no element of an old one is in the pane.
+            this.reflowPlace = [];
             return;
         }
-        const starting = this.startingIn(pane, stream, crossing);
-        // Stryker disable next-line ConditionalExpression: reading it again gives the same place.
-        this.reflowPlace = starting === crossing ? this.place : this.placeOf(stream, starting);
-    }
-
-    /**
-     * The Base the place is in, if what it draws still crosses `paneTop`.
-     * Bases draws new rows before the note re-pins the box taller, so for that
-     * moment the rows reach below the box. Read from the box, the place would
-     * be what follows the Base, which then moves by the same growth again.
-     */
-    private baseStillAt(paneTop: number): Element | undefined {
-        const base = this.place.find(({ el }) => el.hasClass(BASE_SLOT_CLASS))?.el;
-        const drawn = base?.lastElementChild?.getBoundingClientRect();
-        // Stryker disable next-line EqualityOperator: a Base starting at the pane's top is hit 1 px below it, inside the Base, so it is the place either way.
-        return drawn && drawn.top <= paneTop && drawn.bottom > paneTop ? base : undefined;
-    }
-
-    /**
-     * If the top of the pane is in a gap in a note's content, the text below
-     * it. The content element's own top rises as a note rendered from its end
-     * grows above it (ADR 0022), but its text does not move. If the top of the
-     * pane is in the gap at a note's end, the next note: a Base filling in
-     * above moves the next note, not the top of this one. In a gap between a
-     * note's parts, as between its properties and its content, the part below.
-     * In the gap at the end of a note's content, what follows the content.
-     */
-    private belowGap(el: Element, paneTop: number): Element {
-        if (el.parentElement === this.stream && this.endsAbove(el, paneTop)) return el.nextElementSibling ?? el;
-        if (el.parentElement === this.stream) return this.partBelow(el, paneTop) ?? el;
-        if (!el.hasClass(NOTE_CONTENT_CLASS)) return el;
-        const below = Array.from(el.children).find((child) => this.reachesPast(child, paneTop));
-        return below ?? this.after(el) ?? el;
-    }
-
-    /**
-     * The first element after `el` that takes up space: its next sibling, or
-     * the next sibling of one of its parents.
-     */
-    private after(el: Element): Element | undefined {
-        for (let at: Element | null = el; at && at !== this.stream; at = at.parentElement) {
-            const next = this.nextDrawn(at);
-            if (next) return next;
-        }
-        return undefined;
-    }
-
-    /**
-     * The first part of `block` that starts at or below `paneTop`, if nothing
-     * above it reaches past the line the place is read on. A part that crosses
-     * `paneTop` without being drawn there is the hidden title of a note drawn
-     * from its end (ADR 0022). Its content's text is then the place: it stays
-     * put as slices are drawn above it, and lands next to the title.
-     */
-    private partBelow(block: Element, paneTop: number): Element | undefined {
-        const next = Array.from(block.children).find((child) => this.reachesPast(child, paneTop));
-        if (next && next.getBoundingClientRect().top >= paneTop) return this.belowGap(next, paneTop);
-        const content = block.querySelector(`:scope > .${NOTE_CONTENT_CLASS}`);
-        return next && content ? this.belowGap(content, paneTop) : undefined;
-    }
-
-    /**
-     * Whether everything rendered in `block` ends above the line the place is
-     * read on. An empty block has nothing rendered, so it doesn't.
-     */
-    private endsAbove(block: Element, paneTop: number): boolean {
-        const drawn = Array.from(block.children);
-        return drawn.length > 0 && drawn.every((child) => !this.reachesPast(child, paneTop));
-    }
-
-    /**
-     * Whether `el` reaches past the line the place is read on, `READ_BELOW`
-     * under `paneTop`. One that ends between the two is not hit there.
-     */
-    private reachesPast(el: Element, paneTop: number): boolean {
-        return el.getBoundingClientRect().bottom > paneTop + READ_BELOW;
-    }
-
-    /**
-     * The elements from `el`'s block down to `el`, with their positions. Stops
-     * at an element whose height is held, or at a Base.
-     */
-    private placeOf(stream: HTMLElement, el: Element): Place {
-        const path: Element[] = [];
-        // Stryker disable next-line ConditionalExpression: above the stream, elements only move with the scroll and the shift, which are subtracted.
-        for (let at: Element | null = el; at && at !== stream; at = at.parentElement) path.unshift(at);
-        const place: Place = [];
-        for (const at of path) {
-            place.push({ el: at, top: this.topInPane(at), height: this.heightOf(at) });
-            if (at.hasClass(BASE_SLOT_CLASS)) break;
-            if (!this.readerScrolled && (at as HTMLElement).style.getPropertyValue("--daily-note-held-height")) break;
-        }
-        return place;
+        ({ place: this.place, reflowPlace: this.reflowPlace } = picked);
+        this.watchBase();
     }
 
     /** How much further down the page can scroll. */
@@ -799,21 +668,12 @@ export class ScrollAnchor {
      * not their heights (D-056).
      */
     private movedSince(point: Place[number], scrolled: number): number {
-        const now = this.topInPane(point.el) + scrolled;
+        const now = topInPane(this.scrollRoot!, point.el) + scrolled;
         // Stryker disable next-line EqualityOperator: a place is read 1 px below the top of the pane, so it never starts or ends exactly at the top.
         const crossed = point.top < 0 && point.top + point.height > 0;
         if (!crossed || !point.el.hasClass(BASE_SLOT_CLASS)) return now - point.top;
         const through = -point.top / point.height;
-        return now + through * this.heightOf(point.el);
-    }
-
-    /**
-     * A Base's height is the height of what it renders, not of the box kept at
-     * a fixed height for it.
-     */
-    private heightOf(el: Element): number {
-        const drawn = el.hasClass(BASE_SLOT_CLASS) ? (el.lastElementChild ?? el) : el;
-        return drawn.getBoundingClientRect().height;
+        return now + through * drawnRect(point.el).height;
     }
 
     /**
@@ -821,8 +681,7 @@ export class ScrollAnchor {
      * held, no watched element changes size.
      */
     private watchBase(): void {
-        const base = this.place.find(({ el }) => el.hasClass(BASE_SLOT_CLASS))?.el;
-        const drawn = base?.lastElementChild ?? null;
+        const drawn = inBase(this.place)?.lastElementChild ?? null;
         // Stryker disable next-line ConditionalExpression: stopping and starting to observe the same Base changes nothing.
         if (drawn === this.drawnBase) return;
         if (this.drawnBase) this.observer!.unobserve(this.drawnBase);
@@ -841,46 +700,6 @@ export class ScrollAnchor {
         window.requestAnimationFrame(() => {
             if (this.drawnBase === drawn) this.observer!.observe(drawn);
         });
-    }
-
-    /**
-     * Measured from the top of what shows of the pane, not the window. A phone
-     * turned on its side hides the status bar, which moves the pane and
-     * everything in it, and the header's space above the text (D-249).
-     */
-    private topInPane(el: Element): number {
-        return el.getBoundingClientRect().top - visibleRect(this.scrollRoot!).top;
-    }
-
-    /**
-     * The first block element that starts inside the pane: the one at the top,
-     * if it starts at or below the pane's top, or else the first after it, or
-     * after one of its parents, as the paragraph or note title below the text
-     * at the top. Not a span inside text, which reflows with the text. Returns
-     * `crossing` when the next element starts below the pane.
-     */
-    private startingIn(pane: VisibleRect, stream: HTMLElement, crossing: Element): Element {
-        // Stryker disable next-line ConditionalExpression: nothing above the stream starts inside the pane.
-        for (let el: Element | null = crossing; el && el !== stream; el = el.parentElement) {
-            if (getComputedStyle(el).display.startsWith("inline")) continue;
-            if (el.getBoundingClientRect().top >= pane.top) return el;
-            const next = this.nextDrawn(el);
-            if (!next) continue;
-            const { top } = next.getBoundingClientRect();
-            if (top >= pane.bottom) return crossing;
-            // Stryker disable next-line EqualityOperator: what follows an element crossing the line the place is read on starts below that line.
-            if (top >= pane.top) return next;
-        }
-        return crossing;
-    }
-
-    /**
-     * The next sibling that takes up space. A collapsed section takes up none.
-     */
-    private nextDrawn(el: Element): Element | null {
-        let next = el.nextElementSibling;
-        while (next && next.getBoundingClientRect().height === 0) next = next.nextElementSibling;
-        return next;
     }
 
     /**
