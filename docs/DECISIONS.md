@@ -5726,3 +5726,19 @@ text, and keeps the header's date on the note at the top (D-241).
 until the icon by the clock is the moon (`scripts/status-bar.mjs`). The USB
 recording turns Do Not Disturb on, but a location arrow or another Focus can
 show there instead. The arrow may still appear during the recording.
+
+## D-284 — A Ctrl/Cmd-click on the pencil edits in a pane of its own (2026-12-21)
+
+**Decision:** the pencil (D-267) reads its click through `Keymap.isModEvent`, as
+a note's date does (D-028): Ctrl/Cmd-click opens a tab, Ctrl/Cmd+Alt-click a
+split, Ctrl/Cmd+Alt+Shift-click a window. A plain click still opens the note in
+the stream's tab. The new pane is made only once the edit goes ahead, and the
+note opens there at the text being read (D-268).
+
+**Why:** to edit beside the stream and keep its place on screen. The date opens
+a pane of its own, but at the note's top and in the default view.
+
+**Rejected:**
+
+- Middle-click — the header's buttons only hear a left click.
+- A setting for where the pencil opens — one more choice than a modifier key.

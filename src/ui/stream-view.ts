@@ -1,5 +1,6 @@
 import {
     FileView,
+    Keymap,
     MarkdownView,
     Platform,
     Scope,
@@ -8,6 +9,7 @@ import {
     type Hotkey,
     type HoverParent,
     type HoverPopover,
+    type PaneType,
     type TFile,
 } from "obsidian";
 import type DailyNotesStreamPlugin from "../main";
@@ -276,7 +278,7 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
 
         // Added first, so it is the rightmost, where a note's own header has
         // its button to edit (D-267).
-        this.addAction("pencil", "Edit current note", () => void this.editCurrentNote());
+        this.addAction("pencil", "Edit current note", (evt) => void this.editCurrentNote(Keymap.isModEvent(evt)));
         this.addAction("calendar-1", "Jump to date", () => this.promptJumpToDate());
         this.addAction("text-search", "Search", () => this.searchBar.open());
         // In iOS apps, a tap on the title bar scrolls to the top. A phone's
@@ -459,26 +461,28 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
     }
 
     /**
-     * Opens the note the header names in this tab, in editing view, whatever
-     * the default for new tabs, at the spot being read in it (D-268). Back
-     * returns to the stream's place. Does nothing while the header names no
+     * Opens the note the header names in this tab, or in the pane a Ctrl/Cmd-
+     * click asks for (D-284), in editing view, whatever the default for new
+     * tabs, at the spot being read in it (D-268). Back returns to the stream's
+     * place. Does nothing while the header names no
      * note. The spot is read in the stream's queue, so the edit is dropped if
      * the stream closes or the note is deleted meanwhile: the header catches
      * up only once things are still.
      */
-    async editCurrentNote(): Promise<void> {
+    async editCurrentNote(pane: PaneType | boolean = false): Promise<void> {
         const note = this.named;
         if (!note) return;
         const spot = await this.stream.readingSpot(note);
         if (this.lifecycle === "closed" || this.app.vault.getFileByPath(note.path) !== note) return;
+        const leaf = pane ? this.app.workspace.getLeaf(pane) : this.leaf;
         try {
-            await this.leaf.openFile(note, { state: { mode: "source" } });
+            await leaf.openFile(note, { state: { mode: "source" } });
         } catch (error) {
             console.error("DailyNotesStream: Failed to open a note to edit", error);
             return;
         }
         // The reader may have gone elsewhere while the note opened.
-        const { view } = this.leaf;
+        const { view } = leaf;
         if (spot && view instanceof MarkdownView && view.file === note) centerSpot(view, spot);
     }
 

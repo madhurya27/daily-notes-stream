@@ -27,6 +27,31 @@ test("opens the note the header names for editing, and Back returns to the strea
     await expect(page.locator(`${STREAM} .view-header-title`)).toHaveText("2026-03-11");
 });
 
+test("opens the note in a split on a Ctrl/Cmd+Alt-click, keeping the stream", async ({ obsidian, mobileLayout }) => {
+    test.skip(mobileLayout, "a phone has no splits");
+    const { page } = obsidian;
+    const container = await openStream(page);
+    await scrollToNote(container, "Notes/2026-03-11.md");
+    await expect(page.locator(`${STREAM} .view-header-title`)).toHaveText("2026-03-11");
+
+    await untilOpened(page, "Notes/2026-03-11.md", () =>
+        page
+            .locator(`${STREAM} .view-action[aria-label="Edit current note"]`)
+            .click({ modifiers: ["ControlOrMeta", "Alt"] })
+    );
+
+    const panes = await page.evaluate(() => {
+        const { workspace } = window.app;
+        const note = workspace.getMostRecentLeaf()!;
+        const stream = workspace.getLeavesOfType("daily-notes-stream-view")[0]!;
+        return {
+            note: { file: note.view.getState().file, mode: note.view.getState().mode },
+            side: note.parent === stream.parent ? "same tabs" : "beside",
+        };
+    });
+    expect(panes).toEqual({ note: { file: "Notes/2026-03-11.md", mode: "source" }, side: "beside" });
+});
+
 test("is the rightmost of the header's buttons, and leaves the title its room", async ({ obsidian }, testInfo) => {
     const { page } = obsidian;
     // At the top, where a phone's header shows (D-249).

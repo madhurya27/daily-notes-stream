@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { MarkdownView, TFile } from "../mocks/obsidian";
+import { MarkdownView, TFile, WorkspaceLeaf } from "../mocks/obsidian";
 import { makeApp, makeViewSetup } from "../stream-view-fixture";
 import { centerSpot } from "../../src/ui/edit-place";
 import type { ReadingSpot } from "../../src/stream/reading-spot";
@@ -32,8 +32,8 @@ describe("DailyNotesStreamView — editing the current note", () => {
             view.leaf.view = Object.assign(new MarkdownView(), { file }) as unknown as typeof view.leaf.view;
             return Promise.resolve();
         });
-        const tap = async () => {
-            view.actions.find((a) => a.title === "Edit current note")!.callback(new MouseEvent("click"));
+        const tap = async (keys: MouseEventInit = {}) => {
+            view.actions.find((a) => a.title === "Edit current note")!.callback(new MouseEvent("click", keys));
             await vi.advanceTimersByTimeAsync(0);
         };
         return { view, app, openFile, readingSpot, tap };
@@ -54,6 +54,38 @@ describe("DailyNotesStreamView — editing the current note", () => {
         await tap();
 
         expect(openFile).toHaveBeenCalledWith(note, { state: { mode: "source" } });
+    });
+
+    it.each([
+        [{ metaKey: true }, "tab"],
+        [{ ctrlKey: true }, "tab"],
+        [{ metaKey: true, altKey: true }, "split"],
+    ] as const)("opens the note in a pane of its own on a click with %o", async (keys, pane) => {
+        const { view, app, openFile, tap } = await openView();
+        const other = new WorkspaceLeaf(app as never);
+        const openInOther = vi.spyOn(other, "openFile").mockImplementation((file) => {
+            other.view = Object.assign(new MarkdownView(), { file }) as unknown as typeof other.view;
+            return Promise.resolve();
+        });
+        app.workspace.getLeaf.mockReturnValue(other);
+        view.contentEl.dispatchEvent(new Event("scroll"));
+
+        await tap(keys);
+
+        expect(app.workspace.getLeaf).toHaveBeenCalledWith(pane);
+        expect(openInOther).toHaveBeenCalledWith(note, { state: { mode: "source" } });
+        expect(openFile).not.toHaveBeenCalled();
+        expect(centerSpot).toHaveBeenCalledExactlyOnceWith(other.view, SPOT);
+    });
+
+    it("opens no new pane when the edit is dropped", async () => {
+        const { view, app, tap } = await openView();
+        view.contentEl.dispatchEvent(new Event("scroll"));
+        app.vault.getFileByPath.mockReturnValue(null);
+
+        await tap({ metaKey: true });
+
+        expect(app.workspace.getLeaf).not.toHaveBeenCalled();
     });
 
     it("opens the note the header names, though another has since reached the middle", async () => {
