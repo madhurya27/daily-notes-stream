@@ -5761,3 +5761,20 @@ whatever grew above it. The sweep across a note's end found it.
   top on desktop, and a change on screen would push text up out of view.
 - Comparing tops against the line too — a hidden part starting exactly at the
   pane's top would no longer be kept.
+
+## D-286 — A hidden title at the pane's top keeps the note's text (2026-12-21)
+
+**Decision:** with the pane's top in the hidden title of a note drawn from its
+end (ADR 0022), `ScrollAnchor` keeps the text at the top of the note's content.
+
+**Why:** that text stays put while slices are drawn above it, and lands next to
+the title when the note is laid out from its top. The note's top was kept
+before: a note estimated taller than it is then moved what shows by the
+difference as it landed. The sweep into a note drawn from its end, laid out as
+`styles.css` lays it out, found it.
+
+**Rejected:**
+
+- The note's top — it moves when the note lands.
+- The title — it rises above each slice, so the text would jump with every
+  slice.

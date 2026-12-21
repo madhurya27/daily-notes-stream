@@ -83,28 +83,48 @@ function makePane(layout: (number | number[])[]) {
 
     /** The space above `el`, as a margin leaves it: its parent's, not hit. */
     const gapAbove = (el: Element) => Number((el as HTMLElement).dataset.gapAbove ?? 0);
-    /** The space `el` takes up in its parent, its gaps included. */
-    const spanOf = (el: Element) => gapAbove(el) + heightOf(el) + Number((el as HTMLElement).dataset.gapBelow ?? 0);
     /**
-     * A parent is as tall as its children, or the height it is held at. A
-     * Base's box is exactly its held height, as styles.css sets it, and clips
-     * what is drawn past it.
+     * Taken out of the layout by styles.css: what a far note holds, and hidden
+     * or far content.
      */
-    const heightOf = (el: Element): number =>
-        el.hasClass("daily-note-base") && (el as HTMLElement).dataset.heldAt !== undefined
-            ? Number((el as HTMLElement).dataset.heldAt)
-            : el.children.length > 0
-              ? Math.max(
-                    Array.from(el.children).reduce((sum, child) => sum + spanOf(child), 0),
-                    Number((el as HTMLElement).dataset.heldAt ?? 0)
-                )
-              : Number((el as HTMLElement).dataset.height ?? (el as HTMLElement).dataset.heldAt);
+    const outOfLayout = (el: Element) =>
+        (el.parentElement!.hasClass("daily-note-block") && el.parentElement!.hasClass("is-far")) ||
+        ((el.hasClass("is-far") || el.hasClass("is-hidden")) && !!el.parentElement!.closest(".daily-note-content"));
+    /**
+     * Laid out from its bottom, with all but its content hidden, as a note
+     * drawn from its end is.
+     */
+    const fromEnd = (el: Element) => el.hasClass("is-unloaded") && el.hasClass("is-drawing-from-end");
+    /** The space `el` takes up in its parent, its gaps included. */
+    const spanOf = (el: Element) =>
+        outOfLayout(el) ? 0 : gapAbove(el) + heightOf(el) + Number((el as HTMLElement).dataset.gapBelow ?? 0);
+    /** What `el`'s children take up, together. */
+    const childrenSpan = (el: Element) => Array.from(el.children).reduce((sum, child) => sum + spanOf(child), 0);
+    /**
+     * A parent is as tall as its children, or the height it is held at. As
+     * styles.css sets them, a pinned note is exactly its pinned height, an
+     * unloaded one its placeholder's, and a Base's box its held height. Each
+     * clips what is drawn past it.
+     */
+    const heightOf = (el: Element): number => {
+        const { dataset } = el as HTMLElement;
+        if (outOfLayout(el)) return 0;
+        if (el.hasClass("is-pinned")) return Number(dataset.pinnedAt);
+        if (el.hasClass("is-unloaded") && dataset.placeholder !== undefined) return Number(dataset.placeholder);
+        if (el.hasClass("daily-note-base") && dataset.heldAt !== undefined) return Number(dataset.heldAt);
+        if (el.children.length > 0) return Math.max(childrenSpan(el), Number(dataset.heldAt ?? 0));
+        return Number(dataset.height ?? dataset.heldAt);
+    };
     const topOf = (el: Element): number => {
         if (el === content) return paneTop + margin - scrollTop + shift(content);
         const parent = el.parentElement!;
         const before = Array.from(parent.children).slice(0, Array.from(parent.children).indexOf(el));
-        return before.reduce((top, sibling) => top + spanOf(sibling), topOf(parent)) + gapAbove(el);
+        const start = fromEnd(parent) ? topOf(parent) + heightOf(parent) - childrenSpan(parent) : topOf(parent);
+        return before.reduce((top, sibling) => top + spanOf(sibling), start) + gapAbove(el);
     };
+    /** Not drawn at any point: out of the layout, or hidden. */
+    const unhit = (el: Element) =>
+        outOfLayout(el) || (fromEnd(el.parentElement!) && !el.hasClass("daily-note-content"));
     /** Gives `el` the rect this layout's arithmetic computes for it. */
     const layOut = (el: HTMLElement) => {
         el.getBoundingClientRect = () => {
@@ -140,7 +160,7 @@ function makePane(layout: (number | number[])[]) {
             // anchor reads.
             level = Array.from(level.children).find((child) => {
                 const top = topOf(child);
-                return top <= y && y < top + heightOf(child);
+                return !unhit(child) && top <= y && y < top + heightOf(child);
             });
             if (level) hits.unshift(level);
         }
@@ -148,6 +168,17 @@ function makePane(layout: (number | number[])[]) {
     };
     vi.spyOn(document, "elementsFromPoint").mockImplementation((_x, y) => drawnAt(y));
     const resize = (el: Element, height: number) => ((el as HTMLElement).dataset.height = String(height));
+    /** Pins `block` at `height`, as `NoteWindowManager` does once drawn. */
+    const pin = (block: HTMLElement, height: number) => {
+        block.addClass("is-pinned");
+        block.dataset.pinnedAt = String(height);
+        block.style.setProperty("--daily-note-pinned-height", `${height}px`);
+    };
+    /** Unloads `block` to a placeholder `height` tall. */
+    const unload = (block: HTMLElement, height: number) => {
+        block.addClass("is-unloaded");
+        block.dataset.placeholder = String(height);
+    };
     /** Leaves `above` px above `el` and `below` px below it, as margins do. */
     const space = (el: HTMLElement, above: number, below = 0) => {
         el.dataset.gapAbove = String(above);
@@ -176,7 +207,7 @@ function makePane(layout: (number | number[])[]) {
         };
         return { base, draw, holdAt };
     };
-    return { pane, content, blocks, resize, add, addBase, space, turn, movePane, setMargin };
+    return { pane, content, blocks, resize, add, addBase, space, pin, unload, turn, movePane, setMargin };
 }
 
 /** More notes load below the stream's end. */
@@ -542,36 +573,90 @@ describe("ScrollAnchor", () => {
         expect(text.getBoundingClientRect().top).toBe(0);
     });
 
-    // Moves the pane's top a pixel at a time from the note above, 0 to 1000,
-    // into a note drawn from its end, 1000 to 2000: 500 px held empty above its
-    // text, which is 500 px. Drawing finishes 49,500 px taller above the text.
+    // Moves the pane's top a pixel at a time from the note above into a note
+    // drawn from its end, laid out as styles.css lays it out: at its
+    // placeholder height, from its bottom, its title hidden. Slices are drawn
+    // above its text, overflowing above its top when the placeholder is
+    // shorter; then it lands, laid out from its top, pinned at its height.
     describe("swept into a note drawn from its end", () => {
-        function shiftAfter(at: number): number {
-            const { content, blocks, add } = watch([1000, 1000, 400], at);
-            const note = blocks[1]!;
-            const reserved = add(note, 500);
-            const body = add(note);
+        /**
+         * How far what the reader should see stays put moves, the pane's top
+         * at `at`: the note above, 0 to 1000, or the note's first slice. The
+         * note, from 1000, waits `placeholder` px tall.
+         */
+        function movedAt(at: number, placeholder: number): number {
+            const { pane, content, blocks, add, pin, unload } = makePane([1000, [], 400]);
+            const [above, note] = blocks;
+            unload(note!, placeholder);
+            note!.addClass("is-drawing-from-end");
+            add(note!, 100);
+            const body = add(note!);
             body.addClass("daily-note-content");
             add(body, 500);
+            const slice = add(body, 50_000);
+            body.prepend(slice);
+            anchor.attach(pane, content, moreBelow);
+            for (const block of blocks) anchor.observe(block);
+            observer().resized(...blocks);
+            pane.scrollTop = at;
+            anchor.onScroll();
+            const noteTop = note!.getBoundingClientRect().top;
+            // ADR 0022: its top in the pane's lower half, the note above.
+            const kept = noteTop > 300 ? above! : slice;
+            const before = kept.getBoundingClientRect().top;
 
             anchor.readPlace(note);
-            reserved.remove();
-            body.prepend(add(body, 50_000));
+            note!.removeClass("is-unloaded", "is-drawing-from-end");
+            pin(note!, 100 + 50_500);
             anchor.resized();
-            return shift(content);
+            return kept.getBoundingClientRect().top - before;
         }
 
-        // Its top in the pane's upper half, the note's text is kept (ADR
-        // 0022); in the lower half, the note above. Once its top is above the
-        // pane's, what is at the pane's top is kept: the note itself, where the
-        // space held empty for its title is there.
-        it("keeps the text, the note above, or the note's top, as ADR 0022 says", () => {
-            const wrong = wrongSpots([400, 1900], shiftAfter, (at) => {
-                const top = 1000 - at;
-                if (top > 0) return top <= 300 ? -49_500 : 0;
-                return at + 1 < 1500 ? 0 : -49_500;
-            });
-            expect(wrong).toEqual([]);
+        // Across the middle of the pane, 700, and the note's top, 1000.
+        it("keeps what shows still where the slices drawn cover its placeholder", () => {
+            expect(
+                wrongSpots(
+                    [600, 1200],
+                    (at) => movedAt(at, 1000),
+                    () => 0
+                )
+            ).toEqual([]);
+        });
+
+        // While it is drawn, its hidden title rises above each slice, and what
+        // shows stays put: the note's top, and the text below the title.
+        it("keeps what shows still as a slice is drawn, the pane's top in its hidden title", () => {
+            const { pane, content, blocks, add, unload } = makePane([1000, [], 400]);
+            const note = blocks[1]!;
+            unload(note, 60_000);
+            note.addClass("is-drawing-from-end");
+            add(note, 100);
+            const body = add(note);
+            body.addClass("daily-note-content");
+            const text = add(body, 500);
+            anchor.attach(pane, content, moreBelow);
+            for (const block of blocks) anchor.observe(block);
+            observer().resized(...blocks);
+            pane.scrollTop = 60_450;
+            anchor.onScroll();
+            const before = text.getBoundingClientRect().top;
+
+            anchor.readPlace(note);
+            body.prepend(add(body, 2_000));
+            anchor.resized();
+
+            expect(text.getBoundingClientRect().top - before).toBe(0);
+        });
+
+        // Its hidden title, 10,400 to 10,500, sits below space held empty.
+        it("keeps what shows still where its placeholder is taller than all it drew", () => {
+            expect(
+                wrongSpots(
+                    [10_000, 11_000],
+                    (at) => movedAt(at, 60_000),
+                    () => 0
+                )
+            ).toEqual([]);
         });
     });
 
@@ -1257,19 +1342,22 @@ describe("ScrollAnchor", () => {
     // Each test above tries the pane's top at one spot. These move it a pixel
     // at a time from note A's title to note B's text, across every edge where
     // the place is picked differently: a gap between a note's parts, the gap at
-    // the end of its content, the gap at its end, and the gap above the next
-    // note's title. When one element grows, the reader above its end sees
-    // nothing move, and the reader below it sees the text kept still.
+    // the end of its content, the gap at its end, the gap between notes, where
+    // only the stream is hit, and the gap above the next note's title. When one
+    // element grows, the reader above its end sees nothing move, and the reader
+    // below it sees the text kept still.
     describe("swept across a note's end", () => {
         /**
-         * Note A, 400 to 950: a title 420 to 520, and content 560 to 890 that
-         * holds paragraphs 560 to 710 and 710 to 860. Note B, 950 to 1370: a
-         * title 970 to 1070, and text.
+         * Note A, 448 to 998: a title 468 to 568, and content 608 to 938 that
+         * holds paragraphs 608 to 758 and 758 to 908. Note B, 1046 to 1466: a
+         * title 1066 to 1166, and text. The stream's 48 px gap is between notes
+         * (`styles.css`).
          */
         function twoNotes() {
             const layout = makePane([400, [], [], 400]);
             const { add, space } = layout;
-            const [before, noteA, noteB] = layout.blocks;
+            const [before, noteA, noteB, after] = layout.blocks;
+            for (const block of [noteA!, noteB!, after!]) space(block, 48);
             const title = space(add(noteA!, 100), 20);
             const body = space(add(noteA!), 40, 60);
             body.addClass("daily-note-content");
@@ -1297,13 +1385,13 @@ describe("ScrollAnchor", () => {
         }
 
         /**
-         * The spots from 400 to 1100 where the shift after `grow` is not 0
+         * The spots from 400 to 1200 where the shift after `grow` is not 0
          * above `end` and `-grown` below it. The place is read 1 px below the
          * pane's top.
          */
         const wrongAfter = (grow: (parts: Parts) => void, end: number, grown: number) =>
             wrongSpots(
-                [400, 1100],
+                [400, 1200],
                 (at) => shiftAfter(at, grow),
                 (at) => (at + 1 < end ? 0 : -grown)
             );
@@ -1313,16 +1401,16 @@ describe("ScrollAnchor", () => {
         });
 
         it("moves nothing above a note's title as it grows, and keeps what is below it", () => {
-            expect(wrongAfter(({ title, resize }) => resize(title, 150), 520, 50)).toEqual([]);
+            expect(wrongAfter(({ title, resize }) => resize(title, 150), 568, 50)).toEqual([]);
         });
 
         it("moves nothing above a paragraph as it grows, and keeps what is below it", () => {
-            expect(wrongAfter(({ first, resize }) => resize(first, 250), 710, 100)).toEqual([]);
+            expect(wrongAfter(({ first, resize }) => resize(first, 250), 758, 100)).toEqual([]);
         });
 
         // As a Base at the end of a note's content fills in.
         it("moves nothing above a note's last paragraph as it grows, and keeps the next note", () => {
-            expect(wrongAfter(({ last, resize }) => resize(last, 350), 860, 200)).toEqual([]);
+            expect(wrongAfter(({ last, resize }) => resize(last, 350), 908, 200)).toEqual([]);
         });
     });
 

@@ -152,9 +152,6 @@ How the checks run, not the plugin.
       log. Playwright already keeps each run's report and artifacts apart; the
       log adds the build and type check before it, and a run stopped before its
       report. Not on CI.
-- [ ] Check the fake layout in `scroll-anchor.test.ts` against `styles.css`. It
-      made a held Base's height a minimum, where the CSS fixes it, so no unit
-      test could draw rows past the box, and nothing noticed.
 - [ ] Decide whether `NoteWindowManager` should stay quiet on a resize report
       where nothing changed. A browser's `ResizeObserver` reports each element
       once as it starts watching it, so after notes are drawn and pinned, the

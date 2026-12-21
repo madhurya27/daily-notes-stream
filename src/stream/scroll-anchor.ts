@@ -729,13 +729,15 @@ export class ScrollAnchor {
     /**
      * The first part of `block` that starts at or below `paneTop`, if nothing
      * above it reaches past the line the place is read on. A part that crosses
-     * `paneTop` without being drawn there, as the hidden title of a note drawn
-     * from its end (ADR 0022), leaves the block itself as the place.
+     * `paneTop` without being drawn there is the hidden title of a note drawn
+     * from its end (ADR 0022). Its content's text is then the place: it stays
+     * put as slices are drawn above it, and lands next to the title.
      */
     private partBelow(block: Element, paneTop: number): Element | undefined {
         const next = Array.from(block.children).find((child) => this.reachesPast(child, paneTop));
         if (next && next.getBoundingClientRect().top >= paneTop) return this.belowGap(next, paneTop);
-        return undefined;
+        const content = block.querySelector(`:scope > .${NOTE_CONTENT_CLASS}`);
+        return next && content ? this.belowGap(content, paneTop) : undefined;
     }
 
     /**
