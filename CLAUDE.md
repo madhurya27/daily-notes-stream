@@ -32,7 +32,7 @@ EXPLORE_SEED=<seed> pnpm run test:ios:explore   # the same gestures again; a fai
 IOS_DEVICE=iPad pnpm run probe:ios   # record the stream in the Obsidian already open, while you scroll where it stops; restarts nothing. PROBE_SECONDS (30)
 REPLAY_CAPTURE=1 pnpm run test:ipados replay/capture.spec.ts   # save real flicks from the top as pages in .dev/replay/ that play back the stream's changes
                         # REPLAY_WHERE=lane flicks deep in the stream instead; REPLAY_UNTIL_CUT=1 saves only the first cut glide and the one before it
-REPLAY_CHECK=http://<mac>:8123/ pnpm run test:ipados replay/check.spec.ts   # flick those pages in Safari, playback on and off; serve .dev/replay/ first
+REPLAY_CHECK=1 pnpm run test:ipados replay/check.spec.ts   # flick those pages in Safari, playback on and off; REPLAY_PAGES names them
 xcrun devicectl list devices   # which device is connected? Don't use system_profiler: it misses it
 GLIDE_SWEEP=1 pnpm run test:ipados stream.spec.ts -g sweep --max-failures=0
                         # one kind of embed at a time rendering in a glide's path, to find what disturbs it (D-191)

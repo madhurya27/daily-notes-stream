@@ -19,8 +19,8 @@ there is a screen recording of them (D-099).
       changed before it, in `test-results/probe/`.
     - A replay bench is ready (`e2e-tests/ios/replay/`): it saves a glide in
       Obsidian as a page that plays back the stream's changes in Safari. Six
-      uncut glides replayed: 0 of 36 cut, with playback on or off. A cut glide
-      is next: see `.dev/hunt.sh` in the glide-cut item.
+      uncut glides replayed: 0 of 36 cut, with playback on or off. For a cut
+      glide, see `.dev/hunt.sh` in the glide-cut item.
 - [ ] As a long note draws from its end, a Base below the pane's top pushes the
       text up, and the anchor holds the text, which moves the tail and the next
       note down: 128 px in 1 of 8 hard flicks (D-203). With its tail on screen,
@@ -46,7 +46,11 @@ there is a screen recording of them (D-099).
       code drawing ahead, not plain text.
     - On 2026-12-21, streaks at about 03:33–03:40 UTC (13 of 41 glides cut) and
       18:28–18:46 (15 of 89), and 2 of 31 at 21:34, both over math, Bases, a
-      table and code. In the hunt at 19:00 and at 21:39, 0 of 60.
+      table and code. In the hunt at 19:00 and at 21:39, 0 of 60. 4 of 31 at
+      22:38–22:39, over a Base and over math, Bases, a table and code; the hunt
+      then caught one at its 22nd flick. Replayed in Safari 30 minutes later, it
+      was never cut, nor the glide before it: 0 of 12, playback on or off.
+      Inside a streak, the same check would rule out more.
     - How often, in 2,046 glides from 2026-11-13 to 12-03: 0.7% over plain text,
       4% over a Base, 6–12% as math, Bases, a table and code render ahead. 20%
       after 3 or more frames over 50 ms in the 5 s before the flick, against 5%

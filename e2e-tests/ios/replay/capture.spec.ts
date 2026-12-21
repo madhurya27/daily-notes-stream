@@ -14,8 +14,8 @@ import type { Change } from "./replay";
  * had scrolled to, from the stroke until the glide ends. Each glide becomes
  * one page in .dev/replay/, named by how it ended, with `page.ts` bundled in.
  * Only runs when asked, through
- * `REPLAY_CAPTURE=1 pnpm run test:ipados replay/capture.spec.ts`. Serve the
- * folder with `uv run python -m http.server 8123 -d .dev/replay`.
+ * `REPLAY_CAPTURE=1 pnpm run test:ipados replay/capture.spec.ts`. Flick the
+ * pages in Safari with `check.spec.ts`.
  *
  * `REPLAY_WHERE=lane` flicks deep in the stream instead, with math, Bases, a
  * wide table and code drawing ahead, where glides are cut most
