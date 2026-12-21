@@ -192,12 +192,12 @@ test.describe("README screenshots on the phone", () => {
     });
 
     /**
-     * 2026-09-22's title just below the header, which names it. With the
-     * boundary in the middle, as on desktop, the header named one note while
-     * the top of the screen showed the other (D-241).
+     * 2026-09-17, a short note, from its title just below the header, then the
+     * line between notes and the start of 2026-09-16: the stream in one
+     * picture. The header names 2026-09-17, the note at the top (D-241).
      */
     async function showStream(phone: Phone): Promise<void> {
-        const day = note("Journal/2026-09-22.md");
+        const day = note("Journal/2026-09-17.md");
         await center(phone, day, ".daily-note-header");
         await toTop(phone, `${day} .daily-note-header`, 16);
     }

@@ -5703,3 +5703,19 @@ smudged, and about 90 outline pixels came out solid outside the curve.
 - iPhone-style smoother corners — looked worse than circular ones.
 - Two copies of the recording, on GitHub's light and dark page colors — keeps
   the soft outline, at a second 10 MB file.
+
+## D-282 — The phone's stream image shows a short note and the next one (2026-12-20)
+
+**Decision:** the README's phone image of the stream, in light and dark, starts
+at the title of 2026-09-17, a short note. It shows all of that note, the line
+between notes, and the start of 2026-09-16. The directory's phone images use the
+same screenshots (D-243).
+
+**Why:** the image showed one note from its title down, so nothing said the page
+was a stream. Starting at a title keeps the clock's row and the header clear of
+text, and keeps the header's date on the note at the top (D-241).
+
+**Rejected:**
+
+- Scrolling a longer note so its end shows above the next title — its lines
+  showed behind the clock and between the header's buttons.
