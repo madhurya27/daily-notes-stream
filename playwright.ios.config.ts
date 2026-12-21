@@ -14,8 +14,9 @@ const runStamp = (process.env.RUN_STAMP ??= new Date().toISOString().slice(0, 19
  */
 export default defineConfig<DeviceOptions>({
     testDir: "e2e-tests/ios",
-    // Random swipes run on their own, with test:ios:explore (D-216).
-    testIgnore: "explore/**",
+    // Random swipes run on their own, with test:ios:explore (D-216), and the
+    // probe of a person's own Obsidian with probe:ios.
+    testIgnore: ["explore/**", "probe/**"],
     globalSetup: "./e2e-tests/ios/global-setup.ts",
     workers: 1,
     // A run stops at its first failure. --max-failures=0 keeps going, for a

@@ -14,6 +14,7 @@
         "**/*.ts",
         "../playwright.config.ts",
         "../playwright.ios.config.ts",
-        "../playwright.ios-explore.config.ts"
+        "../playwright.ios-explore.config.ts",
+        "../playwright.ios-probe.config.ts"
     ]
 }

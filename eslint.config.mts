@@ -28,6 +28,7 @@ const commentWidthOnly = [
     "playwright.config.ts",
     "playwright.ios.config.ts",
     "playwright.ios-explore.config.ts",
+    "playwright.ios-probe.config.ts",
     "vitest.config.ts",
     "esbuild.config.mjs",
     "stryker.config.mjs",

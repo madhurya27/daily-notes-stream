@@ -5,6 +5,22 @@
 Most important first. Problems on iOS that last only a frame or two wait until
 there is a screen recording of them (D-099).
 
+- [ ] On an iPad, right after a plugin update while a sync brought in a new
+      newest note, scrolling down from that note with the keyboard's trackpad
+      stopped at its Base, every time, until it went away minutes later
+      (2026-12-20). Maybe the Base's first draw left a box that could scroll. An
+      iPad experiment did not bring it back: the plugin reloaded, a new note
+      with two Bases synced before, during or after, then gentle flicks both
+      ways (0 of 96 cut).
+    - **When it happens, stay on that spot; don't scroll on.** Plug the iPad in,
+      and run `IOS_DEVICE=iPad pnpm run probe:ios` with the stream there. Scroll
+      with the trackpad while the iPad shows "Recording". It prints each stretch
+      where the trackpad scrolled and the pane stayed still, and saves what
+      changed before it, in `test-results/probe/`.
+    - A replay bench is ready (`e2e-tests/ios/replay/`): it saves a glide in
+      Obsidian as a page that plays back the stream's changes in Safari. Six
+      uncut glides replayed: 0 of 36 cut, with playback on or off. A cut glide
+      is next: see `.dev/hunt.sh` in the glide-cut item.
 - [ ] As a long note draws from its end, a Base below the pane's top pushes the
       text up, and the anchor holds the text, which moves the tail and the next
       note down: 128 px in 1 of 8 hard flicks (D-203). With its tail on screen,
@@ -16,18 +32,20 @@ there is a screen recording of them (D-099).
       not. Cuts come in streaks of a few minutes, then none for hours, so a
       probe run outside a streak rules nothing out. A run that sees one prints
       it at the end (D-270).
-    - **In a streak, follow this plan; don't start looking around.** Run
-      `.dev/webkit-streak.sh` at once. For about 8 minutes it flicks toward the
-      top, near it, in rounds of five (nothing, a new note at the top mid-glide,
-      the same at zero height, the shift's transform alone held, and on and
-      off). Then, for about 5 minutes, it flicks deep in the stream over one
-      kind at a time, in turn: plain text, math, a Base, a wide table, code, and
-      all of them. Read its summaries only when it ends. If the new note and the
-      transform alone cut, and zero height does not, the transform ends the
-      glide: shift another way. If only the new note cuts, the note arriving
-      does. The kinds that cut deep in the stream are the ones to look into
-      there. Also run it first in a session, before other tests: the streak of
-      2026-12-14 came with the morning's first run.
+    - **In a streak, run `.dev/hunt.sh` at once; don't start looking around.**
+      It flicks deep in the stream until iOS cuts a glide, saves that glide and
+      the one before it as replay pages (`e2e-tests/ios/replay/`), then flicks
+      both in Safari, with the stream's changes played back and not. Cut only
+      with playback on: the changes do it, so halve them to find the one. Cut
+      with playback off too: the saved page alone does it. Never cut in Safari:
+      something in Obsidian's app is needed.
+    - Settled by the streak probes (`.dev/zsync-top.spec.ts`,
+      `.dev/zkinds.spec.ts`), retired on 2026-12-21: neither the stream's shift
+      nor a new note at the top ends a glide, since glides with nothing done
+      were cut as often. Deep in the stream, cuts follow Bases, math, tables and
+      code drawing ahead, not plain text.
+    - On 2026-12-21, streaks at about 03:33–03:40 UTC (13 of 41 glides cut) and
+      18:28–18:46 (15 of 89). At 19:00, 0 of 60 in the hunt.
     - How often, in 2,046 glides from 2026-11-13 to 12-03: 0.7% over plain text,
       4% over a Base, 6–12% as math, Bases, a table and code render ahead. 20%
       after 3 or more frames over 50 ms in the 5 s before the flick, against 5%
