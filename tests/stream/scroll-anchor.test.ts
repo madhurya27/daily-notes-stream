@@ -1033,6 +1033,22 @@ describe("ScrollAnchor", () => {
                 expect(anchor.readerStep()).toBe(500);
             });
 
+            it("is how far the pane moved since the last scroll, for the first that finds a note", () => {
+                vi.stubGlobal("CSS", { supports: () => true });
+                const { pane, content, add } = makePane([]);
+                pane.scrollTop = 100;
+                anchor.attach(pane, content, moreBelow);
+                pane.scrollTop = 300;
+                anchor.onScroll(null);
+                add(content, 400);
+                add(content, 400);
+
+                pane.scrollTop = 600;
+                anchor.onScroll(blockAt(content, 0));
+
+                expect(anchor.readerStep()).toBe(300);
+            });
+
             // At a scroll of exactly 0, Chromium lets a note added above push
             // the text down. The reader is never moved (D-274).
             describe("adding a note", () => {

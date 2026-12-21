@@ -2,8 +2,10 @@ import { Platform } from "obsidian";
 import { BASE_SLOT_CLASS } from "../render/bases/bases-as-cards";
 import { NOTE_CONTENT_CLASS } from "../render/note-renderer";
 import { GlideCarry, ScrollSpeed } from "./glide-carry";
-import { drawnRect, inBase, PlacePicker, topInPane, type Place } from "./place-picker";
-import { blockAt, visibleRect } from "./stream-blocks";
+import { drawnRect, PlacePicker, topInPane, type Place } from "./place-picker";
+import { PlatformAnchor } from "./platform-anchor";
+import { SizeWatch } from "./size-watch";
+import { StreamShift } from "./stream-shift";
 import type { ViewTimers } from "./view-timers";
 
 /**
@@ -11,13 +13,6 @@ import type { ViewTimers } from "./view-timers";
  * (D-032).
  */
 export const SCROLL_IDLE_MS = 300;
-
-/**
- * WebKit's layout unit: no layout moves anything by less than this. A smaller
- * amount owed is only a rounding error from adding fractions, as 0.1 + 0.2 -
- * 0.3 gives 5.6e-17.
- */
-const LAYOUT_UNIT = 1 / 64;
 
 /**
  * How many steps of a scroll ahead a glide is stopped before it reaches empty
@@ -49,7 +44,8 @@ export class ScrollAnchor {
         private readonly handedOver: () => void = () => {}
     ) {}
 
-    private observer: ResizeObserver | null = null;
+    /** The sizes the place depends on, while the anchor keeps it. */
+    private sizes: SizeWatch | null = null;
     /** The pane, while the anchor keeps the place in it. */
     private scrollRoot: HTMLElement | null = null;
     /**
@@ -64,13 +60,6 @@ export class ScrollAnchor {
     private stream: HTMLElement | null = null;
     /** Finds the place in `stream`, while attached. */
     private picker: PlacePicker | null = null;
-    /** The blocks being watched. */
-    private readonly watched = new Set<Element>();
-    /**
-     * Watched blocks whose size is not observed: their height only changes when
-     * it is re-pinned, and the anchor is told.
-     */
-    private readonly pins = new Set<Element>();
     /**
      * The elements from a block down to the element at the top of the pane,
      * each with its position. Re-rendering the note may replace the deeper
@@ -88,26 +77,14 @@ export class ScrollAnchor {
     private readerScrolled = false;
     /** The reader's last step, as `readerStep` reports it. */
     private lastReaderStep = 0;
-    /**
-     * Where the platform keeps the place: the block at the top of the pane, and
-     * its top on screen at the last scroll. A reader's step moves it on screen;
-     * the platform's own corrections fire scroll events too, but keep it still
-     * (D-256).
-     */
-    private stepMark: { block: Element; top: number } | null = null;
-    /** The stream's blocks, for `stepMark`. */
-    private markedStream: HTMLElement | null = null;
+    /** Where the platform keeps the place itself, while attached. */
+    private platform: PlatformAnchor | null = null;
     /**
      * The same, for the first element that starts inside the pane. This one is
      * kept instead once the pane's width changes (D-057).
      */
     // Stryker disable next-line ArrayDeclaration: only read while the text reflows, and no element of an old one is in the pane.
     private reflowPlace: Place = [];
-    /**
-     * What is rendered by the Base at the top of the pane. It fills in after it
-     * is rendered, inside a box kept at a fixed height.
-     */
-    private drawnBase: Element | null = null;
     /**
      * The scroll position when `place` was read. A script may change it before
      * a resize is reported.
@@ -135,13 +112,7 @@ export class ScrollAnchor {
      */
     // Stryker disable next-line BooleanLiteral: attach calls detach first, which resets it.
     private reflowing = false;
-    /**
-     * How far the scroll must move to keep the place. Until scrolling stops, it
-     * is shown as a shift.
-     */
-    private owed = 0;
-    /** The blocks' parent, shifted while `owed` is not zero. */
-    private shifted: HTMLElement | null = null;
+    private readonly streamShift = new StreamShift();
     /** The page is scrolling to the top, so nothing above is owed. */
     private headedForTop = false;
     /**
@@ -161,8 +132,6 @@ export class ScrollAnchor {
      */
     // Stryker disable next-line BooleanLiteral: attach calls detach first, which resets it.
     private touching = false;
-    /** The observer is delivering a report. */
-    private hearingReport = false;
     private readonly speed = new ScrollSpeed();
     /** Carries on a glide stopped before its scroll runs out (D-192). */
     private carry: GlideCarry | null = null;
@@ -185,8 +154,8 @@ export class ScrollAnchor {
         // iOS's WebKit understands overflow-anchor, so CSS.supports says yes,
         // but it stops keeping the place partway through a glide (D-036).
         if (!Platform.isIosApp && CSS.supports("overflow-anchor", "auto")) {
-            this.markedStream = stream;
-            return this.markStep();
+            this.platform = new PlatformAnchor(scrollRoot, stream);
+            return;
         }
         this.scrollRoot = scrollRoot;
         this.stream = stream;
@@ -195,24 +164,16 @@ export class ScrollAnchor {
         // styles.css sets overflow-anchor to none, so the browser's own partial
         // anchoring does not correct the scroll a second time.
         scrollRoot.addClass("is-scroll-anchored");
-        this.observer = new ResizeObserver(() => {
-            this.hearingReport = true;
-            this.hold();
-            this.hearingReport = false;
-        });
+        this.sizes = new SizeWatch(() => this.hold());
         this.carry = new GlideCarry(scrollRoot, () => this.settle());
     }
 
     observe(block: HTMLElement): void {
-        if (!this.observer) return;
-        this.observer.observe(block);
-        this.watched.add(block);
+        this.sizes?.observe(block);
     }
 
     unobserve(block: HTMLElement): void {
-        this.observer?.unobserve(block);
-        this.watched.delete(block);
-        this.pins.delete(block);
+        this.sizes?.unobserve(block);
     }
 
     /**
@@ -251,26 +212,17 @@ export class ScrollAnchor {
      */
     streamScrolled(): void {
         if (this.pane) this.stepFrom = this.stillAt = this.pane.scrollTop;
-        this.markStep();
+        this.platform?.markTop();
     }
 
-    /**
-     * `block`'s height only changes when it is re-pinned, which calls
-     * `resized()` (ADR 0013). If it were observed, its report would come one
-     * round after the report of the content that caused it, and WebKit logs
-     * that as an error.
-     */
+    /** `block` is pinned, as `SizeWatch.pinned` says. */
     pinned(block: HTMLElement): void {
-        if (!this.watched.has(block)) return;
-        this.pins.add(block);
-        this.observer!.unobserve(block);
+        this.sizes?.pinned(block);
     }
 
-    /**
-     * `block` was unloaded, or has no height: observe its size again.
-     */
+    /** `block` was unloaded, or has no height: observe its size again. */
     unpinned(block: HTMLElement): void {
-        if (this.pins.delete(block)) this.observer!.observe(block);
+        this.sizes?.unpinned(block);
     }
 
     /**
@@ -318,8 +270,8 @@ export class ScrollAnchor {
         const stream = this.stream;
         // Stryker disable next-line LogicalOperator: attach and detach always set and clear both together.
         if (!this.scrollRoot || !stream || moved === 0) return;
-        this.setOwed(this.owed + moved);
-        this.shift(stream);
+        this.streamShift.add(moved);
+        this.streamShift.draw(stream);
         this.settleOnceStill();
     }
 
@@ -356,17 +308,10 @@ export class ScrollAnchor {
         if (this.owed !== 0 || this.reflowing) this.settleOnceStill();
     }
 
-    /**
-     * Runs `add`, which adds a note. Where the platform keeps the place, it
-     * does not at a scroll of exactly 0: there a note added above would push
-     * the text down, so the scroll follows the note that was at the top. The
-     * reader is never moved (D-274).
-     */
+    /** Runs `add`, which adds a note, as `PlatformAnchor.keepingTop` says. */
     keepingTop(add: () => void): void {
-        const top = this.markedStream && this.pane!.scrollTop === 0 ? this.markedStream.firstElementChild : null;
-        const before = top && drawnRect(top).top;
-        add();
-        if (top) this.pane!.scrollTop += drawnRect(top).top - before!;
+        if (this.platform) this.platform.keepingTop(add);
+        else add();
     }
 
     /**
@@ -506,7 +451,7 @@ export class ScrollAnchor {
         this.carry?.cancel();
         this.readerScrolled = false;
         if (this.pane) this.stepFrom = this.stillAt = this.pane.scrollTop;
-        this.markStep();
+        this.platform?.markTop();
         if (!this.scrollRoot) return;
         this.pick();
     }
@@ -515,17 +460,13 @@ export class ScrollAnchor {
         this.carry?.cancel();
         this.carry = null;
         this.settleOnceStill.cancel();
-        this.observer?.disconnect();
-        this.observer = null;
-        this.watched.clear();
-        this.pins.clear();
-        this.drawnBase = null;
+        this.sizes?.disconnect();
+        this.sizes = null;
         this.bouncing = false;
         this.pastEnd = false;
         this.touching = false;
         this.readerScrolled = false;
-        this.markedStream = null;
-        this.stepMark = null;
+        this.platform = null;
         // Stryker disable next-line ArrayDeclaration: before the next pick, no element of an old place is in the pane.
         this.place = [];
         this.scrollRoot?.removeClass("is-scroll-anchored");
@@ -536,40 +477,10 @@ export class ScrollAnchor {
         this.unshift();
     }
 
-    /**
-     * Where the platform keeps the place, the reader's step is how far the text
-     * moved on screen, as the block marked at the last scroll shows. In whole
-     * pixels: a correction leaves the text a fraction of a pixel off.
-     */
+    /** The reader's step where the platform keeps the place itself. */
     private stepUnanchored(top: Element | null): void {
-        this.lastReaderStep = 0;
-        if (!this.markedStream) return;
-        const mark = this.stepMark;
-        // With no block marked, as on the first scroll after the stream opened
-        // empty, the scroll's own move: at the top, nothing was corrected
-        // (D-273). A marked block that left the stream was corrected for.
-        const moved = !mark
-            ? top
-                ? this.pane!.scrollTop - this.stepFrom
-                : 0
-            : this.markedStream.contains(mark.block)
-              ? mark.top - drawnRect(mark.block).top
-              : 0;
-        this.lastReaderStep = Math.abs(moved) < 1 ? 0 : Math.trunc(moved);
-        this.stepFrom = this.pane!.scrollTop;
-        this.mark(top);
-    }
-
-    /**
-     * Marks the block at the top of the pane after a scroll the stream set.
-     * On a scroll event, the window hands it over instead.
-     */
-    private markStep(): void {
-        if (this.markedStream) this.mark(blockAt(this.markedStream, visibleRect(this.pane!).top));
-    }
-
-    private mark(block: Element | null): void {
-        this.stepMark = block && { block, top: drawnRect(block).top };
+        this.lastReaderStep = this.platform?.step(top, this.stepFrom) ?? 0;
+        if (this.platform) this.stepFrom = this.pane!.scrollTop;
     }
 
     /**
@@ -578,7 +489,7 @@ export class ScrollAnchor {
      */
     private hold(): void {
         if (this.owe()) this.settleOnceStill();
-        if (this.reflowing) this.watchBase();
+        if (this.reflowing) this.sizes!.followBase(this.place);
         else this.pick();
     }
 
@@ -605,13 +516,13 @@ export class ScrollAnchor {
         const scrolled = this.scrollRoot!.scrollTop - this.placeScroll;
         const moved = point ? this.movedSince(point, scrolled) : 0;
         if (moved === 0) return false;
-        this.setOwed(this.owed + moved);
+        this.streamShift.add(moved);
         // A shift past the end would be lost anyway when it is moved into the
         // scroll. But not during a bounce past the end: the space below is the
         // bounce's, and limiting the shift to it lost what grew above, and the
         // text dropped.
-        if (this.loadedToEnd() && this.below() >= 0) this.setOwed(Math.min(this.owed, this.below()));
-        this.shift(this.stream!);
+        if (this.loadedToEnd() && this.below() >= 0) this.streamShift.limitTo(this.below());
+        this.streamShift.draw(this.stream!);
         return true;
     }
 
@@ -640,7 +551,7 @@ export class ScrollAnchor {
             return;
         }
         ({ place: this.place, reflowPlace: this.reflowPlace } = picked);
-        this.watchBase();
+        this.sizes!.followBase(this.place);
     }
 
     /** How much further down the page can scroll. */
@@ -677,32 +588,6 @@ export class ScrollAnchor {
     }
 
     /**
-     * Watches the Base at the top of the pane as it fills in. While its box is
-     * held, no watched element changes size.
-     */
-    private watchBase(): void {
-        const drawn = inBase(this.place)?.lastElementChild ?? null;
-        // Stryker disable next-line ConditionalExpression: stopping and starting to observe the same Base changes nothing.
-        if (drawn === this.drawnBase) return;
-        if (this.drawnBase) this.observer!.unobserve(this.drawnBase);
-        this.drawnBase = drawn;
-        if (!drawn) return;
-        if (this.hearingReport) this.observeDrawnBaseNextFrame(drawn);
-        else this.observer!.observe(drawn);
-    }
-
-    /**
-     * Bases swaps what it draws at the same depth. Observed during a report, it
-     * would not be delivered until the next frame anyway, and WebKit logs that
-     * as an error (D-192).
-     */
-    private observeDrawnBaseNextFrame(drawn: Element): void {
-        window.requestAnimationFrame(() => {
-            if (this.drawnBase === drawn) this.observer!.observe(drawn);
-        });
-    }
-
-    /**
      * iOS drops a scroll set under a finger, and the shift would be gone with
      * nothing in its place (D-204). `fingerUp` starts the wait again. A busy
      * page can hold back iOS's scroll events for longer than the wait while a
@@ -733,42 +618,14 @@ export class ScrollAnchor {
         if (owed) this.handedOver();
     }
 
-    /**
-     * styles.css turns the custom property into a transform, which moves what
-     * is rendered without changing the scroll. The names are written out in
-     * full in both places, because the compliance rule searches the source text
-     * for them. With nothing owed, the stream gets no transform, and no class
-     * that says it owes (D-177).
-     */
-    private shift(content: HTMLElement): void {
-        if (this.owed === 0) {
-            this.undraw();
-            return;
-        }
-        this.shifted = content;
-        content.addClass("is-scroll-shifted");
-        content.style.setProperty("--daily-notes-scroll-shift", `${-this.owed}px`);
-    }
-
-    /**
-     * Sets what is owed to `amount`, or to zero when it is smaller than any
-     * layout can move.
-     */
-    private setOwed(amount: number): void {
-        this.owed = Math.abs(amount) < LAYOUT_UNIT ? 0 : amount;
-    }
-
     /** Clears what is owed, and the reflow it came from. */
     private unshift(): void {
         this.reflowing = false;
-        this.owed = 0;
-        this.undraw();
+        this.streamShift.clear();
     }
 
-    /** Draws the stream where it is, without a transform. */
-    private undraw(): void {
-        this.shifted?.removeClass("is-scroll-shifted");
-        this.shifted?.style.removeProperty("--daily-notes-scroll-shift");
-        this.shifted = null;
+    /** How far the scroll must move to keep the place. */
+    private get owed(): number {
+        return this.streamShift.owed;
     }
 }

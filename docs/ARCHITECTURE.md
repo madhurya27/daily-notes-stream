@@ -167,12 +167,17 @@ a Base fills in, an image loads. These parts keep the reader's place:
   and `ScrollAnchor` keep their own waits.
 - `ScrollAnchor` undoes changes in height above the reader, on platforms that
   don't do this themselves. Chromium does it itself; iOS's WebKit stops partway
-  through a glide (D-036). It keeps the element at the pane's top still,
-  stopping at a held note only after the stream sets the scroll (D-197).
-  `PlacePicker` (`place-picker.ts`) finds that element, and measures where
-  elements are drawn, a Base by what it draws. When the anchor stops a glide up
-  before the stream's top or the end of the scroll, `GlideCarry`
-  (`glide-carry.ts`) carries on from the glide's speed (D-192, D-198).
+  through a glide (D-036). Where the platform keeps the place, `PlatformAnchor`
+  (`platform-anchor.ts`) tells the reader's steps from its corrections (D-256).
+  Elsewhere, the anchor keeps the element at the pane's top still, stopping at a
+  held note only after the stream sets the scroll (D-197). `PlacePicker`
+  (`place-picker.ts`) finds that element, and measures where elements are drawn,
+  a Base by what it draws. `SizeWatch` (`size-watch.ts`) tells the anchor when a
+  block, or the Base at the place, changes size. `StreamShift`
+  (`stream-shift.ts`) shows what is owed to the scroll by shifting the stream
+  until scrolling stops. When the anchor stops a glide up before the stream's
+  top or the end of the scroll, `GlideCarry` (`glide-carry.ts`) carries on from
+  the glide's speed (D-192, D-198).
 
 A note newer than any in the stream that arrives out of sight is marked on
 Scroll to top, or before a phone's title (`ui/newest-above.ts`, D-274). The view

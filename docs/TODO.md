@@ -161,16 +161,6 @@ How the checks run, not the plugin.
       first report, so "tells the anchor in that task" passes while Obsidian
       tells it twice. Then make the stubs send it.
 
-## Code
-
-Changes to how the code is built, not to what it does.
-
-- [ ] Split the rest of `ScrollAnchor` (about 770 lines) so each part can be
-      read on its own. `PlacePicker` now picks the place; the anchor keeps it
-      still, tracks what is owed, shifts the stream, settles, and follows turns,
-      Bases, fingers and the wheel, and its bugs come from these meeting. The
-      sweeps in `scroll-anchor.test.ts` show whether the split changes anything.
-
 ## To measure
 
 Changes worth making only if a measurement shows a cost.
