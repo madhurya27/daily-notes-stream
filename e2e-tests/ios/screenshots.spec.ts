@@ -5,6 +5,7 @@ import { frameImages, phoneLook } from "../../scripts/device-frames.mjs";
 import { saveWebp } from "../demo";
 import { screenshotsAsked } from "../recording-asked";
 import { drivesIPad } from "./device";
+import { screenWithMoon } from "./moon";
 import { test, expect, type Phone } from "./phone";
 
 /**
@@ -42,7 +43,7 @@ async function capture(phone: Phone, name: string): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 1500));
     const full = join(LISTING, `${name}-phone.png`);
     mkdirSync(LISTING, { recursive: true });
-    writeFileSync(full, Buffer.from(await phone.wholeScreen(), "base64"));
+    writeFileSync(full, await screenWithMoon(phone));
     // In the phone, at the iPhone's own resolution: three times the phone's
     // size in points, and over twice the size the README shows it (D-161).
     const still = join(tmpdir(), `${name}-phone.png`);

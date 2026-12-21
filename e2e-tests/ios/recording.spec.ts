@@ -3,6 +3,7 @@ import { join } from "path";
 import { OUT } from "../demo";
 import { recordingAsked } from "../recording-asked";
 import { drivesIPad } from "./device";
+import { screenWithMoon } from "./moon";
 import { test, expect, type Phone, type Point } from "./phone";
 import { FRAMES, type Scene } from "./screen-capture";
 
@@ -99,6 +100,9 @@ test("README recording on the phone", async ({ phone }) => {
     await phone.openStream();
     const at = await rehearse(phone);
     await phone.openStream();
+    // The scene starts with the moon by the clock, as the stills do. The
+    // location arrow may still take its place during the scene.
+    await screenWithMoon(phone);
     // The frames to keep: global-setup.ts records the screen and encodes this
     // scene.
     phone.logTouches();

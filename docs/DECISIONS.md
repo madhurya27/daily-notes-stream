@@ -5719,3 +5719,10 @@ text, and keeps the header's date on the note at the top (D-241).
 
 - Scrolling a longer note so its end shows above the next title — its lines
   showed behind the clock and between the header's buttons.
+
+## D-283 — Phone captures start with the Do Not Disturb moon (2026-12-20)
+
+**Decision:** each phone still, and the phone recording before its scene, waits
+until the icon by the clock is the moon (`scripts/status-bar.mjs`). The USB
+recording turns Do Not Disturb on, but a location arrow or another Focus can
+show there instead. The arrow may still appear during the recording.

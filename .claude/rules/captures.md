@@ -42,8 +42,10 @@ pnpm run capture:listing       # the plugin directory's images, into .dev/listin
   (`brew install webp`) (D-237).
 - Each phone screenshot is the whole iPhone screen, status bar included, at the
   iPhone's own resolution (D-237). The screen is recorded over USB during the
-  run, so iOS draws its clean status bar, at 9:41 (D-237). Recording needs
-  camera access: run it from the app's Terminal panel or your own terminal.
+  run, so iOS draws its clean status bar, at 9:41, with the Do Not Disturb moon.
+  Each still, and the recording before its scene, waits for that moon (D-283).
+  Recording needs camera access: run it from the app's Terminal panel or your
+  own terminal.
 - The recordings are animated WebP files. They need `img2webp`
   (`brew install webp`), and the phone's recording needs `swift` (Xcode). D-116
   says why.
