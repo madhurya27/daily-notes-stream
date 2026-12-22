@@ -538,6 +538,19 @@ export class NoteStream {
         const path = file?.path;
         const block = path ? this.blocks.get(path) : null;
         if (!block) return null;
+        const letGo = this.window.keepDrawn(block);
+        try {
+            return (await this.drawn(path!, block)) ? block : null;
+        } finally {
+            letGo();
+        }
+    }
+
+    /**
+     * Draws `block`, the note at `path`, and waits for its Bases. Returns
+     * false if the note left the stream first.
+     */
+    private async drawn(path: string, block: HTMLElement): Promise<boolean> {
         this.window.render(block);
         await this.layout.drain();
         await basesLoaded(block);
@@ -546,11 +559,11 @@ export class NoteStream {
         this.window.render(block);
         while (!this.window.isDrawn(block)) {
             await this.layout.drain();
-            if (this.blocks.get(path!) !== block) return null;
+            if (this.blocks.get(path) !== block) return false;
             await basesLoaded(block);
             this.window.render(block);
         }
-        return block;
+        return true;
     }
 
     /**

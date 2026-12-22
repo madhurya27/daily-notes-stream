@@ -176,6 +176,11 @@ export class NoteWindowManager {
      */
     private readonly leaving = new Set<HTMLElement>();
     /**
+     * The block a search step draws and waits for, far from the pane, which is
+     * not unloaded meanwhile (D-296).
+     */
+    private awaited: HTMLElement | null = null;
+    /**
      * Every block past the distance at which blocks are unloaded, as last
      * reported. A note that finishes rendering there is unloaded too.
      */
@@ -670,6 +675,19 @@ export class NoteWindowManager {
         this.queue(block, "from-start");
     }
 
+    /**
+     * Keeps `block`'s note drawn, however far it is, until the function it
+     * returns is called. If it is still far away then, it is unloaded once
+     * scrolling stops. Only one block at a time: search steps run in turn.
+     */
+    keepDrawn(block: HTMLElement): () => void {
+        this.awaited = block;
+        return () => {
+            this.awaited = null;
+            if (this.leaving.size > 0) this.unloadOnceStill();
+        };
+    }
+
     /** Whether `block` holds its drawn note. */
     isDrawn(block: HTMLElement): boolean {
         const window = this.windows.get(block);
@@ -949,10 +967,11 @@ export class NoteWindowManager {
      * stopped, hidden notes slowed every style change down (D-228). Any other
      * note waits (D-032), as does any note while the pane is still, where a
      * jump draws its note far away, then scrolls to it, and any note in the
-     * iOS app, where unloading mid-glide cuts glides short.
+     * iOS app, where unloading mid-glide cuts glides short. The note a search
+     * step waits for stays until the step ends.
      */
     private leave(block: HTMLElement): void {
-        if (block.hasClass(FAR) && !this.clock.isStill() && !Platform.isIosApp)
+        if (block !== this.awaited && block.hasClass(FAR) && !this.clock.isStill() && !Platform.isIosApp)
             return this.empty(block, this.windows.get(block)!);
         this.leaving.add(block);
         this.unloadOnceStill();
@@ -960,6 +979,7 @@ export class NoteWindowManager {
 
     private unloadLeaving(): void {
         for (const block of this.leaving) {
+            if (block === this.awaited) continue;
             const window = this.windows.get(block)!;
             // A refresh in flight waits until scrolling stops again.
             if (window.draw.state !== "drawn") continue;

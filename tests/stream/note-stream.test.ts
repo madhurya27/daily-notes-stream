@@ -52,6 +52,7 @@ vi.mock("../../src/stream/note-window", () => ({
         remove = vi.fn();
         render = vi.fn();
         isDrawn = vi.fn().mockReturnValue(true);
+        keepDrawn = vi.fn(() => () => {});
         onResize = vi.fn();
         forgetHeights = vi.fn();
         onScroll = vi.fn();
@@ -1941,6 +1942,38 @@ describe("what a search moves through", () => {
         base.removeClass("is-loading");
         await vi.advanceTimersByTimeAsync(FRAME_MS);
         expect(handed).toBe(true);
+    });
+
+    // Unloaded meanwhile, it would be drawn twice (D-296).
+    it("keeps the note drawn from before it is drawn until it is handed back", async () => {
+        const base = loadingBase(notes[3]!);
+        const letGo = vi.fn();
+        noteWindow.keepDrawn.mockReturnValue(letGo);
+
+        const ready = stream.ready(notes[3]!);
+        await vi.advanceTimersByTimeAsync(10 * FRAME_MS);
+        const block = stream.blockOf(notes[3]!);
+        expect(noteWindow.keepDrawn).toHaveBeenCalledExactlyOnceWith(block);
+        expect(noteWindow.keepDrawn).toHaveBeenCalledBefore(noteWindow.render);
+        expect(letGo).not.toHaveBeenCalled();
+
+        base.removeClass("is-loading");
+        await vi.advanceTimersByTimeAsync(FRAME_MS);
+        await ready;
+        expect(letGo).toHaveBeenCalledOnce();
+    });
+
+    it("lets go of a note that left the stream before it was drawn", async () => {
+        drawsAfterStops(Infinity);
+        const letGo = vi.fn();
+        noteWindow.keepDrawn.mockReturnValue(letGo);
+        const block = stream.ready(notes[3]!);
+        await flushPromises();
+
+        stream.onFileDelete(notes[3]!);
+        await block;
+
+        expect(letGo).toHaveBeenCalledOnce();
     });
 
     // While still far away, a note may be hidden while it waits (ADR 0023). The

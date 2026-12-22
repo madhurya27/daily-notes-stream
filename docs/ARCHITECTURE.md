@@ -190,8 +190,9 @@ Jumps, search steps and Back (`getEphemeralState`) go through
 `scroll-position.ts`. `scrollIntoPlace` sets the scroll again and again until
 the stream stops rendering, and `keepInPlace` keeps a centered match in place
 while Bases fill in. A search step first draws its whole note, with its Bases
-filled in (D-082). Back, Show in stream and jumps instead scroll a note's top to
-the pane's top in one step, before it is drawn (D-289, D-290). A jump starts in
+filled in (D-082), and the note window keeps it drawn until then (D-296). Back,
+Show in stream and jumps instead scroll a note's top to the pane's top in one
+step, before it is drawn (D-289, D-290). A jump starts in
 `jump-to-date-modal.ts`, which lists the dates of the vault's notes in the
 vault's own date format. Show in stream starts in `main.ts`, from a note
 (D-218), and hands the view the note's top as a place, as Back does.

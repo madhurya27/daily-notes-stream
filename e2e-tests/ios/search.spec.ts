@@ -1,5 +1,6 @@
 import { drivesIPad } from "./device";
 import { test, expect, type Phone } from "./phone";
+import { FREE_DAYS } from "./vault";
 
 const MATCH = "daily-notes-search-match";
 const CURRENT = "daily-notes-search-current";
@@ -346,4 +347,37 @@ test.describe("a match the reader cannot see", () => {
         await untilCount(phone, "1 note");
         expect(await phone.run((name: string) => CSS.highlights.get(name)?.size ?? 0, CURRENT)).toBe(0);
     });
+});
+
+// The step draws its note while the pane is still elsewhere, and waits for its
+// Bases (D-082). Unloaded meanwhile, the note was drawn again, and its Bases
+// loaded twice (D-296).
+test("a step to a far note full of Bases draws it once", async ({ phone }) => {
+    const WORD = "Xylophone";
+    const path = FREE_DAYS[0];
+    const original = await phone.writeNote(path, `${"![[Reading.base]]\n\n".repeat(7)}${WORD} below the Bases.\n`);
+    try {
+        await phone.openStream();
+        await phone.run((note: string) => {
+            const page = window as unknown as { draws: number };
+            page.draws = 0;
+            new MutationObserver((changes) => {
+                for (const { target, addedNodes } of changes)
+                    if ((target as HTMLElement).dataset?.sourcePath === note)
+                        page.draws += [...addedNodes].filter((node) =>
+                            (node as HTMLElement).classList?.contains("daily-note-content")
+                        ).length;
+            }).observe(document.querySelector(".daily-notes-stream-container")!, { childList: true, subtree: true });
+        }, path);
+
+        await search(phone, WORD);
+
+        expect(await phone.run(() => (window as unknown as { draws: number }).draws)).toBe(1);
+        // A known problem of its own, in docs/TODO.md, with or without D-296.
+        // Read here, so the check after each test finds only other errors.
+        const errors = await phone.consoleErrors();
+        expect(errors.filter((text) => !text.includes("undelivered notifications"))).toEqual([]);
+    } finally {
+        await phone.restoreNote(path, original);
+    }
 });

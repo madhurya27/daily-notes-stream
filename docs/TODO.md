@@ -67,10 +67,13 @@ there is a screen recording of them (D-099).
 - [ ] Remove the outline Obsidian draws around a property under the pointer: it
       suggests the property can be edited, which the read-only stream doesn't
       allow. Check desktop and the phone layout.
-- [ ] On iOS, a search step to a note far away draws it twice when its Bases
-      take 300 ms to fill in: the note is unloaded while the step waits for
-      them, as in D-290. The expected failure is in
-      `tests/stream/search.integration.test.ts`. Not yet seen on a device.
+- [ ] On an iPad, a search step to a far note with Bases often logs
+      "ResizeObserver loop completed with undelivered notifications", so
+      something is resized a frame late: in 8 of 8 steps to a note with 7 Bases
+      on 2026-12-22, and in no jump to the same note. Not found yet; maybe
+      `keepInPlace` watches the whole stream, which a re-pin in the same round
+      resizes. Once fixed, stop leaving that error out in `search.spec.ts`'s "a
+      step to a far note full of Bases draws it once".
 - [ ] Back sometimes shows the note above the place in the middle for one frame,
       before the restored notes settle their heights: 4 runs in 10 on the phone
       runs in Chromium, none on desktop. Seen only in tests. On 2026-12-22, 0 of

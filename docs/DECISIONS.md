@@ -5968,3 +5968,21 @@ measure itself again, which would still be needed.
 
 **Rejected:** staying quiet when the height is unchanged — it would miss that
 move, or need more state to tell the two cases apart.
+
+## D-296 — A search step's note is not unloaded while the step waits for it (2026-12-22)
+
+**Decision:** adds to D-082. While `NoteStream.ready` draws a search step's note
+and waits for its Bases, `NoteWindowManager.keepDrawn` keeps the note from being
+unloaded, however far from the pane it is. The step lets go of it before it
+scrolls. A note still far away 300 ms later is unloaded as before.
+
+**Why:** a note loaded for the step was reported far once drawn, and unloaded
+300 ms later, while its Bases still filled in. It was then drawn again, and its
+Bases loaded twice: in 3 of 3 steps on an iPad to a note with 7 Bases.
+
+**Rejected:**
+
+- Scrolling to the note first, as jumps do (D-290) — the note's top shows before
+  the match is centered (D-082).
+- A longer wait before any note is unloaded — it only moves the limit, and keeps
+  more notes drawn (D-032).

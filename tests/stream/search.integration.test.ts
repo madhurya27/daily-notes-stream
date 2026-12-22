@@ -49,9 +49,8 @@ describe("a search step to a note far down the stream, on iOS", () => {
         return (top + bottom - PANE_PX) / 2;
     }
 
-    // A known bug, in docs/TODO.md: far from the pane, the note is unloaded
-    // while its Bases fill in, then drawn again.
-    it.fails("draws the note once", async () => {
+    // Far from the pane, it would be unloaded while its Bases fill in (D-296).
+    it("draws the note once", async () => {
         void search.next();
         await vi.advanceTimersByTimeAsync(3_000);
 

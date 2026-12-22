@@ -2910,6 +2910,84 @@ describe("NoteWindowManager hides a far note", () => {
         expect(placeholderHeight(block)).toBe("640px");
     });
 
+    // A search step waits for its note's Bases while the pane is still far
+    // away (D-296).
+    describe("while a search step waits for a hidden note past the unload margin", () => {
+        async function awaited() {
+            const setup = await rendered();
+            const letGo = setup.manager.keepDrawn(setup.block);
+            return { ...setup, letGo };
+        }
+
+        const leave = (block: HTMLElement) => {
+            fire(observers.hide, block, false);
+            fire(observers.unload, block, false);
+        };
+
+        it("keeps it drawn once the pane is still", async () => {
+            const { block } = await awaited();
+
+            leave(block);
+            await still();
+
+            expect(isRendered(block)).toBe(true);
+        });
+
+        it("keeps it drawn while the pane scrolls", async () => {
+            const { manager, block } = await awaited();
+
+            manager.onScroll();
+            leave(block);
+
+            expect(isRendered(block)).toBe(true);
+        });
+
+        it("empties it after the step, once the pane stayed still", async () => {
+            const { block, letGo } = await awaited();
+            leave(block);
+            await still();
+
+            letGo();
+            expect(isRendered(block)).toBe(true);
+            await still();
+
+            expect(isRendered(block)).toBe(false);
+        });
+
+        it("keeps it drawn after the step scrolled to it", async () => {
+            const { block, letGo } = await awaited();
+            leave(block);
+            await still();
+
+            letGo();
+            fire(observers.unload, block, true);
+            await still();
+
+            expect(isRendered(block)).toBe(true);
+        });
+
+        it("still empties another note", async () => {
+            const { manager, block } = await rendered();
+            manager.keepDrawn(manager.add(new TFile("Notes/2024-12-31.md")));
+
+            leave(block);
+            await still();
+
+            expect(isRendered(block)).toBe(false);
+        });
+
+        // A timer started once the view closed would outlast it (D-199).
+        it("waits for nothing after the step where nothing is leaving", async () => {
+            const { manager, letGo } = await awaited();
+            manager.detach();
+            vi.clearAllTimers();
+
+            letGo();
+
+            expect(vi.getTimerCount()).toBe(0);
+        });
+    });
+
     it("leaves a note shown while it stays inside the hide margin", async () => {
         const { block } = await rendered();
         fire(observers.hide, block, true);
