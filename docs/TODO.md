@@ -17,10 +17,6 @@ there is a screen recording of them (D-099).
       with the trackpad while the iPad shows "Recording". It prints each stretch
       where the trackpad scrolled and the pane stayed still, and saves what
       changed before it, in `test-results/probe/`.
-    - A replay bench is ready (`e2e-tests/ios/replay/`): it saves a glide in
-      Obsidian as a page that plays back the stream's changes in Safari. Six
-      uncut glides replayed: 0 of 36 cut, with playback on or off.
-      `REPLAY_UNTIL_CUT=1` saves a cut glide.
 - [ ] As a long note draws from its end, a Base below the pane's top pushes the
       text up, and the anchor holds the text, which moves the tail and the next
       note down: 128 px in 1 of 8 hard flicks (D-203). With its tail on screen,
@@ -44,8 +40,12 @@ there is a screen recording of them (D-099).
       during the glide (a trial on the branch `feat/defer-embeds-in-glides`),
       scroll writes, scrollable boxes, and any difference in the touch. Some cut
       strokes never glided at all, with nothing drawn.
-    - Still linked: cuts are likelier with math, Bases, tables or code ahead
-      (6–12% against 0.7% over plain text), and after late frames.
+    - Still linked: cuts are likelier after late frames, 20% after 3 or more
+      frames over 50 ms in the 5 s before the flick, against 5% after fewer.
+    - Two tests once had a stroke barely move the stream (0–31 px):
+      `stream.spec.ts`'s swipe on a link in a Base (4 times to 2026-12-03) and
+      `jump.spec.ts`'s hard flick while owing (once). Neither has failed since.
+      If one does, compare it with the recording.
     - To measure a streak: every iOS run records the iPad's CPU and memory in
       `test-results/ios-runs/<stamp>-activity.trace`, read with
       `python3 .dev/activity.py <trace> <HH:MM:SS>`. The iPad's system log needs
@@ -55,7 +55,8 @@ there is a screen recording of them (D-099).
       scrolls the page: 5 times on 2026-12-13, 4 of them in a row, with nothing
       synced or drawn during the stroke. Every other flick that day started on
       the same button and glided. Obsidian's tap handling may catch the drag, as
-      it does for `.clickable-icon` (D-113).
+      it does for `.clickable-icon` (D-113). Or a streak, as in the glide-cut
+      item: 4 in a row, on a day with one. Check the next against the recording.
 - [ ] When `GlideCarry` runs near the top while the main thread is busy, as
       during a sync, the text stops for about 330 ms: 2 of 6 iPad flicks on
       2026-12-13 with 300 ms blocks of work. A step makes up at most 33 ms, so a
@@ -76,22 +77,6 @@ there is a screen recording of them (D-099).
 Seen only in tests or on CI. Most important first; removing the retry comes
 last, once the others are fixed.
 
-- [ ] Find why `stream.spec.ts`'s "a swipe that starts on a link in a Base
-      scrolls the stream" sometimes barely scrolls on an iPad in landscape. On
-      2026-12-02 it failed twice in about 70 runs: 0 px on `main`, the first run
-      after a new build, and 31 px in a full suite. 40 runs right after setup,
-      20 on each, never failed, and before the touch none had a shift or a
-      running animation. On 2026-12-03 it failed twice more, once in a full
-      suite and once in 6 runs of it alone, then passed 12 runs on the iPad to
-      12-10. 0 px is D-167's symptom, so something may still start compositing
-      at the touch. Try it after the tests that run before it.
-- [ ] Find why `jump.spec.ts`'s "a hard flick stopped while owing carries on
-      with no finger on it" once moved the stream 0 px on its first flick, on an
-      iPad in landscape, 65th in a full suite. It did not fail again in 160
-      runs: the file 10 times in order, and its flick alone 150 times. Every
-      touch there starts on the note's header, beside its date link. A flick
-      that moves nothing now attaches what took the touch and what the page
-      heard; read that the next time it fails.
 - [ ] Remove the retry every e2e test gets on CI (D-233) once 10 CI runs in a
       row warn of no test that passed only on a retry. GitHub keeps the count:
       this lists `main`'s last 10 runs, with how many tests each warned of ("no
@@ -157,7 +142,7 @@ Changes worth making only if a measurement shows a cost.
 
 Each starts when another project ships what it needs.
 
-- [ ] Update to TypeScript 7 once `typescript-eslint` allows it. 8.72.2 allows
+- [ ] Update to TypeScript 7 once `typescript-eslint` allows it. 8.77.0 allows
       only TypeScript below 6.1.
 - [ ] Once Stryker and `typescript-eslint` accept `minimatch` 11.0.1 or later,
       update them and check that the lockfile has no `minimatch` from 7.0.0 to
@@ -189,7 +174,9 @@ Measured and accepted. Opened again if a reader notices.
     - The pause is Obsidian's Bases code, after our rendering. Only holding back
       each Base until the glide stops would fix it, at the cost of an empty box
       and a new state in the scroll anchor (ADR 0013). Giving the thread back
-      between Bases made it worse (D-211).
+      between Bases made it worse (D-211). The unmerged branch
+      `feat/defer-embeds-in-glides` holds heavy notes back as a trial; measure
+      it against this.
 
 ## Features
 
