@@ -127,6 +127,35 @@ How the checks run, not the plugin.
       first report, so "tells the anchor in that task" passes while Obsidian
       tells it twice. Then make the stubs send it.
 
+## Integration tests
+
+Where two parts depend on each other and the unit tests of each fake the other
+(D-291). Most important first. Move `LayoutObserver` out of
+`tests/stream/jump.integration.test.ts` once a second file needs it.
+
+- [ ] **Back, with the note window.** `returnTo` scrolls once and leaves the
+      place to the note window and its scroll anchor as notes draw around it.
+      Reproduce the TODO bug above, where Back shows the note above its place
+      for a frame. Also with no heights remembered, and with a place near the
+      end of what was loaded.
+- [ ] **A search step, with the note window.** Only search still draws its note
+      and waits for its Bases before scrolling (D-082), then keeps the match
+      centered while Bases fill in. Check that the note is drawn once, and that
+      the match stays centered. `stream-search.test.ts` fakes the stream.
+- [ ] **A vault change, with the note window.** A note added, removed or saved
+      above the place while notes are drawn and pinned: the place stays, and a
+      saved note is drawn again once. `note-stream.test.ts` fakes the window.
+- [ ] **Loading as the reader scrolls.** The loader adds a batch as its sentinel
+      comes near (D-229), and the note window draws what comes on screen.
+      `note-stream.test.ts` fakes the loader too.
+- [ ] **The note window, with the real renderer.** A long note drawn in slices
+      (ADR 0020) or from its end (ADR 0022), and a Base that resizes and re-pins
+      its note (D-108). `note-window.test.ts` fakes the renderer. Needs
+      Obsidian's `MarkdownRenderer` faked well enough to draw sections.
+- [ ] **The header, with the real stream.** The view names no note while it
+      moves to a place it was handed, then names the note there (D-254, D-256).
+      The view's tests replace the stream's moves with spies.
+
 ## To measure
 
 Changes worth making only if a measurement shows a cost.
