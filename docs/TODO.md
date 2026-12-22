@@ -67,10 +67,21 @@ there is a screen recording of them (D-099).
 - [ ] Remove the outline Obsidian draws around a property under the pointer: it
       suggests the property can be edited, which the read-only stream doesn't
       allow. Check desktop and the phone layout.
+- [ ] On iOS, deleting a drawn note above the reader moves the text by the
+      note's height, until another note is drawn or the reader scrolls:
+      `NoteWindowManager.remove` doesn't tell the scroll anchor. Telling it
+      there fixes the expected failure in
+      `tests/stream/vault-change.integration.test.ts`. Not yet seen on a device.
+- [ ] On iOS, a search step to a note far away draws it twice when its Bases
+      take 300 ms to fill in: the note is unloaded while the step waits for
+      them, as in D-290. The expected failure is in
+      `tests/stream/search.integration.test.ts`. Not yet seen on a device.
 - [ ] Back sometimes shows the note above the place in the middle for one frame,
       before the restored notes settle their heights: 4 runs in 10 on the phone
-      runs in Chromium, none on desktop. Seen only in tests. Show in stream and
-      jumps open the same way (D-289, D-290), so they may do the same.
+      runs in Chromium, none on desktop. Seen only in tests. On 2026-12-22, 0 of
+      36 phone runs showed it, 24 of them leaving the stream before it settled,
+      as the first ones did. Show in stream and jumps open the same way (D-289,
+      D-290), so they may do the same.
 
 ## Flaky tests
 
@@ -106,35 +117,6 @@ last, once the others are fixed.
       "a section above is folded" (12-04), and `jump.spec.ts`'s "puts the date
       input under the calendar icon, where a tap lands" (12-20), on mobile, once
       each.
-
-## Integration tests
-
-Where two parts depend on each other and the unit tests of each fake the other
-(D-291). Most important first. Move `LayoutObserver` out of
-`tests/stream/jump.integration.test.ts` once a second file needs it.
-
-- [ ] **Back, with the note window.** `returnTo` scrolls once and leaves the
-      place to the note window and its scroll anchor as notes draw around it.
-      Reproduce the TODO bug above, where Back shows the note above its place
-      for a frame. Also with no heights remembered, and with a place near the
-      end of what was loaded.
-- [ ] **A search step, with the note window.** Only search still draws its note
-      and waits for its Bases before scrolling (D-082), then keeps the match
-      centered while Bases fill in. Check that the note is drawn once, and that
-      the match stays centered. `stream-search.test.ts` fakes the stream.
-- [ ] **A vault change, with the note window.** A note added, removed or saved
-      above the place while notes are drawn and pinned: the place stays, and a
-      saved note is drawn again once. `note-stream.test.ts` fakes the window.
-- [ ] **Loading as the reader scrolls.** The loader adds a batch as its sentinel
-      comes near (D-229), and the note window draws what comes on screen.
-      `note-stream.test.ts` fakes the loader too.
-- [ ] **The note window, with the real renderer.** A long note drawn in slices
-      (ADR 0020) or from its end (ADR 0022), and a Base that resizes and re-pins
-      its note (D-108). `note-window.test.ts` fakes the renderer. Needs
-      Obsidian's `MarkdownRenderer` faked well enough to draw sections.
-- [ ] **The header, with the real stream.** The view names no note while it
-      moves to a place it was handed, then names the note there (D-254, D-256).
-      The view's tests replace the stream's moves with spies.
 
 ## To measure
 

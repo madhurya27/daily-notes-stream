@@ -21,7 +21,9 @@ paths:
   ([ADR 0009](../../docs/adr/0009-webkit-render-checks.md)).
 - **Integration tests** (`*.integration.test.ts`) run real parts of the stream
   together, with only Obsidian, the renderer and the layout faked (D-291). They
-  check the order of events between parts, never what is visible.
+  check the order of events between parts, never what is visible. Open the
+  stream with `tests/stream/stream-fixture.ts`, on the layout in
+  `fake-layout.ts`, which does not keep the reader's place as Chromium does.
 - After a mutation run, no mutant may survive (D-149). Write a test that fails
   for each one. If no test can tell the mutant from the real code, disable it
   with `// Stryker disable next-line <mutator>: <why>`, and check that the
