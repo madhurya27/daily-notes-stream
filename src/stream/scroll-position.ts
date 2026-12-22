@@ -114,49 +114,29 @@ export interface StreamLayout {
 }
 
 /**
- * Where in the pane an element is placed: its top at the top of what shows of
- * the pane, or its center at that part's center (`visibleRect`).
+ * How far `match`'s center is from the center of what shows of `scrollEl`
+ * (`visibleRect`).
  */
-export type Placement = "start" | "center";
-
-/**
- * What a scroll places: a block, or a search match, whose element may be taller
- * than the pane.
- */
-export type Placed = HTMLElement | Range;
-
-/** How far `placed` is from its place in `scrollEl`. */
-function offsetFromPlace(placed: Placed, placement: Placement, scrollEl: HTMLElement): number {
-    const rect = placed.getBoundingClientRect();
+function offsetFromCenter(match: Range, scrollEl: HTMLElement): number {
+    const rect = match.getBoundingClientRect();
     const pane = visibleRect(scrollEl);
-    if (placement === "start") return rect.top - pane.top;
     return (rect.top + rect.bottom - pane.top - pane.bottom) / 2;
 }
 
-/**
- * Scrolls `placed` to its place. A range has no `scrollIntoView`, so the pane
- * is moved by the distance instead.
- */
-function scrollToPlace(placed: Placed, placement: Placement, scrollEl: HTMLElement): void {
-    if (placed instanceof Range) scrollEl.scrollTop += offsetFromPlace(placed, placement, scrollEl);
-    else placed.scrollIntoView({ block: placement });
-}
-
-/** The element `placed` is in. A match's text is always in one. */
-function elementOf(placed: Placed): Element {
-    return placed instanceof Range ? placed.startContainer.parentElement! : placed;
+/** Centers `match`. A range has no `scrollIntoView`, so the pane is moved. */
+function center(match: Range, scrollEl: HTMLElement): void {
+    scrollEl.scrollTop += offsetFromCenter(match, scrollEl);
 }
 
 /**
- * Moves `placed` to its place in `scrollEl` and keeps it there. Scrolling to it
+ * Centers a search `match` in `scrollEl` and keeps it there. Scrolling to it
  * makes the window manager render the notes around it. A note rendered *above*
  * it can grow taller than its estimated height and push it down (ADR 0006). So
- * the scroll is set again until `placed` is in place and the stream has stopped
- * rendering, or until `stopped` says the reader or another jump moved on.
+ * the scroll is set again until `match` is centered and the stream has stopped
+ * rendering, or until `stopped` says the reader or another move went elsewhere.
  */
 export async function scrollIntoPlace(
-    placed: Placed,
-    placement: Placement,
+    match: Range,
     scrollEl: HTMLElement,
     layout: StreamLayout,
     // Stryker disable next-line ArrowFunction: undefined stops nothing, as false does.
@@ -172,7 +152,7 @@ export async function scrollIntoPlace(
         let scrollTop = 0;
         layout.moveScroll(() => {
             scrollTop = scrollEl.scrollTop;
-            scrollToPlace(placed, placement, scrollEl);
+            center(match, scrollEl);
         });
         // If the scroll moved nothing, and the stream has not changed since the
         // last try, it cannot get any closer. No observer will report anything,
@@ -185,7 +165,7 @@ export async function scrollIntoPlace(
         // It is in place the moment it is scrolled to; the renders that will
         // push it down finish later. So it has only arrived when it is in place
         // *and* nothing was rendered or unloaded during this try.
-        const offset = offsetFromPlace(placed, placement, scrollEl);
+        const offset = offsetFromCenter(match, scrollEl);
         settled = layout.layoutChanges();
         if (Math.abs(offset) <= SCROLL_TOLERANCE_PX && settled === changes) return;
     }
@@ -193,22 +173,22 @@ export async function scrollIntoPlace(
 }
 
 /**
- * Keeps `placed` at its place in `scrollEl` while what is above it changes
- * size, until nothing changes for `SETTLE_MS`. Returns a function that stops
- * sooner, which the reader moving the pane must call. A Base fills in after it
- * is drawn, which `scrollIntoPlace` does not count, and a Base above `placed`
+ * Keeps `match` centered in `scrollEl` while what is above it changes size,
+ * until nothing changes for `SETTLE_MS`. Returns a function that stops sooner,
+ * which the reader moving the pane must call. A Base fills in after it is
+ * drawn, which `scrollIntoPlace` does not count, and a Base above `match`
  * pushes it off screen. It is put back in the same frame it moved, because a
  * resize is reported before the frame is painted.
  */
 export function keepInPlace(
-    placed: Placed,
-    placement: Placement,
+    match: Range,
     scrollEl: HTMLElement,
     stream: HTMLElement,
     timers: ViewTimers,
     layout: Pick<StreamLayout, "streamScrolled">
 ): () => void {
-    const holder = elementOf(placed);
+    // A match's text is always in an element.
+    const holder = match.startContainer.parentElement!;
     let settle = 0;
     const waitForStill = () => {
         timers.cancel(settle);
@@ -216,8 +196,8 @@ export function keepInPlace(
     };
     const observer = new ResizeObserver(() => {
         if (!holder.isConnected) return letGo();
-        if (Math.abs(offsetFromPlace(placed, placement, scrollEl)) > SCROLL_TOLERANCE_PX) {
-            scrollToPlace(placed, placement, scrollEl);
+        if (Math.abs(offsetFromCenter(match, scrollEl)) > SCROLL_TOLERANCE_PX) {
+            center(match, scrollEl);
             layout.streamScrolled();
         }
         waitForStill();

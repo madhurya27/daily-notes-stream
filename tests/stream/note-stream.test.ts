@@ -416,9 +416,11 @@ describe("notes checked after the first batch", () => {
     const checked = () => notes.filter((_, i) => i !== 11).map((file) => file.path);
 
     /** Gives `file` a block whose scrolls are recorded. */
+    /** `file`'s block, laid out 400px below the pane's top. */
     function target(file: TFile): HTMLElement {
         const block = placeholder(file.path);
-        block.scrollIntoView = vi.fn();
+        block.getBoundingClientRect = () => ({ top: 400, bottom: 900 }) as DOMRect;
+        Object.defineProperty(pane, "scrollHeight", { value: 20000, configurable: true });
         noteWindow.add.mockImplementation((f: TFile) => (f === file ? block : placeholder(f.path)));
         return block;
     }
@@ -454,25 +456,25 @@ describe("notes checked after the first batch", () => {
     });
 
     it("jumps, once every note is checked, to the note the date names", async () => {
-        const block = target(notes[13]!);
+        target(notes[13]!);
 
         const jumped = stream.jumpToDate(moment(notes[13]!.basename, "YYYY-MM-DD", true));
         await flushPromises();
         release();
         await jumped;
 
-        expect(block.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+        expect(pane.scrollTop).toBe(400);
     });
 
     it("shows a day, once every note is checked", async () => {
-        const block = target(notes[13]!);
+        target(notes[13]!);
 
         const showing = stream.showDay(moment(notes[13]!.basename, "YYYY-MM-DD", true));
         await flushPromises();
         release();
 
         expect(await showing).toBe(true);
-        expect(block.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+        expect(pane.scrollTop).toBe(400);
     });
 
     it("shows no day the check hides", async () => {
@@ -1673,13 +1675,22 @@ describe("jumping to a date", () => {
     let notes: TFile[];
 
     beforeEach(async () => {
-        // jsdom has no layout, so every block is at the pane's top at once.
-        HTMLElement.prototype.scrollIntoView = vi.fn();
         notes = makeNotes(45);
         await listed(...notes);
+        Object.defineProperty(pane, "scrollHeight", { value: 20000, configurable: true });
+        pane.getBoundingClientRect = () => ({ top: 100, bottom: 900 }) as DOMRect;
+        pane.scrollTop = 1000;
     });
 
     const jump = (date: string) => stream.jumpToDate(moment(date, "YYYY-MM-DD", true));
+
+    /** `notes[index]`'s block, laid out with its top at `top`. */
+    function placedAt(index: number, top: number): HTMLElement {
+        const target = placeholder(notes[index]!.path);
+        target.getBoundingClientRect = () => ({ top, bottom: top + 500 }) as DOMRect;
+        noteWindow.add.mockImplementation((f: TFile) => (f === notes[index] ? target : placeholder(f.path)));
+        return target;
+    }
 
     it("notices and loads nothing when no note is on or before the date", async () => {
         await jump("2024-01-01");
@@ -1702,96 +1713,6 @@ describe("jumping to a date", () => {
         expect(Notice.shown).toEqual([]);
     });
 
-    it("jumps to the stream's second note", async () => {
-        await jump("2025-01-29");
-
-        expect(Notice.shown).toEqual([]);
-        expect(stream.blockOf(notes[1]!)!.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
-    });
-
-    it("scrolls again when the stream renders while it waits", async () => {
-        const target = placeholder(notes[3]!.path);
-        let first = true;
-        target.scrollIntoView = vi.fn(() => {
-            if (!first) return;
-            first = false;
-            // Longer than the two frames the scroll waits for observers.
-            void noteWindow.enqueue(async () => {
-                for (let frame = 0; frame < 3; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
-                noteWindow.layoutChanges++;
-            });
-        });
-        noteWindow.add.mockImplementation((f: TFile) => (f === notes[3] ? target : placeholder(f.path)));
-
-        await jump("2025-01-27");
-
-        expect(target.scrollIntoView).toHaveBeenCalledTimes(2);
-    });
-
-    /**
-     * `notes[3]`'s block, pushed away by a render after its first scroll, so
-     * the jump would scroll to it again. `afterFirst` runs after that scroll.
-     */
-    function pushedAfterFirstScroll(afterFirst: () => void): HTMLElement {
-        const target = placeholder(notes[3]!.path);
-        let first = true;
-        target.scrollIntoView = vi.fn(() => {
-            if (!first) return;
-            first = false;
-            void noteWindow.enqueue(async () => {
-                for (let frame = 0; frame < 3; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
-                noteWindow.layoutChanges++;
-            });
-            afterFirst();
-        });
-        noteWindow.add.mockImplementation((f: TFile) => (f === notes[3] ? target : placeholder(f.path)));
-        return target;
-    }
-
-    it("scrolls to the note no more once the reader touches the pane", async () => {
-        const target = pushedAfterFirstScroll(() => stream.onTouch(null));
-
-        await jump("2025-01-27");
-
-        expect(target.scrollIntoView).toHaveBeenCalledOnce();
-    });
-
-    it("scrolls to the note no more once the reader wheels", async () => {
-        const target = pushedAfterFirstScroll(() => stream.onWheel());
-
-        await jump("2025-01-27");
-
-        expect(target.scrollIntoView).toHaveBeenCalledOnce();
-    });
-
-    it("tells the window when the reader wheels", () => {
-        stream.onWheel();
-
-        expect(noteWindow.onWheel).toHaveBeenCalledOnce();
-    });
-
-    it("scrolls to the note no more once the reader scrolls to the top", async () => {
-        const target = pushedAfterFirstScroll(() => stream.scrollToTop());
-
-        await jump("2025-01-27");
-
-        expect(target.scrollIntoView).toHaveBeenCalledOnce();
-        expect(noteWindow.scrollToTop).toHaveBeenCalledOnce();
-    });
-
-    it("leaves the note to a jump made while it scrolls", async () => {
-        let second: Promise<void> | undefined;
-        const target = pushedAfterFirstScroll(() => {
-            second = jump("2025-01-28");
-        });
-
-        await jump("2025-01-27");
-        await second;
-
-        expect(target.scrollIntoView).toHaveBeenCalledOnce();
-        expect(stream.blockOf(notes[2]!)!.scrollIntoView).toHaveBeenCalled();
-    });
-
     it("loads no batch when the target note is already loaded", async () => {
         await stream.loadMoreNotes();
 
@@ -1800,44 +1721,100 @@ describe("jumping to a date", () => {
         expect(service.streamLength).toBe(10);
     });
 
-    it("scrolls the target note to the top of the view", async () => {
-        const target = placeholder(notes[12]!.path);
-        target.scrollIntoView = vi.fn();
-        noteWindow.add.mockImplementation((f: TFile) => (f === notes[12] ? target : placeholder(f.path)));
+    // As Back returns to a place (D-289).
+    it("scrolls the target note's top to the pane's top in one step, through the window", async () => {
+        placedAt(12, 400);
 
         await jump("2025-01-18");
 
-        expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+        expect(pane.scrollTop).toBe(1300);
+        expect(noteWindow.moveScroll).toHaveBeenCalledOnce();
         expect(Notice.shown).toEqual([]);
     });
 
-    // While the stream is shifted, the note is not where the scroll position
-    // says, until what the anchor owes is moved into the scroll.
-    it("scrolls to the target note once the scroll holds what the anchor owed", async () => {
-        const target = placeholder(notes[3]!.path);
-        let handedOver = false;
-        noteWindow.handOver.mockImplementation(() => (handedOver = true));
-        target.scrollIntoView = vi.fn(() => expect(handedOver).toBe(true));
-        noteWindow.add.mockImplementation((f: TFile) => (f === notes[3] ? target : placeholder(f.path)));
+    it("scrolls below a header covering the pane's top", async () => {
+        placedAt(12, 400);
+        pane.style.scrollPaddingTop = "60px";
+
+        await jump("2025-01-18");
+
+        expect(pane.scrollTop).toBe(1240);
+    });
+
+    // The window draws it once it is on screen, as for any scroll.
+    it("scrolls before the note is drawn", async () => {
+        placedAt(3, 400);
 
         await jump("2025-01-27");
 
-        expect(target.scrollIntoView).toHaveBeenCalled();
+        expect(noteWindow.render).not.toHaveBeenCalled();
+        expect(pane.scrollTop).toBe(1300);
     });
 
-    it("scrolls to the target note once its Bases fill in", async () => {
-        const target = placeholder(notes[3]!.path);
-        target.scrollIntoView = vi.fn();
-        noteWindow.add.mockImplementation((f: TFile) => (f === notes[3] ? target : placeholder(f.path)));
-        const base = loadingBase(notes[3]!);
+    // While the stream is shifted, the note is not where the scroll position
+    // says, until what the anchor owes is moved into the scroll (D-180).
+    it("is measured with what the window owes moved into the scroll", async () => {
+        placedAt(3, 400);
+        noteWindow.handOver.mockImplementationOnce(() => (pane.scrollTop += 200));
 
-        void jump("2025-01-27");
-        await vi.advanceTimersByTimeAsync(10 * FRAME_MS);
-        expect(target.scrollIntoView).not.toHaveBeenCalled();
+        await jump("2025-01-27");
 
-        base.removeClass("is-loading");
-        await vi.advanceTimersByTimeAsync(FRAME_MS);
-        expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+        expect(pane.scrollTop).toBe(1500);
+    });
+
+    it("loads past the note until the pane can scroll to it", async () => {
+        Object.defineProperty(pane, "clientHeight", { value: 800, configurable: true });
+        Object.defineProperty(pane, "scrollHeight", { get: () => shown().length * 400, configurable: true });
+        pane.getBoundingClientRect = () => ({ top: 0, bottom: 800 }) as DOMRect;
+        pane.scrollTop = 0;
+        placedAt(9, 3600);
+
+        await jump("2025-01-21");
+
+        expect(service.streamLength).toBe(20);
+        expect(pane.scrollTop).toBe(3600);
+    });
+
+    /** Holds the queue until the returned function is called. */
+    async function holdQueue(): Promise<() => void> {
+        let release!: () => void;
+        void noteWindow.enqueue(() => new Promise<void>((resolve) => (release = resolve)));
+        await flushPromises();
+        return release;
+    }
+
+    it.each([
+        ["touches the pane", () => stream.onTouch(null)],
+        ["wheels", () => stream.onWheel()],
+        ["scrolls to the top", () => stream.scrollToTop()],
+    ])("scrolls nowhere once the reader %s before its turn", async (_, move) => {
+        placedAt(3, 400);
+        const release = await holdQueue();
+
+        const jumped = jump("2025-01-27");
+        move();
+        release();
+        await jumped;
+
+        expect(pane.scrollTop).toBe(1000);
+    });
+
+    it("leaves the note to a jump made before its turn", async () => {
+        placedAt(3, 400);
+        const release = await holdQueue();
+
+        const first = jump("2025-01-27");
+        const second = jump("2025-01-28");
+        release();
+        await Promise.all([first, second]);
+
+        expect(noteWindow.moveScroll).toHaveBeenCalledOnce();
+    });
+
+    it("tells the window when the reader wheels", () => {
+        stream.onWheel();
+
+        expect(noteWindow.onWheel).toHaveBeenCalledOnce();
     });
 
     it("scrolls nowhere when the target was renamed before its block caught up", async () => {
@@ -1846,7 +1823,7 @@ describe("jumping to a date", () => {
 
         await jump("2025-01-27");
 
-        expect(HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled();
+        expect(pane.scrollTop).toBe(1000);
         expect(Notice.shown).toEqual(["No daily note on or before that date."]);
     });
 
@@ -1866,20 +1843,21 @@ describe("showing a day", () => {
     let notes: TFile[];
 
     beforeEach(async () => {
-        HTMLElement.prototype.scrollIntoView = vi.fn();
         notes = makeNotes(25);
         await listed(...notes);
     });
 
     it("loads through the day's note, scrolls it to the top, and says it did", async () => {
         const target = placeholder(notes[14]!.path);
-        target.scrollIntoView = vi.fn();
+        target.getBoundingClientRect = () => ({ top: 400, bottom: 900 }) as DOMRect;
+        Object.defineProperty(pane, "scrollHeight", { value: 20000, configurable: true });
         noteWindow.add.mockImplementation((f: TFile) => (f === notes[14] ? target : placeholder(f.path)));
 
         const shown = await stream.showDay(moment("2025-01-16"));
 
         expect(shown).toBe(true);
-        expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+        expect(service.streamLength).toBe(20);
+        expect(pane.scrollTop).toBe(400);
     });
 
     // Whoever asked decides what to do instead, so there is no notice.
@@ -1887,7 +1865,7 @@ describe("showing a day", () => {
         const shown = await stream.showDay(moment("2024-12-01"));
 
         expect(shown).toBe(false);
-        expect(HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled();
+        expect(noteWindow.moveScroll).not.toHaveBeenCalled();
         expect(Notice.shown).toEqual([]);
     });
 
@@ -2063,6 +2041,20 @@ describe("what a search moves through", () => {
         await stream.center(matchAt(1390));
 
         expect(pane.scrollTop).toBe(1000);
+    });
+
+    // A render that landed during the try may have pushed the match.
+    it("tries again after renders land during a try, though the match stayed centered", async () => {
+        pane.getBoundingClientRect = () => rect(0, 800);
+        pane.scrollTop = 0;
+        noteWindow.moveScroll.mockImplementationOnce((move) => {
+            move();
+            noteWindow.layoutChanges++;
+        });
+
+        await stream.center(matchAt(1390));
+
+        expect(noteWindow.moveScroll).toHaveBeenCalledTimes(2);
     });
 
     // The scroll anchor reads its place there, not where the reader was
@@ -2299,6 +2291,39 @@ describe("what a search moves through", () => {
     it("readies nothing for a note no longer in the vault", async () => {
         expect(await stream.ready(note("2024-06-01"))).toBeNull();
         expect(service.streamLength).toBe(0);
+    });
+
+    // Rendering runs in the queue, so waiting for the queue waits for the draw.
+    it("readies the note only once the renders already queued have run", async () => {
+        let drawn = false;
+        noteWindow.render.mockImplementation(() => {
+            void noteWindow.enqueue(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                drawn = true;
+            });
+        });
+
+        await stream.ready(notes[1]!);
+
+        expect(drawn).toBe(true);
+    });
+
+    it("readies nothing for a note renamed before its block caught up", async () => {
+        await stream.loadMoreNotes();
+        renameInPlace(notes[3]!, "Notes/Renamed.md");
+        vi.spyOn(service, "indexOf").mockReturnValue(3);
+
+        expect(await stream.ready(notes[3]!)).toBeNull();
+        expect(noteWindow.render).not.toHaveBeenCalled();
+    });
+
+    it("readies nothing when the stream runs out before the note's index", async () => {
+        // The list got shorter in the meantime, so the index can no longer be
+        // reached.
+        vi.spyOn(service, "indexOf").mockReturnValue(99);
+
+        expect(await stream.ready(notes[3]!)).toBeNull();
+        expect(noteWindow.render).not.toHaveBeenCalled();
     });
 
     it("hands back a loaded note's block, and none for one not loaded", async () => {
@@ -2542,10 +2567,11 @@ describe("what a search moves through", () => {
         });
 
         it("is the note being read from the jump's first scroll", async () => {
-            HTMLElement.prototype.scrollIntoView = vi.fn(() => {
-                read = stream.readingNote();
-            });
             let read: TFile | null = null;
+            noteWindow.moveScroll.mockImplementation((move) => {
+                read = stream.readingNote();
+                move();
+            });
             await stream.loadMoreNotes();
             stack(-400);
 
@@ -2737,6 +2763,34 @@ describe("the stream's place", () => {
 
         expect(service.streamLength).toBe(20);
         expect(pane.scrollTop).toBe(3900);
+    });
+
+    // The place starts above the note's top, so the pane must scroll past it.
+    it("loads far enough for a place above its note's top", async () => {
+        Object.defineProperty(pane, "clientHeight", { value: 800, configurable: true });
+        Object.defineProperty(pane, "scrollHeight", { get: () => shown().length * 400, configurable: true });
+        const target = placeholder(notes[9]!.path);
+        target.getBoundingClientRect = () => ({ top: 3300, bottom: 3700 }) as DOMRect;
+        noteWindow.add.mockImplementation((f: TFile) => (f === notes[9] ? target : placeholder(f.path)));
+        pane.scrollTop = 0;
+
+        await stream.restorePlace({ path: notes[9]!.path, offset: -300 });
+
+        expect(service.streamLength).toBe(20);
+    });
+
+    it("measures how far to load from the pane's visible top", async () => {
+        Object.defineProperty(pane, "clientHeight", { value: 800, configurable: true });
+        Object.defineProperty(pane, "scrollHeight", { get: () => shown().length * 400, configurable: true });
+        pane.getBoundingClientRect = () => ({ top: 300, bottom: 1100 }) as DOMRect;
+        const target = placeholder(notes[9]!.path);
+        target.getBoundingClientRect = () => ({ top: 3500, bottom: 3900 }) as DOMRect;
+        noteWindow.add.mockImplementation((f: TFile) => (f === notes[9] ? target : placeholder(f.path)));
+        pane.scrollTop = 0;
+
+        await stream.restorePlace({ path: notes[9]!.path, offset: 0 });
+
+        expect(service.streamLength).toBe(10);
     });
 
     it("loads no more once the pane can scroll exactly to the place", async () => {

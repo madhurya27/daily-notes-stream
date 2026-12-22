@@ -69,8 +69,8 @@ there is a screen recording of them (D-099).
       allow. Check desktop and the phone layout.
 - [ ] Back sometimes shows the note above the place in the middle for one frame,
       before the restored notes settle their heights: 4 runs in 10 on the phone
-      runs in Chromium, none on desktop. Seen only in tests. Show in stream
-      opens the same way (D-289), so it may do the same.
+      runs in Chromium, none on desktop. Seen only in tests. Show in stream and
+      jumps open the same way (D-289, D-290), so they may do the same.
 
 ## Flaky tests
 

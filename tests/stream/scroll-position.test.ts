@@ -265,23 +265,8 @@ describe("scrollBlockTo", () => {
 });
 
 describe("scrollIntoPlace", () => {
-    /** The pane the block is scrolled into, with its top at 0. */
-    const pane = makeEl({ top: 0, bottom: 800 }, { scrollTop: 0 });
-
-    /** Scrolls the pane, unless it is `stuck`, already as far as it can go. */
-    const scrolling = (stuck: boolean) =>
-        vi.fn(() => {
-            if (!stuck) pane.scrollTop += 100;
-        });
-
-    /** A block whose top follows `tops`, then keeps the last value. */
-    function blockMoving(tops: number[], { stuck = false } = {}) {
-        const block = document.createElement("div");
-        block.scrollIntoView = scrolling(stuck);
-        let pass = 0;
-        block.getBoundingClientRect = vi.fn(() => ({ top: tops[Math.min(pass++, tops.length - 1)] }) as DOMRect);
-        return block;
-    }
+    /** A pane 800px tall at the window's top, scrolled to 0. */
+    const freshPane = () => makeEl({ top: 0, bottom: 800 }, { scrollTop: 0 });
 
     /**
      * A layout whose number of changes follows `counts`, read twice per try.
@@ -296,69 +281,90 @@ describe("scrollIntoPlace", () => {
         };
     }
 
-    it("stops after one pass when the block lands at the top of a quiet stream", async () => {
-        const block = blockMoving([0]);
+    /**
+     * A match 20px tall. After each try's renders, its center is the next of
+     * `centers`, then stays at the last.
+     */
+    function matchMoving(centers: number[], layout: ReturnType<typeof layoutCounting>): Range {
+        const range = document.createRange();
+        range.getBoundingClientRect = () => {
+            const tries = Math.max(layout.drain.mock.calls.length - 1, 0);
+            const center = centers[Math.min(tries, centers.length - 1)]!;
+            return { top: center - 10, bottom: center + 10 } as DOMRect;
+        };
+        return range;
+    }
+
+    it("stops after one try when the match lands centered on a quiet stream", async () => {
         const layout = layoutCounting();
 
-        await scrollIntoPlace(block, "start", pane, layout);
+        await scrollIntoPlace(matchMoving([400], layout), freshPane(), layout);
 
-        expect(block.scrollIntoView).toHaveBeenCalledOnce();
-        expect(block.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+        expect(layout.moveScroll).toHaveBeenCalledOnce();
         expect(layout.drain).toHaveBeenCalledOnce();
     });
 
     it("waits two frames for the observers after each scroll", async () => {
         const frame = vi.spyOn(window, "requestAnimationFrame");
+        const layout = layoutCounting();
 
-        await scrollIntoPlace(blockMoving([0]), "start", pane, layoutCounting());
+        await scrollIntoPlace(matchMoving([400], layout), freshPane(), layout);
 
         expect(frame).toHaveBeenCalledTimes(2);
         frame.mockRestore();
     });
 
-    it("counts a block within two pixels of its place as arrived", async () => {
-        const block = blockMoving([2]);
+    it("counts a match within two pixels of the center as arrived", async () => {
+        const layout = layoutCounting();
 
-        await scrollIntoPlace(block, "start", pane, layoutCounting());
+        await scrollIntoPlace(matchMoving([402], layout), freshPane(), layout);
 
-        expect(block.scrollIntoView).toHaveBeenCalledOnce();
+        expect(layout.moveScroll).toHaveBeenCalledOnce();
     });
 
-    it("measures from the top of a pane lower in the window", async () => {
+    it("centers it on a pane lower in the window", async () => {
         const lower = makeEl({ top: 100, bottom: 900 }, { scrollTop: 0 });
-        const block = blockMoving([100]);
-        block.scrollIntoView = vi.fn(() => void (lower.scrollTop += 100));
+        const layout = layoutCounting();
 
-        await scrollIntoPlace(block, "start", lower, layoutCounting());
+        await scrollIntoPlace(matchMoving([500], layout), lower, layout);
 
-        expect(block.scrollIntoView).toHaveBeenCalledOnce();
+        expect(layout.moveScroll).toHaveBeenCalledOnce();
     });
 
-    it("counts a block just below a header covering the pane's top as arrived", async () => {
-        const covered = coveredPane({ top: 0, bottom: 800 }, 60, { scrollTop: 0 });
-        const block = blockMoving([60]);
-        block.scrollIntoView = vi.fn(() => void (covered.scrollTop += 100));
+    it("centers it on what a header covering the pane's top leaves", async () => {
+        const covered = coveredPane({ top: 0, bottom: 800 }, 100, { scrollTop: 0 });
+        const layout = layoutCounting();
 
-        await scrollIntoPlace(block, "start", covered, layoutCounting());
+        await scrollIntoPlace(matchMoving([450], layout), covered, layout);
 
-        expect(block.scrollIntoView).toHaveBeenCalledOnce();
+        expect(layout.moveScroll).toHaveBeenCalledOnce();
     });
 
-    it("scrolls again while renders above the block keep pushing it down", async () => {
-        // Each render above it moves the block. The third try puts it in place.
-        const block = blockMoving([300, 80, 1]);
+    it("centers a match on the pane, however tall the element holding it", async () => {
+        const scrolled = makeEl({ top: 100, bottom: 900 }, { scrollTop: 0 });
+        const range = document.createRange();
+        range.getBoundingClientRect = () =>
+            ({ top: 1390 - scrolled.scrollTop, bottom: 1410 - scrolled.scrollTop }) as DOMRect;
 
-        await scrollIntoPlace(block, "start", pane, layoutCounting());
+        await scrollIntoPlace(range, scrolled, layoutCounting());
 
-        expect(block.scrollIntoView).toHaveBeenCalledTimes(3);
+        expect(scrolled.scrollTop).toBe(900);
     });
 
-    // A shifted stream draws the block away from where the scroll puts it, and
+    it("centers it again while renders above it keep pushing it down", async () => {
+        // Each render above it moves the match. The third try centers it.
+        const layout = layoutCounting();
+
+        await scrollIntoPlace(matchMoving([1300, 480, 401], layout), freshPane(), layout);
+
+        expect(layout.moveScroll).toHaveBeenCalledTimes(3);
+    });
+
+    // A shifted stream draws the match away from where the scroll puts it, and
     // the scroll anchor keeps the place it read before, in the note the reader
     // left. Each scroll goes through the stream, which moves what it owes into
     // the scroll first and reads its place after (D-180).
     it("sets each scroll through the stream, before anything renders", async () => {
-        const block = blockMoving([300, 80, 1]);
         const layout = layoutCounting();
         let inside = false;
         layout.moveScroll.mockImplementation((move) => {
@@ -366,136 +372,85 @@ describe("scrollIntoPlace", () => {
             move();
             inside = false;
         });
+        const pane = makeEl({ top: 0, bottom: 800 });
+        let scrollTop = 0;
         const scrolledInside: boolean[] = [];
-        const scroll = block.scrollIntoView;
-        block.scrollIntoView = vi.fn((options) => {
-            scrolledInside.push(inside);
-            scroll.call(block, options);
+        Object.defineProperty(pane, "scrollTop", {
+            get: () => scrollTop,
+            set: (value: number) => {
+                scrolledInside.push(inside);
+                scrollTop = value;
+            },
         });
 
-        await scrollIntoPlace(block, "start", pane, layout);
+        await scrollIntoPlace(matchMoving([1300, 480, 401], layout), pane, layout);
 
         expect(scrolledInside).toEqual([true, true, true]);
-        const placings = layout.moveScroll.mock.invocationCallOrder;
+        const scrolls = layout.moveScroll.mock.invocationCallOrder;
         const drains = layout.drain.mock.invocationCallOrder;
-        for (let pass = 0; pass < 3; pass++) expect(placings[pass]).toBeLessThan(drains[pass]!);
+        for (let pass = 0; pass < 3; pass++) expect(scrolls[pass]).toBeLessThan(drains[pass]!);
     });
 
-    it("keeps scrolling while the stream is still rendering, top or not", async () => {
-        // It is at the top from the first try, but notes are still being
-        // rendered, and each one above the block will move it again. Three
-        // tries see the count change, and the fourth sees it stay the same.
-        const block = blockMoving([0]);
+    // Renders landed during the first try, so the second may find it pushed.
+    it("tries again after renders landed during a try, though centered", async () => {
+        const layout = layoutCounting([0, 1, 1, 1]);
 
-        await scrollIntoPlace(block, "start", pane, layoutCounting([0, 1, 1, 2, 2, 3, 3, 3]));
+        await scrollIntoPlace(matchMoving([400], layout), freshPane(), layout);
 
-        expect(block.scrollIntoView).toHaveBeenCalledTimes(4);
+        expect(layout.moveScroll).toHaveBeenCalledTimes(2);
     });
 
-    it("gives up rather than chase a block that never arrives", async () => {
+    it("gives up rather than chase a match that never arrives", async () => {
         // Scrolled on every try, and pushed away again on every try.
-        const block = blockMoving([500]);
+        const layout = layoutCounting();
 
-        await scrollIntoPlace(block, "start", pane, layoutCounting());
+        await scrollIntoPlace(matchMoving([1300], layout), freshPane(), layout);
 
-        expect(block.scrollIntoView).toHaveBeenCalledTimes(8); // MAX_SCROLL_PASSES
+        expect(layout.moveScroll).toHaveBeenCalledTimes(8); // MAX_SCROLL_PASSES
     });
 
     it("scrolls no more once told to stop", async () => {
-        const block = blockMoving([500]);
+        const layout = layoutCounting();
         let tries = 0;
 
-        await scrollIntoPlace(block, "start", pane, layoutCounting(), () => tries++ > 0);
+        await scrollIntoPlace(matchMoving([1300], layout), freshPane(), layout, () => tries++ > 0);
 
-        expect(block.scrollIntoView).toHaveBeenCalledOnce();
+        expect(layout.moveScroll).toHaveBeenCalledOnce();
     });
 
     it("scrolls nothing when told to stop before it starts", async () => {
-        const block = blockMoving([500]);
+        const layout = layoutCounting();
 
-        await scrollIntoPlace(block, "start", pane, layoutCounting(), () => true);
+        await scrollIntoPlace(matchMoving([1300], layout), freshPane(), layout, () => true);
 
-        expect(block.scrollIntoView).not.toHaveBeenCalled();
+        expect(layout.moveScroll).not.toHaveBeenCalled();
     });
 
-    /** An element 20px tall whose center follows `centers`. */
-    function elementCenteredAt(centers: number[]) {
-        const el = document.createElement("span");
-        el.scrollIntoView = scrolling(false);
-        let pass = 0;
-        el.getBoundingClientRect = vi.fn(() => {
-            const center = centers[Math.min(pass++, centers.length - 1)]!;
-            return { top: center - 10, bottom: center + 10 } as DOMRect;
-        });
-        return el;
+    /** A pane already scrolled as far as it goes, so a scroll moves nothing. */
+    function stuckPane(): HTMLElement {
+        const pane = makeEl({ top: 0, bottom: 800 });
+        Object.defineProperty(pane, "scrollTop", { get: () => 0, set: () => {} });
+        return pane;
     }
 
-    it("centers an element on the pane", async () => {
-        const el = elementCenteredAt([400]);
-
-        await scrollIntoPlace(el, "center", pane, layoutCounting());
-
-        expect(el.scrollIntoView).toHaveBeenCalledOnce();
-        expect(el.scrollIntoView).toHaveBeenCalledWith({ block: "center" });
-    });
-
-    it("centers it on a pane lower in the window", async () => {
-        const lower = makeEl({ top: 100, bottom: 900 }, { scrollTop: 0 });
-        const el = elementCenteredAt([500]);
-        el.scrollIntoView = vi.fn(() => void (lower.scrollTop += 100));
-
-        await scrollIntoPlace(el, "center", lower, layoutCounting());
-
-        expect(el.scrollIntoView).toHaveBeenCalledOnce();
-    });
-
-    it("centers it on what a header covering the pane's top leaves", async () => {
-        const covered = coveredPane({ top: 0, bottom: 800 }, 100, { scrollTop: 0 });
-        const el = elementCenteredAt([450]);
-        el.scrollIntoView = vi.fn(() => void (covered.scrollTop += 100));
-
-        await scrollIntoPlace(el, "center", covered, layoutCounting());
-
-        expect(el.scrollIntoView).toHaveBeenCalledOnce();
-    });
-
-    it("centers it again once the stream around it shifts it", async () => {
-        const el = elementCenteredAt([1400, 400]);
-
-        await scrollIntoPlace(el, "center", pane, layoutCounting());
-
-        expect(el.scrollIntoView).toHaveBeenCalledTimes(2);
-    });
-
-    it("centers a range on the pane, however tall the element holding it", async () => {
-        const scrolled = makeEl({ top: 100, bottom: 900 }, { scrollTop: 0 });
-        const range = document.createRange();
-        range.getBoundingClientRect = () =>
-            ({ top: 1390 - scrolled.scrollTop, bottom: 1410 - scrolled.scrollTop }) as DOMRect;
-
-        await scrollIntoPlace(range, "center", scrolled, layoutCounting());
-
-        expect(scrolled.scrollTop).toBe(900);
-    });
-
-    // A note too short to reach the top of a tall pane. The scroll moves
-    // nothing, so no observer has anything new to report.
+    // A match in a note too short to reach the middle of a tall pane. The
+    // scroll moves nothing, so no observer has anything new to report.
     it("stops once a scroll moves nothing on a quiet stream", async () => {
-        const block = blockMoving([500], { stuck: true });
+        const layout = layoutCounting();
 
-        await scrollIntoPlace(block, "start", pane, layoutCounting());
+        await scrollIntoPlace(matchMoving([500], layout), stuckPane(), layout);
 
-        expect(block.scrollIntoView).toHaveBeenCalledTimes(2);
+        expect(layout.moveScroll).toHaveBeenCalledTimes(2);
     });
 
     it("keeps waiting on a stuck scroll while renders are still landing", async () => {
         // A render finishes between the first two tries, and the third sees
         // none.
-        const block = blockMoving([500], { stuck: true });
+        const layout = layoutCounting([0, 1, 2, 2, 2, 2]);
 
-        await scrollIntoPlace(block, "start", pane, layoutCounting([0, 1, 2, 2, 2, 2]));
+        await scrollIntoPlace(matchMoving([500], layout), stuckPane(), layout);
 
-        expect(block.scrollIntoView).toHaveBeenCalledTimes(3);
+        expect(layout.moveScroll).toHaveBeenCalledTimes(3);
     });
 });
 
@@ -528,19 +483,22 @@ describe("keepInPlace", () => {
 
     const layout = { streamScrolled: vi.fn() };
 
-    /** A match 20px tall, centered at `center.at`, which a test can move. */
-    function match(center: { at: number }) {
-        const el = document.createElement("span");
-        stream.appendChild(el);
-        el.scrollIntoView = vi.fn();
-        el.getBoundingClientRect = () => ({ top: center.at - 10, bottom: center.at + 10 }) as DOMRect;
-        return el;
+    /**
+     * A match 20px tall in the text of `holder`, centered at `center.at`, which
+     * a test can move.
+     */
+    function match(center: { at: number }, holder: HTMLElement = stream.createSpan()): Range {
+        const range = document.createRange();
+        range.selectNodeContents(holder.appendChild(document.createTextNode("Wombat")));
+        range.getBoundingClientRect = () => ({ top: center.at - 10, bottom: center.at + 10 }) as DOMRect;
+        return range;
     }
 
     beforeEach(() => {
         vi.useFakeTimers();
         vi.stubGlobal("ResizeObserver", FakeResizeObserver);
         layout.streamScrolled.mockClear();
+        pane.scrollTop = 0;
     });
     afterEach(() => {
         vi.useRealTimers();
@@ -550,19 +508,18 @@ describe("keepInPlace", () => {
     // A Base above the match fills in after the match was centered.
     it("centers it again when the stream grows above it", () => {
         const center = { at: 400 };
-        const el = match(center);
-        keepInPlace(el, "center", pane, stream, new ViewTimers(), layout);
+        keepInPlace(match(center), pane, stream, new ViewTimers(), layout);
 
         center.at = 6400;
         resized();
 
-        expect(el.scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+        expect(pane.scrollTop).toBe(6000);
     });
 
     // The reader did not move the pane, so a note drawn next is still held.
     it("says the scroll is the stream's, not the reader's", () => {
         const center = { at: 400 };
-        keepInPlace(match(center), "center", pane, stream, new ViewTimers(), layout);
+        keepInPlace(match(center), pane, stream, new ViewTimers(), layout);
 
         center.at = 6400;
         resized();
@@ -571,7 +528,7 @@ describe("keepInPlace", () => {
     });
 
     it("says nothing when it did not scroll", () => {
-        keepInPlace(match({ at: 400 }), "center", pane, stream, new ViewTimers(), layout);
+        keepInPlace(match({ at: 400 }), pane, stream, new ViewTimers(), layout);
 
         resized();
 
@@ -587,14 +544,12 @@ describe("keepInPlace", () => {
         const section = block.createDiv();
         const base = section.createDiv();
         const heading = section.createDiv().createEl("h3");
-        heading.scrollIntoView = vi.fn();
-        heading.getBoundingClientRect = () => ({ top: center.at - 10, bottom: center.at + 10 }) as DOMRect;
-        keepInPlace(heading, "center", pane, stream, new ViewTimers(), layout);
+        keepInPlace(match(center, heading), pane, stream, new ViewTimers(), layout);
 
         center.at = 1300;
         resized(base);
 
-        expect(heading.scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+        expect(pane.scrollTop).toBe(900);
     });
 
     it("centers a range again, watching what lies above its text", () => {
@@ -606,7 +561,7 @@ describe("keepInPlace", () => {
         range.selectNodeContents(text);
         range.getBoundingClientRect = () => ({ top: center.at - 10, bottom: center.at + 10 }) as DOMRect;
         pane.scrollTop = 0;
-        keepInPlace(range, "center", pane, stream, new ViewTimers(), layout);
+        keepInPlace(range, pane, stream, new ViewTimers(), layout);
 
         center.at = 1300;
         resized(base);
@@ -616,21 +571,19 @@ describe("keepInPlace", () => {
     });
 
     it("leaves it alone while it is still in place", () => {
-        const el = match({ at: 401 });
-        keepInPlace(el, "center", pane, stream, new ViewTimers(), layout);
+        keepInPlace(match({ at: 401 }), pane, stream, new ViewTimers(), layout);
 
         resized();
 
-        expect(el.scrollIntoView).not.toHaveBeenCalled();
+        expect(pane.scrollTop).toBe(0);
     });
 
     it("leaves it alone within two pixels of its place", () => {
-        const el = match({ at: 402 });
-        keepInPlace(el, "center", pane, stream, new ViewTimers(), layout);
+        keepInPlace(match({ at: 402 }), pane, stream, new ViewTimers(), layout);
 
         resized();
 
-        expect(el.scrollIntoView).not.toHaveBeenCalled();
+        expect(pane.scrollTop).toBe(0);
     });
 
     it("watches the stream and what lies above it in its note, nothing beyond", () => {
@@ -638,15 +591,14 @@ describe("keepInPlace", () => {
         const section = block.createDiv();
         const base = section.createDiv();
         const heading = section.createDiv().createEl("h3");
-        heading.getBoundingClientRect = () => ({ top: 390, bottom: 410 }) as DOMRect;
 
-        keepInPlace(heading, "center", pane, stream, new ViewTimers(), layout);
+        keepInPlace(match({ at: 400 }, heading), pane, stream, new ViewTimers(), layout);
 
         expect([...FakeResizeObserver.last.observed]).toEqual([stream, base]);
     });
 
     it("lets go once the stream is still", () => {
-        keepInPlace(match({ at: 400 }), "center", pane, stream, new ViewTimers(), layout);
+        keepInPlace(match({ at: 400 }), pane, stream, new ViewTimers(), layout);
 
         vi.advanceTimersByTime(SETTLE_MS);
 
@@ -654,7 +606,7 @@ describe("keepInPlace", () => {
     });
 
     it("keeps holding while the stream keeps resizing", () => {
-        keepInPlace(match({ at: 400 }), "center", pane, stream, new ViewTimers(), layout);
+        keepInPlace(match({ at: 400 }), pane, stream, new ViewTimers(), layout);
 
         vi.advanceTimersByTime(SETTLE_MS - 1);
         resized();
@@ -664,7 +616,7 @@ describe("keepInPlace", () => {
     });
 
     it("lets go when stopped", () => {
-        const stop = keepInPlace(match({ at: 400 }), "center", pane, stream, new ViewTimers(), layout);
+        const stop = keepInPlace(match({ at: 400 }), pane, stream, new ViewTimers(), layout);
 
         stop();
 
@@ -672,16 +624,16 @@ describe("keepInPlace", () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
-    it("lets go of an element no longer in the stream", () => {
+    it("lets go of a match no longer in the stream", () => {
         const center = { at: 400 };
-        const el = match(center);
-        keepInPlace(el, "center", pane, stream, new ViewTimers(), layout);
+        const holder = stream.createSpan();
+        keepInPlace(match(center, holder), pane, stream, new ViewTimers(), layout);
 
-        el.remove();
+        holder.remove();
         center.at = 6400;
         resized();
 
-        expect(el.scrollIntoView).not.toHaveBeenCalled();
+        expect(pane.scrollTop).toBe(0);
         expect(FakeResizeObserver.last.disconnected).toBe(true);
     });
 });

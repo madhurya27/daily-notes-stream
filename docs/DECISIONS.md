@@ -1483,8 +1483,8 @@ the average error went from 782px to 224px, and the worst overestimate from
 **Decision:** the target note is rendered off screen, and the jump waits for its
 Bases' queries (`is-loading` removed, one frame later, at most
 `BASES_LOAD_LIMIT_MS`). Then it scrolls once: a jump to the note's top, and a
-search step to the match (`basesLoaded`, `NoteStream.ready`). Show in stream no
-longer does (D-289).
+search step to the match (`basesLoaded`, `NoteStream.ready`). Show in stream
+(D-289) and jumps (D-290) no longer do.
 
 **Why:** when it scrolled first, a Base showed "0 results" and then filled in,
 on screen. A search step also showed the note's top for two frames before
@@ -5836,3 +5836,49 @@ first: those 7 Bases take 400 to 570 ms to fill in there.
   for about 0.8 s.
 - Not drawing the top notes while the move is on its way — their empty blocks
   still show for as long.
+
+## D-290 — A jump scrolls to its note first, as Back does (2026-12-21)
+
+**Decision:** changes D-082, as D-289 did for Show in stream. Jump to date and a
+day clicked in Calendar scroll the note's top to the pane's top in one step,
+before it is drawn, through the code Back uses. The note window then draws it as
+for any scroll, and its Bases fill in on screen. Only a search step still draws
+its note first: it needs the drawn text to find its match. `scrollIntoPlace` and
+`keepInPlace` now only center a match.
+
+**Why:** a jump drew its note while the pane was still elsewhere. A note far
+away was then reported far, unloaded once drawn, and drawn again, as Show in
+stream was on an iPad before D-289. `tests/stream/jump.integration.test.ts`
+shows this on the earlier code: the note drawn twice, and the notes at the
+stream's top drawn too. Back, Show in stream and jumps now reach a note the same
+way.
+
+**Rejected:**
+
+- Keeping D-082, and keeping the note drawn while the jump waits for its Bases —
+  another state in the note window, and the pane stays at the old place while
+  the Bases load.
+
+## D-291 — Integration tests run the stream with its real note window (2026-12-21)
+
+**Decision:** `tests/**/*.integration.test.ts` run real parts of the stream
+together in jsdom, and fake only Obsidian, the renderer and the layout. Each
+note's position follows the pane's scroll, and a fake IntersectionObserver
+measures each observed element against the pane every frame, reporting only
+changes, as the browser does. They check the order of events between parts,
+never what is visible (ADR 0002). One is added where two parts depend on each
+other and the unit tests of each fake the other.
+
+**Why:** the double draw of D-289 and D-290 lay between `NoteStream` and
+`NoteWindowManager`. The unit tests of each fake the other, mutation testing
+only checks each side against its fakes, and e2e in Chromium showed 4 frames at
+the stream's top but not the cause. Only the iPad suite found it, in about 20
+minutes; the integration test finds it in about 50 ms.
+
+**Rejected:**
+
+- A layer of integration tests across the project — jsdom has no layout, so each
+  one needs a layout faked, which only pays off where parts depend on each
+  other.
+- A fake observer that reports only what each test tells it — the first version
+  did, and passed on the code with the double draw.

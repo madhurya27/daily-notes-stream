@@ -500,19 +500,30 @@ export class NoteStream {
         return this.readyIndex(() => this.service.indexOf(file.path));
     }
 
+    /**
+     * Scrolls the note at the index `find` gives to the pane's top, as Back
+     * returns to a place, before the note is drawn (D-289). Returns its block,
+     * or null if there is none. Scrolls nowhere if the reader or another move
+     * went elsewhere before the jump's turn.
+     */
     private async revealIndex(find: () => number): Promise<HTMLElement | null> {
         const superseded = this.moveOn();
-        const block = await this.readyIndex(find);
-        if (!block) return null;
-        // From the first scroll, so the jump's own scroll events name it.
-        if (!superseded()) this.held = block.dataset.sourcePath!;
-        await scrollIntoPlace(block, "start", this.scrollRoot, this.layout, superseded);
+        let block: HTMLElement | null = null;
+        await this.enqueue(async () => {
+            await this.settle();
+            const file = await this.loadThrough(find());
+            block = (file && this.blocks.get(file.path)) ?? null;
+            if (!block || superseded()) return;
+            // Before the scroll, so the jump's own scroll events name it.
+            this.held = block.dataset.sourcePath!;
+            await this.scrollToBlock(block, 0);
+        });
         return block;
     }
 
     /**
-     * Renders the note before scrolling to it, and waits for its Bases. If it
-     * were scrolled to first, each Base would show empty, then fill in. Loading
+     * Renders the note and waits for its Bases, so a search step can center
+     * its match once, in the note as it will stay (D-082). Loading
      * is one queued task: mixing with a load started by scrolling would put the
      * blocks out of step with the service's list. `find` gives the note's
      * index in that task, once every note is checked: an index read earlier
@@ -548,19 +559,17 @@ export class NoteStream {
      */
     async center(range: Range): Promise<void> {
         const superseded = this.moveOn();
-        // From the first scroll, as for a jump.
+        // From the first scroll, as a jump does.
         this.held =
             range.startContainer.parentElement!.closest<HTMLElement>("[data-source-path]")?.dataset.sourcePath ?? null;
-        // Stryker disable StringLiteral: any placement except "start" centers.
         // Held from the first scroll: a Base hidden far away lays out again a
         // frame after it is shown, while the scroll is still settling.
-        this.letGoOfCentered = keepInPlace(range, "center", this.scrollRoot, this.blocks.el, this.timers, this.layout);
-        await scrollIntoPlace(range, "center", this.scrollRoot, this.layout, superseded);
+        this.letGoOfCentered = keepInPlace(range, this.scrollRoot, this.blocks.el, this.timers, this.layout);
+        await scrollIntoPlace(range, this.scrollRoot, this.layout, superseded);
         if (superseded()) return;
         // Held again, so it is kept for its full time after the scroll settles.
         this.letGoOfCentered();
-        this.letGoOfCentered = keepInPlace(range, "center", this.scrollRoot, this.blocks.el, this.timers, this.layout);
-        // Stryker restore StringLiteral
+        this.letGoOfCentered = keepInPlace(range, this.scrollRoot, this.blocks.el, this.timers, this.layout);
     }
 
     /**
@@ -658,12 +667,19 @@ export class NoteStream {
         // Stryker disable next-line ConditionalExpression: -1 is not a note's index, and loadThrough finds no note there either.
         const file = index === -1 ? undefined : await this.loadThrough(index);
         const block = file && this.blocks.get(file.path);
-        if (!block) return;
+        if (block) await this.scrollToBlock(block, place.offset);
+    }
+
+    /**
+     * Scrolls so `block`'s top is `offset` below the pane's visible top, in one
+     * step, through the window, which keeps the place as notes are drawn.
+     */
+    private async scrollToBlock(block: HTMLElement, offset: number): Promise<void> {
         const root = this.scrollRoot;
-        const scrollTop = () =>
-            root.scrollTop + block.getBoundingClientRect().top - visibleRect(root).top - place.offset;
-        await this.loadUntilScrollable(scrollTop());
-        this.window.moveScroll(() => (root.scrollTop = scrollTop()));
+        await this.loadUntilScrollable(
+            root.scrollTop + block.getBoundingClientRect().top - visibleRect(root).top - offset
+        );
+        this.window.moveScroll(() => scrollBlockTo(block, offset, root));
     }
 
     /**
