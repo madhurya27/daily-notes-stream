@@ -15,7 +15,9 @@ test(
     async ({ phone }) => {
         test.setTimeout(300_000);
         const path = await phone.journalPath(1);
-        const original = await phone.writeNote(path, longNote(5000));
+        // Longer than the flicks go. On an iPad on its side, they went past the
+        // end of 5,000 lines, and the note was unloaded before the way back.
+        const original = await phone.writeNote(path, longNote(10000));
         try {
             await phone.openStream();
             await phone.jumpTo(path.slice(8, 18));
@@ -50,7 +52,21 @@ test(
                 STREAM,
                 path
             );
+            // Each stroke adds to the speed of the last: four went less than
+            // half as far as eight on an iPad, so fewer would test a slower
+            // glide.
             await phone.flick("up", 8);
+            const hiddenAbove = await phone.run(
+                (s: string, p: string) => {
+                    const { top } = document.querySelector(s)!.parentElement!.getBoundingClientRect();
+                    return [...document.querySelectorAll(`[data-source-path="${p}"] .daily-note-far-run`)].filter(
+                        (spacer) => spacer.getBoundingClientRect().bottom <= top
+                    ).length;
+                },
+                STREAM,
+                path
+            );
+            expect(hiddenAbove, "parts hidden above, for the way back to meet").toBeGreaterThan(0);
             await phone.flick("down", 8);
 
             // Stops counting, or it would go on through the next tests.

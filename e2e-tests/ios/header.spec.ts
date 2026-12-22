@@ -1,10 +1,12 @@
 import { drivesIPad } from "./device";
 import { test, expect, TO_TOP, type Phone } from "./phone";
-import { LANE_SLOT, LANE_TEXT, laneDayAhead } from "./vault";
+import { EMBEDS_NOTE, LANE_SLOT, LANE_TEXT, laneDayAhead } from "./vault";
 
 const HEADER = '.workspace-leaf-content[data-type="daily-notes-stream-view"] .view-header';
 /** An old note. Every note between it and the top was never drawn. */
 const OLD = "2026-09-10";
+/** The third note, a short way down from where the stream opens. */
+const NEAR_TOP = "2026-09-28";
 
 test(`a tap on ${TO_TOP.name} glides to the newest note and holds it at the very top`, async ({ phone }) => {
     await phone.openStream();
@@ -89,19 +91,27 @@ for (const [action, opened] of [
 
 // The keyboard shortens the pane, which moves its middle up past this title.
 // The header named the note above, though the reader had not moved (D-257).
+// An empty note's estimate depends on the pane's height, so the keyboard would
+// change it, and that holds the title too (D-273): the test would pass without
+// D-257. Set estimates stay as they are.
 test("opening search keeps the note the header names", async ({ phone }) => {
-    await phone.openStream();
-    await phone.placeAt(`.daily-note-block[data-source-path="Journal/${OLD}.md"]`, -300);
-    const title = () =>
-        phone.run((s: string) => document.querySelector(s)!.textContent, `${HEADER} .view-header-title`);
-    await untilTitle(phone, OLD);
+    await phone.estimateShortAbove(EMBEDS_NOTE.slice("Journal/".length, -".md".length));
+    try {
+        await phone.openStream();
+        await phone.placeAt(`.daily-note-block[data-source-path="Journal/${NEAR_TOP}.md"]`, -300);
+        const title = () =>
+            phone.run((s: string) => document.querySelector(s)!.textContent, `${HEADER} .view-header-title`);
+        await untilTitle(phone, NEAR_TOP);
 
-    await phone.tapInHeader(`${HEADER} .view-action[aria-label="Search"]`);
-    await phone.raiseKeyboard();
-    await phone.rest();
+        await phone.tapInHeader(`${HEADER} .view-action[aria-label="Search"]`);
+        await phone.raiseKeyboard();
+        await phone.rest();
 
-    expect(await title()).toBe(OLD);
-    await phone.escape(".daily-notes-search:not(.is-closed) input");
+        expect(await title()).toBe(NEAR_TOP);
+        await phone.escape(".daily-notes-search:not(.is-closed) input");
+    } finally {
+        await phone.restoreHeights();
+    }
 });
 
 /**
@@ -359,9 +369,12 @@ test(`a tap on ${TO_TOP.name} from inside a long newest note glides to its title
 // (D-266).
 test("a tap on the pencil opens the note the header names for editing", async ({ phone }, testInfo) => {
     await phone.openStream();
+    // To the note below, so the header names `OLD` from the scroll after, not
+    // from the jump.
+    await phone.jumpTo("2026-09-09");
     await phone.placeAt(`.daily-note-block[data-source-path="Journal/${OLD}.md"]`, -300);
-    const title = `${HEADER} .view-header-title`;
     await untilTitle(phone, OLD);
+    const title = `${HEADER} .view-header-title`;
     await phone.showHeader();
     const whole = await phone.run((s: string) => {
         const el = document.querySelector(s)!;

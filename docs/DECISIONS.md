@@ -5882,3 +5882,21 @@ minutes; the integration test finds it in about 50 ms.
   other.
 - A fake observer that reports only what each test tells it — the first version
   did, and passed on the code with the double draw.
+
+## D-292 — An iOS run leaves out the tests of its own tools (2026-12-22)
+
+**Decision:** `test:ios` and `test:ipados` run every test of the plugin, and
+leave out `harness.spec.ts`, which tests the test tools. `test:ios:harness` runs
+it, when the helpers in `e2e-tests/ios/` or the scroll anchor change: the
+reader's follower reads the anchor's internals.
+
+**Why:** an iPad run took about 19 min, 2 of them in `harness.spec.ts`, which
+can't fail from any other change to the plugin.
+
+**Rejected:**
+
+- A short core run for each change, and the full one before a release — each
+  test of the plugin was found to check a valid case, so a change could break
+  one unseen.
+- Dropping device tests that have a desktop twin — Chromium and iOS's WebKit may
+  behave differently.

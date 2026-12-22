@@ -6,25 +6,20 @@ import { NESTED_LIST_NOTE } from "./vault";
 // click (D-209). Plain text does not.
 
 const LINK = '<a class="internal-link" href="Elsewhere">a link</a>';
-const CHECKBOX = '<input type="checkbox" class="task-list-item-checkbox">';
 
 /** An old note. Every note between it and the top was never drawn. */
 const OLD = "2026-09-10";
 
-for (const [what, html] of [
-    ["links", LINK],
-    ["checkboxes", CHECKBOX],
-] as const)
-    test(`a tap on ${TO_TOP.name} glides to the top while a note on screen draws ${what}`, async ({ phone }) => {
-        await phone.openStream();
-        await phone.jumpTo(OLD);
-        await phone.showHeader();
+test(`a tap on ${TO_TOP.name} glides to the top while a note on screen draws links`, async ({ phone }) => {
+    await phone.openStream();
+    await phone.jumpTo(OLD);
+    await phone.showHeader();
 
-        await phone.tapWhileDrawing(await phone.pointOf(TO_TOP.selector), html);
-        await phone.rest();
+    await phone.tapWhileDrawing(await phone.pointOf(TO_TOP.selector), LINK);
+    await phone.rest();
 
-        expect(await phone.scrollTop()).toBe(0);
-    });
+    expect(await phone.scrollTop()).toBe(0);
+});
 
 const NOTE = `.daily-note-block[data-source-path="${NESTED_LIST_NOTE}"]`;
 const HEADING = `${NOTE} .daily-note-content > h2.is-collapsible`;

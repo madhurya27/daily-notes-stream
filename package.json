@@ -29,6 +29,7 @@
         "test:e2e": "pnpm run build && pnpm run typecheck:e2e && playwright test",
         "test:ios": "pnpm run build && pnpm run typecheck:e2e && playwright test -c playwright.ios.config.ts",
         "test:ipados": "IOS_DEVICE=iPad pnpm run test:ios",
+        "test:ios:harness": "IOS_HARNESS=1 pnpm run test:ios harness.spec.ts",
         "probe:ios": "pnpm run typecheck:e2e && playwright test -c playwright.ios-probe.config.ts",
         "test:ios:explore": "pnpm run build && pnpm run typecheck:e2e && playwright test -c playwright.ios-explore.config.ts",
         "capture:screenshots": "pnpm run build && CAPTURE_SCREENSHOTS=1 E2E_SHOW_WINDOW=1 playwright test screenshots.spec.ts --project=desktop",

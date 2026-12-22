@@ -188,8 +188,9 @@ async function growEmptyNoteAbove(phone: Phone, px: number, path?: string): Prom
 }
 
 /**
- * Scrolls up until the note below `path` is drawn, then sets the scroll so
- * `path`, still empty, ends `beyond` px past where notes start to render, 1.5
+ * Scrolls up until the note below `path` is drawn, in small steps only once it
+ * is less than a screen from where notes start to render. Then sets the scroll
+ * so `path`, still empty, ends `beyond` px past where they start to render, 1.5
  * screens above the pane (`RENDER_VIEWPORTS`). A finger then draws it as it
  * drags, the same note at the same place in every run, whatever the jump drew.
  */
@@ -198,8 +199,10 @@ async function placeFirstEmptyAbove(phone: Phone, path: string, beyond: number):
         const block = document.querySelector<HTMLElement>(`.daily-note-block[data-source-path="${p}"]`)!;
         const pane = block.closest(".daily-notes-stream-container")!.parentElement!;
         const below = block.nextElementSibling!;
+        const screensAway = () =>
+            (pane.getBoundingClientRect().top - below.getBoundingClientRect().bottom) / pane.clientHeight;
         for (let frame = 0; frame < 1000 && below.classList.contains("is-unloaded"); frame++) {
-            pane.scrollTop -= 10;
+            pane.scrollTop -= screensAway() > 2.5 ? 100 : 10;
             await new Promise(requestAnimationFrame);
         }
     }, path);
