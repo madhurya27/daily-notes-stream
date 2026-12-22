@@ -77,33 +77,35 @@ there is a screen recording of them (D-099).
 Seen only in tests or on CI. Most important first; removing the retry comes
 last, once the others are fixed.
 
-- [ ] Remove the retry every e2e test gets on CI (D-233) once 10 CI runs in a
-      row warn of no test that passed only on a retry. GitHub keeps the count:
-      this lists `main`'s last 10 runs, with how many tests each warned of ("no
-      e2e job" before 2026-11-15).
+- [ ] Remove the retry every e2e test gets on CI (D-233) once 10 commits in a
+      row have no test that passed only on a retry. CI runs on `main` and `dev`,
+      often on the same commit, so this counts each commit once, flaky if any of
+      its runs was:
 
       ```bash
-      gh run list -w ci.yml -b main -s completed -L 10 --json databaseId,conclusion --jq '.[] | "\(.databaseId) \(.conclusion)"' |
-        while read id result; do
+      gh run list -w ci.yml -s success -L 60 --json databaseId,headBranch,headSha --jq '.[] | select(.headBranch == "main" or .headBranch == "dev") | "\(.databaseId) \(.headSha)"' |
+        while read id sha; do
           job=$(gh run view "$id" --json jobs --jq '.jobs[] | select(.name == "e2e") | .databaseId')
-          flaky=$([ -n "$job" ] && gh api "repos/{owner}/{repo}/check-runs/$job/annotations" --jq '[.[] | select(.title == "Flaky e2e test")] | length' || echo "no e2e job")
-          echo "$id $result flaky: $flaky"
-        done
+          [ -n "$job" ] && echo "$sha $(gh api "repos/{owner}/{repo}/check-runs/$job/annotations" --jq '[.[] | select(.title == "Flaky e2e test")] | length')"
+        done | awk '!($1 in seen) { order[++n] = $1 } { seen[$1] += $2 } END { for (i = 1; i <= 10 && i <= n; i++) print substr(order[i], 1, 8), "flaky:", seen[order[i]] }'
       ```
 
-      The test that most often passes only on a retry, in 6 of 45 runs from
-      2026-11-18 to 12-10, 4 of them on 12-10:
+      Tests that passed only on a retry, from 2026-12-02 to 12-21:
     - `stream.spec.ts`'s "takes a note a few panes above out of the layout
-      mid-glide", on desktop: the 12,143 px note at the top was never hidden
-      during the 1.5 s glide. The glide steps on a 16 ms timer and ends one pane
-      past the hiding distance, but 10 runs each on a CPU slowed 6x and 20x
-      passed. It failed the same way on mobile in CI run 44383145164. Locally
-      the note is hidden about 80 ms before the glide ends. On CI, each failure
-      with the log hid it 100–170 ms after the glide ended: late, not never.
-      Hiding waits for a frame, so the log now also lists each frame over 50 ms,
-      with the scripts that ran in it, and each note read. It became more
-      frequent after `38c51d3` (idle reads): 4 of 12 runs, against 2 of about 33
-      before. Delete that log once this is fixed.
+      mid-glide", on desktop, in 4 commits, last on 12-15: the 12,143 px note at
+      the top was never hidden during the 1.5 s glide. The glide steps on a 16
+      ms timer and ends one pane past the hiding distance, but 10 runs each on a
+      CPU slowed 6x and 20x passed. It failed the same way on mobile in CI
+      run 44383145164. Locally the note is hidden about 80 ms before the glide
+      ends. On CI, each failure with the log hid it 100–170 ms after the glide
+      ended: late, not never. Hiding waits for a frame, so the log now also
+      lists each frame over 50 ms, with the scripts that ran in it, and each
+      note read. It became more frequent after `38c51d3` (idle reads): 4 of 12
+      runs, against 2 of about 33 before. Delete that log once this is fixed.
+    - `view-title.spec.ts`'s "keeps its note as a note above grows" (12-17) and
+      "a section above is folded" (12-04), and `jump.spec.ts`'s "puts the date
+      input under the calendar icon, where a tap lands" (12-20), on mobile, once
+      each.
 
 ## Test tooling
 
