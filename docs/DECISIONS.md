@@ -5778,3 +5778,37 @@ difference as it landed. The sweep into a note drawn from its end, laid out as
 - The note's top — it moves when the note lands.
 - The title — it rises above each slice, so the text would jump with every
   slice.
+
+## D-287 — Every iOS run records the device's CPU and memory (2026-12-22)
+
+**Decision:** the iOS tests' setup records Instruments' Activity Monitor for the
+whole run, into `test-results/ios-runs/<stamp>-activity.trace`.
+`.dev/activity.py` prints the seconds around a moment.
+
+**Why:** glides are cut in streaks that come without warning and last minutes,
+so only a recording that is always on catches one. The iPad's system log shows
+which processes were busy, not how much CPU or memory they used. The recording
+costs about 14% of one core on the device, about 1 MB a minute, and a minute
+more at the end of a run.
+
+**Rejected:**
+
+- Recording WebKit's timeline — it slowed WebKit too much to trust.
+- Recording only when asked — a streak would be over before it started.
+
+## D-288 — In a streak, the hunt flicks the stream and a plain note in turn (2026-12-22)
+
+**Decision:** `.dev/hunt.sh` runs `e2e-tests/ios/trial/control.spec.ts`, which
+alternates flicks between the stream and Obsidian's reading view of a plain
+note. A cut in the plain note too means the cause is outside the plugin.
+
+**Why:** cuts came with nothing drawn, and strokes failed to glide at all, so
+the page's changes cannot explain every cut. The lead, Apple Intelligence's work
+on the Neural Engine, affects the whole device. The control answers within the
+streak.
+
+**Rejected:**
+
+- Replaying a cut glide in Safari (`e2e-tests/ios/replay/`) — it can find only a
+  cause in the page, and it ran after the streak had ended: 0 of 12 cut, 30
+  minutes later.

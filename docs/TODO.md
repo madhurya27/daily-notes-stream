@@ -30,7 +30,7 @@ there is a screen recording of them (D-099).
     - **In a streak, run `.dev/hunt.sh` at once.** It flicks the stream and
       Obsidian's reading view of a plain note in turn
       (`e2e-tests/ios/trial/control.spec.ts`): a cut in the plain note too means
-      the cause is outside the plugin.
+      the cause is outside the plugin (D-288).
     - Lead: Apple Intelligence's notification summaries, which load a model onto
       the Neural Engine. On 2026-12-21, 6 of 29 glides were cut in minutes when
       it was busy, 8 of 557 when quiet. Not the only cause: two streaks had it
@@ -48,7 +48,10 @@ there is a screen recording of them (D-099).
       If one does, compare it with the recording.
     - To measure a streak: every iOS run records the iPad's CPU and memory in
       `test-results/ios-runs/<stamp>-activity.trace`, read with
-      `python3 .dev/activity.py <trace> <HH:MM:SS>`. The iPad's system log needs
+      `python3 .dev/activity.py <trace> <HH:MM:SS>` (D-287). In a run with no
+      cut, the iPad averaged about 150% CPU (100% is one core of eight) and used
+      4.4–5.6 GB of memory, 1.2–1.35 GB of it compressed. The iPad's system log
+      needs
       `sudo /usr/bin/log collect --device-udid <udid> --start "<local time>"`,
       run in Terminal.
 - [ ] On an iPad, a flick that starts on a Base's toolbar button sometimes never
