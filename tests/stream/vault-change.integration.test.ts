@@ -41,20 +41,11 @@ describe("a vault change above the reader, on iOS", () => {
         expect([...places]).toEqual([-300]);
     });
 
-    it("returns to the place after a drawn note is deleted", async () => {
+    it("keeps the place when a note is deleted", async () => {
         open.stream.onFileDelete(above);
         await settle();
 
         expect(open.stream.blockOf(above)).toBeNull();
-        expect(open.topOf(read)).toBe(-300);
-    });
-
-    // A known bug, in docs/TODO.md: nothing tells the anchor, so the text is
-    // off by the note's height until another note is drawn.
-    it.fails("keeps the place in every frame when a drawn note is deleted", async () => {
-        open.stream.onFileDelete(above);
-        await settle();
-
         expect([...places]).toEqual([-300]);
     });
 

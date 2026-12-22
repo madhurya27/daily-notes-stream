@@ -150,3 +150,34 @@ test("a note above edited during a glide grows once the glide ends", async ({ ph
         );
     }
 });
+
+// Nothing in the page reports a block that left it, so the text moved up by the
+// note's height for a frame, or until another note was drawn.
+test("a note deleted above the screen's top leaves the text on screen still", async ({ phone }) => {
+    await phone.openStream();
+    const [above, reading] = await phone.run(() =>
+        [...document.querySelectorAll<HTMLElement>(".daily-note-block")].slice(3, 5).map((b) => b.dataset.sourcePath!)
+    );
+    const before = await phone.runAsync(async (path: string) => window.app.vault.adapter.read(path), above!);
+    const block = `.daily-note-block[data-source-path="${above}"]`;
+    await phone.placeAt(`.daily-note-block[data-source-path="${reading}"]`, 50);
+    await phone.followReader();
+
+    try {
+        await phone.runAsync(
+            async (path: string) => window.app.vault.delete(window.app.vault.getFileByPath(path)!),
+            above!
+        );
+        await phone.untilPage("the note was not removed", (b: string) => !document.querySelector(b), [block]);
+        await phone.rest();
+
+        const { moves } = await phone.stopFollowing();
+        expect(Math.max(...moves.map(Math.abs)), `moves: ${moves.join(", ")}`).toBeLessThan(2);
+    } finally {
+        await phone.runAsync(
+            async (path: string, text: string) => void (await window.app.vault.create(path, text)),
+            above!,
+            before
+        );
+    }
+});

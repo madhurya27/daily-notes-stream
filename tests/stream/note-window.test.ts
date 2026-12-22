@@ -2525,7 +2525,8 @@ describe("NoteWindowManager pins a rendered note", () => {
 
         manager.remove(block);
 
-        expect(told).not.toHaveBeenCalled();
+        // For the block leaving the stream, not for a pin.
+        expect(told).toHaveBeenCalledOnce();
         expect(pinned(block)).toBe("812px");
     });
 
@@ -4396,6 +4397,22 @@ describe("NoteWindowManager scroll anchoring", () => {
 
         manager.detach();
         expect(resizeObserver.disconnect).toHaveBeenCalled();
+    });
+
+    // Nothing else reports it: the removed block is no longer watched.
+    it("tells the anchor and the view that a removed block moved what is below it", () => {
+        const resized = vi.spyOn(ScrollAnchor.prototype, "resized");
+        const { manager } = makeManager();
+        const block = manager.add(FILE);
+        const moved = vi.fn();
+        manager.onLayoutMoved(moved);
+        resized.mockClear();
+
+        manager.remove(block);
+
+        expect(resized).toHaveBeenCalledOnce();
+        expect(moved).toHaveBeenCalledOnce();
+        resized.mockRestore();
     });
 
     it("tells the anchor the stream is scrolling", () => {

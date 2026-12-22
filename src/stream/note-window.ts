@@ -624,6 +624,10 @@ export class NoteWindowManager {
         return true;
     }
 
+    /**
+     * `block` left the stream. No observer reports that, so the anchor is told
+     * here, in the same task.
+     */
     remove(block: HTMLElement): void {
         const window = this.windows.get(block);
         if (!window) return;
@@ -637,6 +641,7 @@ export class NoteWindowManager {
         this.stopSettling(window);
         this.discard(block, window);
         this.windows.delete(block);
+        this.heightsMoved();
     }
 
     detach(): void {

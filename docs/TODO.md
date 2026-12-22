@@ -67,11 +67,6 @@ there is a screen recording of them (D-099).
 - [ ] Remove the outline Obsidian draws around a property under the pointer: it
       suggests the property can be edited, which the read-only stream doesn't
       allow. Check desktop and the phone layout.
-- [ ] On iOS, deleting a drawn note above the reader moves the text by the
-      note's height, until another note is drawn or the reader scrolls:
-      `NoteWindowManager.remove` doesn't tell the scroll anchor. Telling it
-      there fixes the expected failure in
-      `tests/stream/vault-change.integration.test.ts`. Not yet seen on a device.
 - [ ] On iOS, a search step to a note far away draws it twice when its Bases
       take 300 ms to fill in: the note is unloaded while the step waits for
       them, as in D-290. The expected failure is in
