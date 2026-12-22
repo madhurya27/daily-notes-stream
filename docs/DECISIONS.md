@@ -5951,3 +5951,20 @@ redraws in place is printed as plain lines. Logs are deleted by hand.
 - A bash script with `pipefail` and `tee -i` — it is shorter and would work, but
   it merges errors into the output, needs another step to keep colors out of the
   log, and the repo's other scripts run on Node.
+
+## D-295 — A drawn note's first resize report still tells the anchor (2026-12-22)
+
+**Decision:** a browser's `ResizeObserver` reports each element once as it
+starts watching it. `NoteWindowManager` treats that report like any other, so
+the anchor is told `resized()` a second time after a note is drawn, even when
+nothing moved.
+
+**Why:** the content may have moved since the note was pinned, with the note's
+height unchanged, and then this report is the only notice of it. When nothing
+moved, the anchor shifts nothing.
+
+**Not measured:** what the extra call costs. The report already makes the note
+measure itself again, which would still be needed.
+
+**Rejected:** staying quiet when the height is unchanged — it would miss that
+move, or need more state to tell the two cases apart.

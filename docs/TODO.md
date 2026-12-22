@@ -107,18 +107,6 @@ last, once the others are fixed.
       input under the calendar icon, where a tap lands" (12-20), on mobile, once
       each.
 
-## Test tooling
-
-How the checks run, not the plugin.
-
-- [ ] Decide whether `NoteWindowManager` should stay quiet on a resize report
-      where nothing changed. A browser's `ResizeObserver` reports each element
-      once as it starts watching it, so after notes are drawn and pinned, the
-      anchor is told `resized()` once more with nothing moved (the
-      `heard && !told` branch). The unit tests' observer stubs never send that
-      first report, so "tells the anchor in that task" passes while Obsidian
-      tells it twice. Then make the stubs send it.
-
 ## Integration tests
 
 Where two parts depend on each other and the unit tests of each fake the other

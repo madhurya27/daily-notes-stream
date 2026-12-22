@@ -82,6 +82,12 @@ function element(target: unknown): void {
     if (!(target instanceof Element)) throw new TypeError("parameter 1 is not of type 'Element'");
 }
 
+const entryFor = (target: Element) => ({ target }) as unknown as ResizeObserverEntry;
+
+/**
+ * Like a browser's, each observer reports an element once in the first frame
+ * after it starts watching it. `resize` sends the later reports.
+ */
 function stubResizeObservers(): void {
     resizeCallbacks = [];
     resizeObserves = [];
@@ -89,18 +95,42 @@ function stubResizeObservers(): void {
         "ResizeObserver",
         vi.fn(function (cb: ResizeObserverCallback) {
             resizeCallbacks.push(cb);
-            lastResizeObserve = vi.fn(element);
-            lastResizeUnobserve = vi.fn(element);
+            const watched = new Set<Element>();
+            const unreported = new Set<Element>();
+            let frame = 0;
+            // A frame with nothing to report is no timer of the plugin's.
+            const forget = (el: Element) => {
+                watched.delete(el);
+                unreported.delete(el);
+                if (unreported.size === 0) cancelAnimationFrame(frame);
+            };
+            const reportFirst = () => {
+                // Out of the page, an element has no size to report.
+                const targets = [...unreported].filter((el) => el.isConnected);
+                unreported.clear();
+                if (targets.length > 0) cb(targets.map(entryFor), {} as ResizeObserver);
+            };
+            lastResizeObserve = vi.fn((el: Element) => {
+                element(el);
+                if (watched.has(el)) return;
+                watched.add(el);
+                if (unreported.size === 0) frame = requestAnimationFrame(reportFirst);
+                unreported.add(el);
+            });
+            lastResizeUnobserve = vi.fn((el: Element) => {
+                element(el);
+                forget(el);
+            });
             resizeObserves.push(lastResizeObserve);
-            return { observe: lastResizeObserve, unobserve: lastResizeUnobserve, disconnect: vi.fn() };
+            const disconnect = vi.fn(() => [...watched].forEach(forget));
+            return { observe: lastResizeObserve, unobserve: lastResizeUnobserve, disconnect };
         })
     );
 }
 
 /** Tells every ResizeObserver that `block` changed size. */
 function resize(block: HTMLElement): void {
-    const entries = [{ target: block } as unknown as ResizeObserverEntry];
-    for (const cb of resizeCallbacks) cb(entries, {} as ResizeObserver);
+    for (const cb of resizeCallbacks) cb([entryFor(block)], {} as ResizeObserver);
 }
 
 /** Calls one observer's callback for a block. */
@@ -233,6 +263,9 @@ function makeGate() {
  * what is due.
  */
 const settle = () => vi.advanceTimersByTimeAsync(0);
+
+/** The next frame, where what was just rendered is first reported. */
+const firstReport = () => vi.advanceTimersToNextFrame();
 
 /**
  * Keeps the scroll still long enough for waiting unloads to run.
@@ -422,6 +455,7 @@ describe("NoteWindowManager remembered heights", () => {
     // must be remembered before then.
     it("remembers a note's height once nothing in it has resized for a while", async () => {
         const { heights } = await renderAt(640);
+        firstReport();
 
         await vi.advanceTimersByTimeAsync(SETTLE_MS - 1);
         expect(heights.heightOf(LAYOUT, FILE.path)).toBeUndefined();
@@ -694,6 +728,7 @@ describe("NoteWindowManager holds a rendered note until it settles", () => {
         const { block, heights } = await renderRemembering(812, (el) =>
             el.style.getPropertyValue("--daily-note-held-height") ? 812 : 640
         );
+        firstReport();
 
         await vi.advanceTimersByTimeAsync(SETTLE_MS);
 
@@ -1046,6 +1081,7 @@ describe("NoteWindowManager after the pane's width changes", () => {
 
         fire(observers.render, rendered, true);
         await settle();
+        firstReport();
         estimated = 1100;
         await vi.advanceTimersByTimeAsync(SETTLE_MS);
         await nextTask();
@@ -2127,6 +2163,30 @@ describe("NoteWindowManager pins a rendered note", () => {
         expect(told).toHaveBeenCalledOnce();
     });
 
+    // Its content may have moved since it was pinned, at the same height, and
+    // this is the only report of that (D-295).
+    it("tells the anchor again as its content is first reported, its height unchanged", async () => {
+        const { block } = await rendered(natural(() => 640));
+        told.mockClear();
+
+        firstReport();
+
+        expect(pinned(block)).toBe("640px");
+        expect(told).toHaveBeenCalledOnce();
+    });
+
+    it("takes a height its content grew to before it was first reported", async () => {
+        let height = 640;
+        const { block } = await rendered(natural(() => height));
+        told.mockClear();
+
+        height = 900;
+        firstReport();
+
+        expect(pinned(block)).toBe("900px");
+        expect(told).toHaveBeenCalledOnce();
+    });
+
     it("takes a new height only as its content reports a resize, telling the anchor at once", async () => {
         let height = 640;
         const { block } = await rendered(natural(() => height));
@@ -2698,6 +2758,7 @@ describe("NoteWindowManager while scrolling", () => {
 
     it("sets no unload timer for a scroll with nothing waiting", async () => {
         const { manager } = await rendered();
+        firstReport();
         manager.onScroll();
         // The only timer left remembers the rendered notes' heights.
         expect(vi.getTimerCount()).toBe(1);
@@ -4139,6 +4200,7 @@ describe("NoteWindowManager teardown", () => {
         document.body.appendChild(block);
         fire(observers.render, block, true);
         await settle();
+        firstReport();
 
         // Done changing after as long as scrolling takes to stop.
         await still();

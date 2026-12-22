@@ -64,17 +64,45 @@ class LayoutObserver {
     }
 }
 
+/**
+ * Stands in for the browser's ResizeObserver, where nothing changes size: it
+ * reports each element once, in the frame after it starts watching it.
+ */
+class FirstReportObserver {
+    static all: FirstReportObserver[] = [];
+    private readonly unreported = new Set<Element>();
+
+    constructor(private readonly report: ResizeObserverCallback) {
+        FirstReportObserver.all.push(this);
+    }
+
+    observe(el: Element): void {
+        this.unreported.add(el);
+    }
+
+    unobserve(el: Element): void {
+        this.unreported.delete(el);
+    }
+
+    disconnect(): void {
+        this.unreported.clear();
+    }
+
+    /** What one frame's layout would report. */
+    deliver(): void {
+        const entries = Array.from(this.unreported, (target) => ({ target }) as ResizeObserverEntry);
+        this.unreported.clear();
+        if (entries.length > 0) this.report(entries, this);
+    }
+}
+
 function stubObservers(): void {
     LayoutObserver.all = [];
+    FirstReportObserver.all = [];
     vi.stubGlobal("IntersectionObserver", LayoutObserver);
-    vi.stubGlobal(
-        "ResizeObserver",
-        vi.fn(function () {
-            return { observe: vi.fn(), unobserve: vi.fn(), disconnect: vi.fn() };
-        })
-    );
-    // A frame every 16ms, as the observers report.
-    setInterval(() => LayoutObserver.all.forEach((o) => o.deliver()), 16);
+    vi.stubGlobal("ResizeObserver", FirstReportObserver);
+    // A frame every 16ms. A browser reports sizes before what is on screen.
+    setInterval(() => [...FirstReportObserver.all, ...LayoutObserver.all].forEach((o) => o.deliver()), 16);
 }
 
 /**
