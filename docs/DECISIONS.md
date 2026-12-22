@@ -5900,3 +5900,30 @@ can't fail from any other change to the plugin.
   one unseen.
 - Dropping device tests that have a desktop twin — Chromium and iOS's WebKit may
   behave differently.
+
+## D-293 — The keyboard resizes the stream like any other change of height (2026-12-22)
+
+**Decision:** when the on-screen keyboard shortens the pane, the note window
+works out its distances and estimated heights again, as for a turn or a split.
+
+**Why:** skipping it gains too little. Measured on an iPad in landscape, where
+the pane went from 696 to 213 px, with and without the recalculation:
+
+- Opening and closing search took about as long either way, and the place was
+  the same after.
+- With it, three far notes were unloaded, and flicking back up drew them again:
+  19–24 slow frames (over 25 ms) in the climb, against 16–18, in 3 runs each. No
+  empty note reached the screen.
+- Flicking down showed no difference, but only one note had been unloaded below.
+
+**Not measured:** an iPhone, where the keyboard takes less of the pane.
+
+**Rejected:**
+
+- Keeping the distances between Capacitor's `keyboardWillShow` and
+  `keyboardWillHide`, which came about 370 ms and 80 ms before the resize —
+  built, and it worked for search. But Obsidian's API doesn't promise these
+  events, and a turn or a split while the keyboard is up would be ignored until
+  the next resize.
+- Ignoring every resize that only shortens the pane — a pane split for good
+  would keep notes drawn too far away.

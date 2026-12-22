@@ -157,14 +157,6 @@ Where two parts depend on each other and the unit tests of each fake the other
 
 Changes worth making only if a measurement shows a cost.
 
-- [ ] Keep the note distances and estimated heights while the keyboard is open.
-      It shortens the pane only for a while, for search or Jump to date, but
-      `NoteWindowManager.onResize` recalculates both, as for any new height. On
-      an iPad, the pane went from 696 to 213 px, and four drawn notes were
-      unloaded. Only for the keyboard: a turn or a resized split still
-      recalculates. Measure first what opening and closing search costs, and
-      find how to tell the keyboard from another resize. Search must still know
-      what the keyboard covers (D-179).
 - [ ] One `ResizeObserver` for all of a view's Bases, instead of one each
       (`BaseSlot` in `note-bases.ts`). A tab would have at most six observers,
       however many Bases its drawn notes hold. Measure first with `test:memory`
