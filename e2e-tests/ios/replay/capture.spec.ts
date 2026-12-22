@@ -1,9 +1,8 @@
 import { buildSync } from "esbuild";
 import { mkdirSync, writeFileSync } from "fs";
 import { join, resolve } from "path";
-import { daysAhead } from "../glide";
-import { test, type Phone } from "../phone";
-import { laneDayAhead, LANE_TEXT, STALLERS } from "../vault";
+import { test } from "../phone";
+import { fillLaneAhead } from "../lane-ahead";
 import type { Change } from "./replay";
 
 /**
@@ -168,25 +167,13 @@ function writeReplay(name: string, saved: Saved, changes: Change[], recorded: st
     console.log(`${name}: ${recorded}, ${changes.length} changes`);
 }
 
-/**
- * Fills the lane's slot ahead with what cuts glides most, and returns the
- * day, to empty it again.
- */
-async function fillLaneAhead(phone: Phone): Promise<string> {
-    await phone.startInLane("", DEPTH);
-    const sizes = await phone.laneSizes();
-    const day = laneDayAhead("up", daysAhead("up", { ...sizes, depth: DEPTH }));
-    await phone.fillSlot(`${STALLERS.join("\n")}\n\n${LANE_TEXT}`, day);
-    return day;
-}
-
 test("replay capture: save glides to replay in Safari", async ({ phone }) => {
     test.skip(process.env.REPLAY_CAPTURE !== "1", "set REPLAY_CAPTURE=1 to capture");
     test.setTimeout(FLICKS * 90_000);
     mkdirSync(OUT, { recursive: true });
     const script = pageScript();
     const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, "-");
-    const day = WHERE === "lane" ? await fillLaneAhead(phone) : undefined;
+    const day = WHERE === "lane" ? await fillLaneAhead(phone, DEPTH) : undefined;
     let before: { changes: Change[]; ending: string } | undefined;
     try {
         for (let flick = 1; flick <= FLICKS; flick++) {

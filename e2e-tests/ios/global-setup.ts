@@ -12,7 +12,8 @@ import { phoneLookUnshadowed, pngSize } from "../../scripts/device-frames.mjs";
 import { writeWebp } from "../../scripts/recording.mjs";
 import { FRAMES, startScreenCapture, type Scene } from "./screen-capture";
 import { APPIUM_PORT } from "./session";
-import { appiumLog } from "./run-files";
+import { activityTrace, appiumLog } from "./run-files";
+import { startActivityTrace } from "./activity-trace";
 import { buildPointingAtLog } from "./wda-build";
 import { driverIsPinned, XCUITEST_VERSION } from "./xcuitest-driver";
 
@@ -187,6 +188,10 @@ export default async function startAppium(): Promise<() => Promise<void>> {
         rmSync(FRAMES, { recursive: true, force: true });
         stopCapture = await startScreenCapture(FRAMES, 600);
     }
+    // Before WebDriverAgent connects too, in case starting it drops the
+    // connection as a screen recording does.
+    mkdirSync(join(REPO, dirname(activityTrace(process.env))), { recursive: true });
+    const stopTrace = await startActivityTrace(process.env.IOS_UDID, join(REPO, activityTrace(process.env)));
     installDriver(process.env);
     buildWebDriverAgent(process.env);
 
@@ -200,11 +205,13 @@ export default async function startAppium(): Promise<() => Promise<void>> {
         await waitForAppium();
     } catch (e) {
         stopAppium(appium);
+        await stopTrace();
         await stopCapture();
         throw e;
     }
     return async () => {
         stopAppium(appium);
+        await stopTrace();
         await stopCapture();
         // A recording's scene.json stays with the frames. Encoding it again on
         // a normal run replaced the README's recording.

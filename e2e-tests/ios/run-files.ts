@@ -17,3 +17,9 @@ export function appiumLog(env: NodeJS.ProcessEnv): string {
     if (!env.RUN_STAMP) throw new Error("RUN_STAMP is not set: run with playwright.ios.config.ts.");
     return `${RUNS}/${env.RUN_STAMP}-appium.log`;
 }
+
+/** The device's CPU and memory over the run, from Instruments. */
+export function activityTrace(env: NodeJS.ProcessEnv): string {
+    if (!env.RUN_STAMP) throw new Error("RUN_STAMP is not set: run with playwright.ios.config.ts.");
+    return `${RUNS}/${env.RUN_STAMP}-activity.trace`;
+}

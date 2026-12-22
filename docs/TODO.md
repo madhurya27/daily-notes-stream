@@ -19,63 +19,38 @@ there is a screen recording of them (D-099).
       changed before it, in `test-results/probe/`.
     - A replay bench is ready (`e2e-tests/ios/replay/`): it saves a glide in
       Obsidian as a page that plays back the stream's changes in Safari. Six
-      uncut glides replayed: 0 of 36 cut, with playback on or off. For a cut
-      glide, see `.dev/hunt.sh` in the glide-cut item.
+      uncut glides replayed: 0 of 36 cut, with playback on or off.
+      `REPLAY_UNTIL_CUT=1` saves a cut glide.
 - [ ] As a long note draws from its end, a Base below the pane's top pushes the
       text up, and the anchor holds the text, which moves the tail and the next
       note down: 128 px in 1 of 8 hard flicks (D-203). With its tail on screen,
       the note could hold its tail instead. On 2026-11-02, 32 runs of two
       four-stroke flicks on an iPad in portrait never moved it 30 px, so wait
       until it shows again.
-- [ ] Find why iOS sometimes stops an iPad glide dead within 300 ms of the lift,
-      in either direction, with or without D-229, with the stream shifted or
-      not. Cuts come in streaks of a few minutes, then none for hours, so a
-      probe run outside a streak rules nothing out. A run that sees one prints
-      it at the end (D-270).
-    - **In a streak, run `.dev/hunt.sh` at once; don't start looking around.**
-      It flicks deep in the stream until iOS cuts a glide, saves that glide and
-      the one before it as replay pages (`e2e-tests/ios/replay/`), then flicks
-      both in Safari, with the stream's changes played back and not. Cut only
-      with playback on: the changes do it, so halve them to find the one. Cut
-      with playback off too: the saved page alone does it. Never cut in Safari:
-      something in Obsidian's app is needed.
-    - Settled by the streak probes (`.dev/zsync-top.spec.ts`,
-      `.dev/zkinds.spec.ts`), retired on 2026-12-21: neither the stream's shift
-      nor a new note at the top ends a glide, since glides with nothing done
-      were cut as often. Deep in the stream, cuts follow Bases, math, tables and
-      code drawing ahead, not plain text.
-    - On 2026-12-21, streaks at about 03:33–03:40 UTC (13 of 41 glides cut) and
-      18:28–18:46 (15 of 89), and 2 of 31 at 21:34, both over math, Bases, a
-      table and code. In the hunt at 19:00 and at 21:39, 0 of 60. 4 of 31 at
-      22:38–22:39, over a Base and over math, Bases, a table and code; the hunt
-      then caught one at its 22nd flick. Replayed in Safari 30 minutes later, it
-      was never cut, nor the glide before it: 0 of 12, playback on or off.
-      Inside a streak, the same check would rule out more.
-    - How often, in 2,046 glides from 2026-11-13 to 12-03: 0.7% over plain text,
-      4% over a Base, 6–12% as math, Bases, a table and code render ahead. 20%
-      after 3 or more frames over 50 ms in the 5 s before the flick, against 5%
-      after fewer. A cut before the day draws fails `stream.spec.ts`'s "glides
-      on as math, Bases, a wide table and code render ahead" (D-191).
-    - Not the page: cut and full glides had the same flick, starting layout and
-      device state, and no scroll write, freeze, scrollable box or second touch
-      before the stop. A log of every script task during three cut glides showed
-      nothing before the stop. Nor the iPad's system log (2026-12-14): nothing
-      in it set cut glides or the streak apart. Recording WebKit's timeline
-      slowed WebKit too much to trust.
-    - In the streak of 2026-12-13, 16:37–16:50, new daily notes created at the
-      top cut 12 of 12 glides toward it, while 36 glides with saves, Bases
-      redrawing or a busy thread cut none. In that of 2026-12-14, 01:03–01:08,
-      glides with no new notes were cut too. In that of 2026-12-14, 09:35–10:00,
-      33 of 142 deep in the stream, nearly all as math, Bases, a table and code
-      drew ahead; holding Bases' redraws (an unmerged branch) did not help.
-    - In that of 2026-12-19, about 14:53, the probe saw no cut in 50 glides near
-      the top, and 2 in 30 deep in the stream, toward a note of math and one of
-      every kind. Both stopped at the lift: the pane never moved after it, and
-      the page changed nothing from the touch to 800 ms after, so nothing had
-      drawn ahead yet. Their touches matched full glides'.
-    - Probes: `.dev/zcut.spec.ts`, `.dev/zsync-top.spec.ts`. Obsidian's reading
-      view of one long note had 0 cuts in 48 (`.dev/zcontrol.spec.ts`), but it
-      loads and adds nothing during a glide, so it is no fair control.
+- [ ] Find why iOS sometimes stops an iPad glide dead within 300 ms of the lift.
+      Cuts come in streaks of a few minutes, then none for hours, so a run
+      outside a streak rules nothing out. A run that sees one prints it at the
+      end (D-270).
+    - **In a streak, run `.dev/hunt.sh` at once.** It flicks the stream and
+      Obsidian's reading view of a plain note in turn
+      (`e2e-tests/ios/trial/control.spec.ts`): a cut in the plain note too means
+      the cause is outside the plugin.
+    - Lead: Apple Intelligence's notification summaries, which load a model onto
+      the Neural Engine. On 2026-12-21, 6 of 29 glides were cut in minutes when
+      it was busy, 8 of 557 when quiet. Not the only cause: two streaks had it
+      quiet. Next, turn off Settings → Notifications → Summarize Notifications,
+      and see whether streaks still come.
+    - Ruled out: the stream's shift, a new note at the top, heavy notes drawing
+      during the glide (a trial on the branch `feat/defer-embeds-in-glides`),
+      scroll writes, scrollable boxes, and any difference in the touch. Some cut
+      strokes never glided at all, with nothing drawn.
+    - Still linked: cuts are likelier with math, Bases, tables or code ahead
+      (6–12% against 0.7% over plain text), and after late frames.
+    - To measure a streak: every iOS run records the iPad's CPU and memory in
+      `test-results/ios-runs/<stamp>-activity.trace`, read with
+      `python3 .dev/activity.py <trace> <HH:MM:SS>`. The iPad's system log needs
+      `sudo /usr/bin/log collect --device-udid <udid> --start "<local time>"`,
+      run in Terminal.
 - [ ] On an iPad, a flick that starts on a Base's toolbar button sometimes never
       scrolls the page: 5 times on 2026-12-13, 4 of them in a row, with nothing
       synced or drawn during the stroke. Every other flick that day started on

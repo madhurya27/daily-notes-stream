@@ -92,7 +92,8 @@ The iPhone, iPad and memory tests run on this Mac.
   tests touch the screen, and then once, at the end.
 - When an iOS run prints "glides cut short with no fault", a streak of cuts has
   begun and lasts only minutes. Run `.dev/hunt.sh` at once, before anything
-  else, as the glide-cut item in `docs/TODO.md` says.
+  else: it flicks the stream and a plain note in turn, to show whether the
+  plugin is needed for a cut.
 - **Look at a change to the screen before you hand it over.** Take screenshots
   with the e2e tests, on desktop and mobile, and look at them. Measurements
   prove that a rule was followed, not that the result looks right.
