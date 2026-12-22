@@ -59,7 +59,6 @@ const ALL_HIDDEN =
     'Every daily note is hidden: each holds only its template. Turn off "Hide empty notes" to show them.';
 
 const NO_NOTE_FOR_DATE = "No daily note on or before that date.";
-const NOT_IN_STREAM = "This note isn't in the stream.";
 
 /**
  * The stream's contents: which notes are loaded, and their blocks. Every change
@@ -469,11 +468,6 @@ export class NoteStream {
      */
     jumpToDate(target: Moment): Promise<void> {
         return this.revealOrTell(() => this.service.indexForDate(target), NO_NOTE_FOR_DATE);
-    }
-
-    /** Scrolls to `file` as a jump does, loading batches until it is in. */
-    show(file: TFile): Promise<void> {
-        return this.revealOrTell(() => this.service.indexOf(file.path), NOT_IN_STREAM);
     }
 
     /**

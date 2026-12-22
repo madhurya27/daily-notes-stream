@@ -1483,7 +1483,8 @@ the average error went from 782px to 224px, and the worst overestimate from
 **Decision:** the target note is rendered off screen, and the jump waits for its
 Bases' queries (`is-loading` removed, one frame later, at most
 `BASES_LOAD_LIMIT_MS`). Then it scrolls once: a jump to the note's top, and a
-search step to the match (`basesLoaded`, `NoteStream.ready`).
+search step to the match (`basesLoaded`, `NoteStream.ready`). Show in stream no
+longer does (D-289).
 
 **Why:** when it scrolled first, a Base showed "0 results" and then filled in,
 on screen. A search step also showed the note's top for two frames before
@@ -5812,3 +5813,26 @@ streak.
 - Replaying a cut glide in Safari (`e2e-tests/ios/replay/`) — it can find only a
   cause in the page, and it ran after the streak had ended: 0 of 12 cut, 30
   minutes later.
+
+## D-289 — Show in stream opens at its note as Back opens at its place (2026-12-21)
+
+**Decision:** changes D-082 for Show in stream. It hands the view a place, the
+note's top at the pane's top, as Back does (D-048). The view scrolls there
+before any note is drawn, then draws the note in place, and its Bases fill in on
+screen. Jumps and search steps while reading still draw their note first.
+
+**Why:** Show in stream drew its note and waited for its Bases before it
+scrolled, so the stream's top showed meanwhile: 4 frames in Chromium, and 1.1 to
+1.3 s on an iPad for a note with 7 Bases. There, the note was far from the top
+of the pane, so it was unloaded once drawn, then drawn again, and its Bases
+loaded twice. Now the iPad shows the note's block from the first frame and its
+text within 300 ms. Obsidian's own reading and editing views also draw the text
+first: those 7 Bases take 400 to 570 ms to fill in there.
+
+**Rejected:**
+
+- Hiding the stream until the move arrives — an empty pane for up to 1.2 s.
+- Keeping the note from being unloaded while it is drawn — the top still shows
+  for about 0.8 s.
+- Not drawing the top notes while the move is on its way — their empty blocks
+  still show for as long.

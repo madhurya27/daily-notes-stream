@@ -312,15 +312,16 @@ export default class DailyNotesStreamPlugin extends Plugin {
     }
 
     /**
-     * Opens the stream as `activateView` does, at `file`. A note the stream
-     * hides gets a notice instead, and the reader stays on it.
+     * Opens the stream as `activateView` does, at the top of `file`, as Back
+     * opens it at a place (D-289). A note the stream hides gets a notice
+     * instead, and the reader stays on it.
      */
     private async showInStream(file: TFile, pane: PaneType | boolean = false) {
         if (!(await this.streamNotes.belongs(file))) {
             new Notice(HIDDEN_NOTE);
             return;
         }
-        await this.activateView(pane, { note: file.path });
+        await this.activateView(pane, { place: { path: file.path, offset: 0 } });
     }
 
     /**

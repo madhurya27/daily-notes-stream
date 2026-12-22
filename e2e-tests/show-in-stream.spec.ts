@@ -64,6 +64,31 @@ test.describe("show in stream", () => {
         expect(await page.evaluate(() => window.app.workspace.getActiveFile()?.path)).toBe(OLDEST);
     });
 
+    // It opens at the note as Back opens at its place, so the notes at the top
+    // are never shown on the way (D-289).
+    test("shows the stream only at the note", async ({ obsidian }) => {
+        const { page } = obsidian;
+        await openNote(page, OLDEST);
+
+        const firstNotes = await page.evaluate(async () => {
+            const seen: string[] = [];
+            window.app.commands.executeCommandById("daily-notes-stream:show-in-stream");
+            for (let frame = 0; frame < 60; frame++) {
+                await new Promise((resolve) => requestAnimationFrame(resolve));
+                const pane = document.querySelector(".daily-notes-stream-container")?.parentElement;
+                if (!pane) continue;
+                const paneTop = window.visibleTop(pane);
+                const first = [...pane.querySelectorAll<HTMLElement>(".daily-note-block")].find(
+                    (block) => block.getBoundingClientRect().bottom > paneTop
+                );
+                if (first) seen.push(first.dataset.sourcePath!);
+            }
+            return [...new Set(seen)];
+        });
+
+        expect(firstNotes).toEqual([OLDEST]);
+    });
+
     test("offers it in the file explorer's menu, and opens the stream there", async ({ obsidian }) => {
         const { page } = obsidian;
         // A native menu (the macOS default) is never in the DOM, so it cannot

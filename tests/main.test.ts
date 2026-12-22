@@ -833,7 +833,7 @@ describe("DailyNotesStreamPlugin — show in stream", () => {
         command(plugin).checkCallback!(false);
         await flushPromises();
 
-        expect(activate).toHaveBeenCalledWith(false, { note: shown });
+        expect(activate).toHaveBeenCalledWith(false, { place: { path: shown, offset: 0 } });
     });
 
     it("adds an item to the menu of a daily note, and none to other notes", async () => {
@@ -861,11 +861,11 @@ describe("DailyNotesStreamPlugin — show in stream", () => {
 
         item!.click();
         await flushPromises();
-        expect(activate).toHaveBeenLastCalledWith(false, { note: shown });
+        expect(activate).toHaveBeenLastCalledWith(false, { place: { path: shown, offset: 0 } });
 
         item!.click(new MouseEvent("click", { metaKey: true }));
         await flushPromises();
-        expect(activate).toHaveBeenLastCalledWith("tab", { note: shown });
+        expect(activate).toHaveBeenLastCalledWith("tab", { place: { path: shown, offset: 0 } });
     });
 
     it("logs when activation fails instead of leaving an unhandled rejection", async () => {
@@ -906,9 +906,11 @@ describe("DailyNotesStreamPlugin — activateView", () => {
         const leaf = makeLeaf(app);
         app.workspace.getLeaf.mockReturnValue(leaf);
 
-        await plugin.activateView(false, { note: "Notes/2025-01-02.md" });
+        await plugin.activateView(false, { place: { path: "Notes/2025-01-02.md", offset: 0 } });
 
-        expect(leaf.setViewState).toHaveBeenCalledWith(expect.anything(), { note: "Notes/2025-01-02.md" });
+        expect(leaf.setViewState).toHaveBeenCalledWith(expect.anything(), {
+            place: { path: "Notes/2025-01-02.md", offset: 0 },
+        });
     });
 
     it("opens in the pane it is asked for", async () => {

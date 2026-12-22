@@ -192,15 +192,12 @@ describe("DailyNotesStreamView — the note being read", () => {
 
     // The stream starts at the top, then moves to the place it was handed. The
     // notes it passes on the way are not the reader's (D-254).
-    it.each([
-        ["Back's place", { place: { path: note.path, offset: 0 } }, "restorePlace"],
-        ["Show in stream's note", { note: note.path }, "show"],
-    ] as const)("names no note while moving to %s, then names it at once", async (_, state, move) => {
+    it("names no note while moving to the place it was handed, then names it at once", async () => {
         const { view, titleEl } = await openView();
         let arrive!: () => void;
-        vi.spyOn(view["stream"], move).mockReturnValue(new Promise<void>((resolve) => (arrive = resolve)));
+        vi.spyOn(view["stream"], "restorePlace").mockReturnValue(new Promise<void>((resolve) => (arrive = resolve)));
 
-        view.setEphemeralState(state);
+        view.setEphemeralState({ place: { path: note.path, offset: 0 } });
         await vi.advanceTimersByTimeAsync(0);
         vi.mocked(view["stream"].window.onLayoutMoved).mock.calls[0]![0]();
         vi.advanceTimersByTime(SCROLL_IDLE_MS);
@@ -211,7 +208,7 @@ describe("DailyNotesStreamView — the note being read", () => {
         expect(titleEl.textContent).toBe("2026-03-11");
     });
 
-    it.each([{}, { note: 3 }])("starts no move for a state that hands over nothing: %o", async (state) => {
+    it.each([{}, { place: "top" }])("starts no move for a state that hands over nothing: %o", async (state) => {
         const { view, heard } = await openView();
         vi.advanceTimersByTime(SCROLL_IDLE_MS);
         const opened = heard.length;

@@ -137,6 +137,7 @@ function placeholder(path: string): HTMLElement {
 }
 
 const note = (date: string) => new TFile(`Notes/${date}.md`);
+const dayOf = (file: TFile) => moment(file.basename, "YYYY-MM-DD", true);
 
 /** `count` notes, newest first, one per day back from 2025-01-30. */
 function makeNotes(count = 30): TFile[] {
@@ -459,17 +460,6 @@ describe("notes checked after the first batch", () => {
         await flushPromises();
         release();
         await jumped;
-
-        expect(block.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
-    });
-
-    it("shows a note, once every note is checked", async () => {
-        const block = target(notes[13]!);
-
-        const showing = stream.show(notes[13]!);
-        await flushPromises();
-        release();
-        await showing;
 
         expect(block.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
     });
@@ -1872,46 +1862,6 @@ describe("jumping to a date", () => {
     });
 });
 
-describe("showing a note", () => {
-    let notes: TFile[];
-
-    beforeEach(async () => {
-        HTMLElement.prototype.scrollIntoView = vi.fn();
-        notes = makeNotes(25);
-        await listed(...notes);
-    });
-
-    it("loads through the note and scrolls it to the top of the view", async () => {
-        const target = placeholder(notes[14]!.path);
-        target.scrollIntoView = vi.fn();
-        noteWindow.add.mockImplementation((f: TFile) => (f === notes[14] ? target : placeholder(f.path)));
-
-        await stream.show(notes[14]!);
-
-        expect(service.streamLength).toBe(20);
-        expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
-        expect(Notice.shown).toEqual([]);
-    });
-
-    it("notices and scrolls nowhere when the note is not in the stream", async () => {
-        await stream.show(new TFile("Notes/2025-01-31.md"));
-
-        expect(HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled();
-        expect(Notice.shown).toEqual(["This note isn't in the stream."]);
-    });
-
-    it("notices when the note was renamed before its block caught up", async () => {
-        await stream.loadMoreNotes();
-        renameInPlace(notes[3]!, "Notes/Renamed.md");
-        vi.spyOn(service, "indexOf").mockReturnValue(3);
-
-        await stream.show(notes[3]!);
-
-        expect(HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled();
-        expect(Notice.shown).toEqual(["This note isn't in the stream."]);
-    });
-});
-
 describe("showing a day", () => {
     let notes: TFile[];
 
@@ -2502,7 +2452,7 @@ describe("what a search moves through", () => {
         it("keeps a note a jump went to", async () => {
             HTMLElement.prototype.scrollIntoView = vi.fn();
             await scrolled();
-            await stream.show(notes[3]!);
+            await stream.showDay(dayOf(notes[3]!));
 
             stream.hold(notes[1]!);
 
@@ -2582,7 +2532,7 @@ describe("what a search moves through", () => {
             Object.defineProperties(pane, { scrollHeight: { value: 20_000 }, clientHeight: { value: 800 } });
             pane.scrollTop = 5000;
             stack(-400);
-            await stream.show(notes[3]!);
+            await stream.showDay(dayOf(notes[3]!));
         }
 
         it("is the note being read, whatever is under the line", async () => {
@@ -2599,7 +2549,7 @@ describe("what a search moves through", () => {
             await stream.loadMoreNotes();
             stack(-400);
 
-            await stream.show(notes[3]!);
+            await stream.showDay(dayOf(notes[3]!));
 
             expect(read).toBe(notes[3]);
         });
@@ -2639,18 +2589,17 @@ describe("what a search moves through", () => {
             expect(stream.readingNote()).toBe(notes[5]);
         });
 
-        // It tells the reader so, and moves nothing.
         it("stays for a jump that finds no note", async () => {
             await jumped();
 
-            await stream.show(new TFile("Notes/2024-06-01.md"));
+            await stream.showDay(moment("2024-06-01"));
 
             expect(stream.readingNote()).toBe(notes[3]);
         });
 
         it("is not taken from a jump the reader moved away from before it scrolled", async () => {
             await jumped();
-            const jump = stream.show(notes[5]!);
+            const jump = stream.showDay(dayOf(notes[5]!));
             stream.onWheel();
             noteWindow.readerStep.mockReturnValue(30);
             stream.onScroll();

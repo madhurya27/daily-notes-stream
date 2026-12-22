@@ -96,9 +96,6 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
      */
     // Stryker disable next-line StringLiteral: only "open" and "closed" are ever compared.
     private lifecycle: "opening" | "open" | "closed" = "opening";
-    /** Whether the stream opened: false once closed before it could. */
-    private readonly opened: Promise<boolean>;
-    private settleOpening!: (opened: boolean) => void;
     /**
      * How many moves to a place handed over on opening are still on their way.
      * The notes they pass are not the reader's (D-254).
@@ -117,7 +114,6 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         private readonly service: DailyNoteService
     ) {
         super(leaf);
-        this.opened = new Promise((resolve) => (this.settleOpening = resolve));
         this.plugin = plugin;
         this.collapsible = new CollapsibleManager(plugin.collapseStore);
         const highlighter = new SearchHighlighter();
@@ -323,7 +319,6 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         this.stream.open(this.contentEl, streamContainerEl);
         this.newestAbove.start();
         this.lifecycle = "open";
-        this.settleOpening(true);
         this.reading.announceSoon();
         this.readNotesWhileIdle();
     }
@@ -361,19 +356,12 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
     }
 
     /**
-     * Back hands over a place, and Show in stream a note's path, as the view
-     * opens.
+     * Back and Show in stream hand over a place as the view opens (D-289).
      */
     setEphemeralState(state: unknown): void {
         super.setEphemeralState(state);
-        const { place, note } = (state ?? {}) as { place?: unknown; note?: unknown };
+        const { place } = (state ?? {}) as { place?: unknown };
         if (isStreamPlace(place)) this.moveTo(() => this.stream.restorePlace(place));
-        else if (typeof note === "string") this.moveTo(() => this.showOnceOpen(note));
-    }
-
-    private async showOnceOpen(path: string): Promise<void> {
-        const file = this.app.vault.getFileByPath(path);
-        if (file && (await this.opened)) await this.stream.show(file);
     }
 
     /**
@@ -403,7 +391,6 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
 
     async onClose() {
         this.lifecycle = "closed";
-        this.settleOpening(false);
         this.stream.close();
     }
 

@@ -192,7 +192,8 @@ the stream stops rendering, and `keepInPlace` keeps a centered match in place
 while Bases fill in. A jump or search step first draws its whole note, with its
 Bases filled in (D-082). A jump starts in `jump-to-date-modal.ts`, which lists
 the dates of the vault's notes in the vault's own date format. Show in stream
-starts in `main.ts`, from a note (D-218).
+starts in `main.ts`, from a note (D-218), and hands the view the note's top as a
+place, as Back does (D-289).
 
 Editing opens a note at the text being read (D-268). `reading-spot.ts` finds
 that text in the note's source, read in the stream's queue, and

@@ -54,6 +54,18 @@ describe("DailyNotesStreamView — view API", () => {
         expect(restorePlace).toHaveBeenCalledWith(place);
     });
 
+    it("logs a place it could not return to", async () => {
+        const failure = new Error("gone");
+        vi.spyOn(view["stream"], "restorePlace").mockRejectedValue(failure);
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        view.setEphemeralState({ place: { path: "Notes/2025-01-05.md", offset: 0 } });
+        await flushPromises();
+
+        expect(logged).toHaveBeenCalledWith("DailyNotesStream: Failed to move to a place", failure);
+        logged.mockRestore();
+    });
+
     // The plugin now remembers heights (ADR 0010). A history entry from before
     // still contains them.
     it("returns to a place an earlier version kept heights with", () => {
