@@ -14,9 +14,6 @@ export const PANE_PX = 800;
 
 const WIDTH_PX = 400;
 
-/** The most rounds of resize reports in one frame. */
-const MAX_ROUNDS = 10;
-
 /** Gives `el` a height of its own, instead of the sum of its children's. */
 export function setHeight(el: HTMLElement, px: number): void {
     el.dataset.px = String(px);
@@ -200,18 +197,29 @@ class HeightObserver {
         this.heights.clear();
     }
 
-    /** Reports what changed size. Returns whether anything did. */
-    deliver(): boolean {
-        const entries: ResizeObserverEntry[] = [];
-        for (const [target, was] of this.heights) {
-            const { height } = target.getBoundingClientRect();
-            if (height === was) continue;
-            this.heights.set(target, height);
-            entries.push({ target } as ResizeObserverEntry);
-        }
-        if (entries.length > 0) this.report(entries, this);
-        return entries.length > 0;
+    /**
+     * What changed size since it was last reported, and is nested deeper than
+     * `depth`.
+     */
+    changedBelow(depth: number): Element[] {
+        return [...this.heights]
+            .filter(([el, was]) => depthOf(el) > depth && el.getBoundingClientRect().height !== was)
+            .map(([el]) => el);
     }
+
+    deliver(changed: Element[]): void {
+        for (const el of changed) this.heights.set(el, el.getBoundingClientRect().height);
+        this.report(
+            changed.map((target) => ({ target }) as ResizeObserverEntry),
+            this
+        );
+    }
+}
+
+function depthOf(el: Element): number {
+    let depth = 0;
+    for (let at = el.parentElement; at; at = at.parentElement) depth++;
+    return depth;
 }
 
 /** A pane in the document, laid out and drawn while fake timers run. */
@@ -223,6 +231,11 @@ export class FakeLayout {
     /** The scroll changed since the last frame, which has not said so yet. */
     private scrollUnheard = false;
     private readonly painted: (() => void)[] = [];
+    /**
+     * In how many frames a resize was left for the next one, which WebKit logs
+     * as an error.
+     */
+    lateFrames = 0;
 
     /** `scrolled` hears each scroll set, by the stream or by the reader. */
     constructor(
@@ -291,10 +304,26 @@ export class FakeLayout {
             this.scrollUnheard = false;
             this.pane.dispatchEvent(new Event("scroll"));
         }
-        for (let round = 0; round < MAX_ROUNDS; round++)
-            if (![...this.resizes].map((observer) => observer.deliver()).includes(true)) break;
+        this.deliverResizes();
         for (const read of this.painted) read();
         for (const observer of [...this.intersections]) observer.deliver();
+    }
+
+    /**
+     * As a browser does: each round reports only what is nested deeper than
+     * everything the round before reported, so the rounds end.
+     */
+    private deliverResizes(): void {
+        const changedBelow = (depth: number) =>
+            [...this.resizes]
+                .map((observer) => ({ observer, changed: observer.changedBelow(depth) }))
+                .filter(({ changed }) => changed.length > 0);
+        let depth = -1;
+        for (let round = changedBelow(depth); round.length > 0; round = changedBelow(depth)) {
+            depth = Math.min(...round.flatMap(({ changed }) => changed.map(depthOf)));
+            for (const { observer, changed } of round) observer.deliver(changed);
+        }
+        if (changedBelow(-1).length > 0) this.lateFrames++;
     }
 
     /** A stream that got shorter pulls the scroll back to its end. */

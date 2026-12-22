@@ -373,10 +373,6 @@ test("a step to a far note full of Bases draws it once", async ({ phone }) => {
         await search(phone, WORD);
 
         expect(await phone.run(() => (window as unknown as { draws: number }).draws)).toBe(1);
-        // A known problem of its own, in docs/TODO.md, with or without D-296.
-        // Read here, so the check after each test finds only other errors.
-        const errors = await phone.consoleErrors();
-        expect(errors.filter((text) => !text.includes("undelivered notifications"))).toEqual([]);
     } finally {
         await phone.restoreNote(path, original);
     }

@@ -111,6 +111,11 @@ export interface StreamLayout {
      * it, and the scroll anchor's place still holds.
      */
     streamScrolled(): void;
+    /**
+     * `listener` hears each change in a note's height, in the task that made
+     * it. Returns a function that stops it.
+     */
+    onLayoutMoved(listener: () => void): () => void;
 }
 
 /**
@@ -177,15 +182,18 @@ export async function scrollIntoPlace(
  * until nothing changes for `SETTLE_MS`. Returns a function that stops sooner,
  * which the reader moving the pane must call. A Base fills in after it is
  * drawn, which `scrollIntoPlace` does not count, and a Base above `match`
- * pushes it off screen. It is put back in the same frame it moved, because a
- * resize is reported before the frame is painted.
+ * pushes it off screen. It is put back in the same frame it moved: the note
+ * window tells of a note's new height as it sets it, and a resize is reported
+ * before the frame is painted. The stream itself is not observed: a note
+ * re-pinned in a resize report would resize it too late for that frame, which
+ * WebKit logs as an error (D-297).
  */
 export function keepInPlace(
     match: Range,
     scrollEl: HTMLElement,
     stream: HTMLElement,
     timers: ViewTimers,
-    layout: Pick<StreamLayout, "streamScrolled">
+    layout: Pick<StreamLayout, "streamScrolled" | "onLayoutMoved">
 ): () => void {
     // A match's text is always in an element.
     const holder = match.startContainer.parentElement!;
@@ -194,19 +202,21 @@ export function keepInPlace(
         timers.cancel(settle);
         settle = timers.start(letGo, SETTLE_MS);
     };
-    const observer = new ResizeObserver(() => {
+    const recenter = () => {
         if (!holder.isConnected) return letGo();
         if (Math.abs(offsetFromCenter(match, scrollEl)) > SCROLL_TOLERANCE_PX) {
             center(match, scrollEl);
             layout.streamScrolled();
         }
         waitForStill();
-    });
+    };
+    const observer = new ResizeObserver(recenter);
+    const stopListening = layout.onLayoutMoved(recenter);
     function letGo(): void {
         timers.cancel(settle);
         observer.disconnect();
+        stopListening();
     }
-    observer.observe(stream);
     for (const above of aboveInBlock(holder, stream)) observer.observe(above);
     waitForStill();
     return letGo;
@@ -215,7 +225,7 @@ export function keepInPlace(
 /**
  * The elements above `el` inside its block. While a note's height is held, a
  * Base filling in inside it changes nothing outside the note, so these are
- * watched. The blocks above change the stream's size, which is watched too.
+ * watched. The note window tells of the blocks above.
  */
 function aboveInBlock(el: Element, stream: HTMLElement): Element[] {
     const above: Element[] = [];

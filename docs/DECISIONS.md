@@ -5986,3 +5986,28 @@ Bases loaded twice: in 3 of 3 steps on an iPad to a note with 7 Bases.
   the match is centered (D-082).
 - A longer wait before any note is unloaded — it only moves the limit, and keeps
   more notes drawn (D-032).
+
+## D-297 — A centered match listens for height changes, and does not observe the stream (2026-12-22)
+
+**Decision:** `keepInPlace` hears that a note changed height from
+`NoteWindowManager.onLayoutMoved`, which now takes several listeners and also
+tells of a note added. It still observes what is above the match in its own
+note.
+
+**Why:** it observed the stream's size. When a note's content changed size, the
+note was re-pinned in that resize report, which resized the stream. The stream
+is above the content in the DOM, so the browser left its report for the next
+frame, and WebKit logged "ResizeObserver loop completed with undelivered
+notifications". On an iPad, a search step to a note with 7 Bases logged it in 8
+of 8 runs of its test before, and in 0 of 5 after. The scroll anchor stopped
+observing pinned notes for the same reason (`SizeWatch.pinned`).
+
+**Nothing is missed:** a note keeps its placeholder's fixed height while it is
+drawn, and is pinned in the task that ends the draw. After that, only a re-pin
+changes its height (ADR 0013), and each one that does tells the listeners.
+
+**Rejected:**
+
+- Ignoring the error in the tests — the match was checked again a frame late.
+- Centering again in the next frame — the match would show out of place for one
+  frame.

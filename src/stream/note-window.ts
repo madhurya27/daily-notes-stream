@@ -146,12 +146,12 @@ export class NoteWindowManager {
      * Rendering or unloading a note moves everything below it. Above the pane,
      * that would move the reader's place.
      */
-    private readonly anchor = new ScrollAnchor(this.timers, () => this.layoutListener());
+    private readonly anchor = new ScrollAnchor(this.timers, () => this.tellListeners());
     /**
      * Told whenever the anchor is told that heights moved, and when it hands
      * its shift to the scroll.
      */
-    private layoutListener: () => void = () => {};
+    private readonly layoutListeners = new Set<() => void>();
     private scrollRoot: HTMLElement | null = null;
     private stream: HTMLElement | null = null;
     /** The scroll position last heard, and which way it last moved. */
@@ -508,15 +508,20 @@ export class NoteWindowManager {
     /**
      * `listener` hears each change in a note's height, in the task the anchor
      * hears it, and the anchor handing its shift to the scroll, which can move
-     * what shows with no scroll event. Replaces the last listener.
+     * what shows with no scroll event. Returns a function that stops it.
      */
-    onLayoutMoved(listener: () => void): void {
-        this.layoutListener = listener;
+    onLayoutMoved(listener: () => void): () => void {
+        this.layoutListeners.add(listener);
+        return () => void this.layoutListeners.delete(listener);
     }
 
     private heightsMoved(): void {
         this.anchor.resized();
-        this.layoutListener();
+        this.tellListeners();
+    }
+
+    private tellListeners(): void {
+        for (const listener of this.layoutListeners) listener();
     }
 
     get layoutChanges(): number {
@@ -551,10 +556,12 @@ export class NoteWindowManager {
 
     /**
      * Runs `add`, which adds a note, keeping the note at the pane's very top in
-     * place where the platform would not (D-274).
+     * place where the platform would not (D-274). What is below the new note
+     * moved, which nothing else tells the listeners.
      */
     keepingTop(add: () => void): void {
         this.anchor.keepingTop(add);
+        this.heightsMoved();
     }
 
     /**

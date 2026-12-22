@@ -180,7 +180,7 @@ export function makeStubbedView(app: object = makeApp()) {
             forgetHeights: vi.fn(),
             handOver: vi.fn(),
             layoutChanges: 0,
-            onLayoutMoved: vi.fn(),
+            onLayoutMoved: vi.fn(() => () => {}),
             clock: new StillClock(view["timers"], () => view.contentEl.scrollTop),
         }),
     });

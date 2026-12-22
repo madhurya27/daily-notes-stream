@@ -1360,6 +1360,36 @@ describe("NoteWindowManager after the pane's width changes", () => {
         expect(listener).toHaveBeenCalledOnce();
     });
 
+    // The view and a match kept in place both listen.
+    it("tells each listener until it stops listening", () => {
+        const { manager } = makeManager();
+        const [stays, stops] = [vi.fn(), vi.fn()];
+        manager.onLayoutMoved(stays);
+        const stop = manager.onLayoutMoved(stops);
+
+        manager.remove(manager.add(FILE));
+        stop();
+        manager.remove(manager.add(FILE));
+
+        expect(stays).toHaveBeenCalledTimes(2);
+        expect(stops).toHaveBeenCalledTimes(1);
+    });
+
+    it("tells the anchor and its listeners that a note added moved what is below it", () => {
+        const { manager } = makeManager();
+        const told = vi.spyOn(ScrollAnchor.prototype, "resized");
+        onTestFinished(() => told.mockRestore());
+        const add = vi.fn();
+        const listener = vi.fn(() => expect(add).toHaveBeenCalledOnce());
+        manager.onLayoutMoved(listener);
+        told.mockClear();
+
+        manager.keepingTop(add);
+
+        expect(told).toHaveBeenCalledOnce();
+        expect(listener).toHaveBeenCalledOnce();
+    });
+
     it("adds a note through the anchor's keeping of the top", () => {
         const { manager } = makeManager();
         const kept = vi.spyOn(ScrollAnchor.prototype, "keepingTop");

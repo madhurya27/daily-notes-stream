@@ -63,6 +63,7 @@ vi.mock("../../src/stream/note-window", () => ({
         onWheel = vi.fn();
         refresh = vi.fn().mockResolvedValue(undefined);
         streamScrolled = vi.fn();
+        onLayoutMoved = vi.fn(() => () => {});
         readerStep = vi.fn(() => 0);
         handOver = vi.fn();
         // As the real one: what is owed goes into the scroll first.
@@ -1882,11 +1883,17 @@ describe("showing a day", () => {
 describe("what a search moves through", () => {
     let notes: TFile[];
     const observers: { callback: () => void; disconnected: boolean }[] = [];
-    /** Reports a resize to every observer that is still connected. */
-    const resized = () => observers.filter((o) => !o.disconnected).forEach((o) => o.callback());
+    const listeners = new Set<() => void>();
+    /** A note changed height, which the window tells whoever listens. */
+    const resized = () => listeners.forEach((listener) => listener());
 
     beforeEach(async () => {
         observers.length = 0;
+        listeners.clear();
+        noteWindow.onLayoutMoved.mockImplementation((listener) => {
+            listeners.add(listener);
+            return () => void listeners.delete(listener);
+        });
         vi.stubGlobal(
             "ResizeObserver",
             class {
@@ -2226,6 +2233,7 @@ describe("what a search moves through", () => {
             // If it were also kept in place, it would pull the pane to it first
             // on every resize.
             expect(observers.filter((o) => !o.disconnected)).toHaveLength(1);
+            expect(listeners.size).toBe(1);
         });
 
         it("is let go once the reader touches the pane", () => {

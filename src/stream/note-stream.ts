@@ -719,6 +719,7 @@ export class NoteStream {
         drain: () => this.enqueue(async () => {}),
         moveScroll: (move) => this.window.moveScroll(move),
         streamScrolled: () => this.window.streamScrolled(),
+        onLayoutMoved: (listener) => this.window.onLayoutMoved(listener),
     };
 
     /**

@@ -278,6 +278,7 @@ describe("scrollIntoPlace", () => {
             drain: vi.fn().mockResolvedValue(undefined),
             moveScroll: vi.fn((move: () => void) => move()),
             streamScrolled: vi.fn(),
+            onLayoutMoved: vi.fn(() => () => {}),
         };
     }
 
@@ -472,8 +473,7 @@ describe("keepInPlace", () => {
     }
     // A real observer only reports what it observes, and nothing once it is
     // disconnected.
-    const resized = (el: Element = stream) =>
-        FakeResizeObserver.last.observed.has(el) && FakeResizeObserver.last.callback();
+    const resized = (el: Element) => FakeResizeObserver.last.observed.has(el) && FakeResizeObserver.last.callback();
 
     const pane = document.createElement("div");
     pane.getBoundingClientRect = () => ({ top: 0, bottom: 800 }) as DOMRect;
@@ -481,7 +481,16 @@ describe("keepInPlace", () => {
     pane.appendChild(stream);
     document.body.appendChild(pane);
 
-    const layout = { streamScrolled: vi.fn() };
+    const listeners = new Set<() => void>();
+    const layout = {
+        streamScrolled: vi.fn(),
+        onLayoutMoved: (listener: () => void) => {
+            listeners.add(listener);
+            return () => void listeners.delete(listener);
+        },
+    };
+    /** A note in the stream changed height. */
+    const moved = () => listeners.forEach((listener) => listener());
 
     /**
      * A match 20px tall in the text of `holder`, centered at `center.at`, which
@@ -498,6 +507,7 @@ describe("keepInPlace", () => {
         vi.useFakeTimers();
         vi.stubGlobal("ResizeObserver", FakeResizeObserver);
         layout.streamScrolled.mockClear();
+        listeners.clear();
         pane.scrollTop = 0;
     });
     afterEach(() => {
@@ -506,12 +516,12 @@ describe("keepInPlace", () => {
     });
 
     // A Base above the match fills in after the match was centered.
-    it("centers it again when the stream grows above it", () => {
+    it("centers it again when a note above it grows", () => {
         const center = { at: 400 };
         keepInPlace(match(center), pane, stream, new ViewTimers(), layout);
 
         center.at = 6400;
-        resized();
+        moved();
 
         expect(pane.scrollTop).toBe(6000);
     });
@@ -522,7 +532,7 @@ describe("keepInPlace", () => {
         keepInPlace(match(center), pane, stream, new ViewTimers(), layout);
 
         center.at = 6400;
-        resized();
+        moved();
 
         expect(layout.streamScrolled).toHaveBeenCalledOnce();
     });
@@ -530,7 +540,7 @@ describe("keepInPlace", () => {
     it("says nothing when it did not scroll", () => {
         keepInPlace(match({ at: 400 }), pane, stream, new ViewTimers(), layout);
 
-        resized();
+        moved();
 
         expect(layout.streamScrolled).not.toHaveBeenCalled();
     });
@@ -567,13 +577,13 @@ describe("keepInPlace", () => {
         resized(base);
 
         expect(pane.scrollTop).toBe(900);
-        expect([...FakeResizeObserver.last.observed]).toEqual([stream, base]);
+        expect([...FakeResizeObserver.last.observed]).toEqual([base]);
     });
 
     it("leaves it alone while it is still in place", () => {
         keepInPlace(match({ at: 401 }), pane, stream, new ViewTimers(), layout);
 
-        resized();
+        moved();
 
         expect(pane.scrollTop).toBe(0);
     });
@@ -581,12 +591,14 @@ describe("keepInPlace", () => {
     it("leaves it alone within two pixels of its place", () => {
         keepInPlace(match({ at: 402 }), pane, stream, new ViewTimers(), layout);
 
-        resized();
+        moved();
 
         expect(pane.scrollTop).toBe(0);
     });
 
-    it("watches the stream and what lies above it in its note, nothing beyond", () => {
+    // A note re-pinned in a round of reports resizes the stream too late for
+    // it, which WebKit logs as an error (D-297).
+    it("watches what lies above it in its note, and not the stream", () => {
         const block = stream.createDiv({ cls: "daily-note-block" });
         const section = block.createDiv();
         const base = section.createDiv();
@@ -594,7 +606,7 @@ describe("keepInPlace", () => {
 
         keepInPlace(match({ at: 400 }, heading), pane, stream, new ViewTimers(), layout);
 
-        expect([...FakeResizeObserver.last.observed]).toEqual([stream, base]);
+        expect([...FakeResizeObserver.last.observed]).toEqual([base]);
     });
 
     it("lets go once the stream is still", () => {
@@ -603,13 +615,14 @@ describe("keepInPlace", () => {
         vi.advanceTimersByTime(SETTLE_MS);
 
         expect(FakeResizeObserver.last.disconnected).toBe(true);
+        expect(listeners.size).toBe(0);
     });
 
-    it("keeps holding while the stream keeps resizing", () => {
+    it("keeps holding while notes keep changing height", () => {
         keepInPlace(match({ at: 400 }), pane, stream, new ViewTimers(), layout);
 
         vi.advanceTimersByTime(SETTLE_MS - 1);
-        resized();
+        moved();
         vi.advanceTimersByTime(SETTLE_MS - 1);
 
         expect(FakeResizeObserver.last.disconnected).toBe(false);
@@ -621,6 +634,7 @@ describe("keepInPlace", () => {
         stop();
 
         expect(FakeResizeObserver.last.disconnected).toBe(true);
+        expect(listeners.size).toBe(0);
         expect(vi.getTimerCount()).toBe(0);
     });
 
@@ -631,9 +645,10 @@ describe("keepInPlace", () => {
 
         holder.remove();
         center.at = 6400;
-        resized();
+        moved();
 
         expect(pane.scrollTop).toBe(0);
         expect(FakeResizeObserver.last.disconnected).toBe(true);
+        expect(listeners.size).toBe(0);
     });
 });

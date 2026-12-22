@@ -15,15 +15,18 @@ describe("a search step to a note far down the stream, on iOS", () => {
     let status: string;
     /** How long the match's own Base, above the match, takes to fill in. */
     let fillsMs: number;
+    /** How tall the other notes' Bases fill in. */
+    let othersPx: number;
 
     beforeEach(async () => {
         vi.useFakeTimers();
         actAsIos();
         fillsMs = BASE_FILLS_MS;
+        othersPx = 400;
         const highlighter = new SearchHighlighter();
         open = await openStream({
             notes,
-            shapeOf: (file) => ({ text: 600, base: 400, ...(file === target && { fillsMs }) }),
+            shapeOf: (file) => ({ text: 600, ...(file === target ? { base: 400, fillsMs } : { base: othersPx }) }),
             remembered: () => 1000,
             highlighter,
         });
@@ -59,10 +62,12 @@ describe("a search step to a note far down the stream, on iOS", () => {
 
     // The step stops waiting for a Base after `BASES_LOAD_LIMIT_MS`.
     it.each([
-        ["the Bases around it fill in", BASE_FILLS_MS],
-        ["a slow Base above it fills in", BASES_LOAD_LIMIT_MS + 200],
-    ])("keeps the match centered in every frame while %s", async (_, ms) => {
+        ["the Bases around it fill in", BASE_FILLS_MS, 400],
+        ["the notes around it grow past the heights remembered", BASE_FILLS_MS, 700],
+        ["a slow Base above it fills in", BASES_LOAD_LIMIT_MS + 200, 400],
+    ])("keeps the match centered in every frame while %s", async (_, ms, px) => {
         fillsMs = ms;
+        othersPx = px;
         const seen = new Set<number>();
         open.layout.onPaint(() => {
             if (open.pane.scrollTop > 0) seen.add(offCenter());
@@ -73,5 +78,18 @@ describe("a search step to a note far down the stream, on iOS", () => {
 
         expect(status).toBe("1 / 1");
         expect([...seen]).toEqual([0]);
+    });
+
+    // Watching the stream for that, a note re-pinned in a round of resize
+    // reports resized it too late for the round, which WebKit logs as an error
+    // (D-297).
+    it("resizes nothing too late for its frame as the notes around the match grow", async () => {
+        othersPx = 700;
+
+        void search.next();
+        await vi.advanceTimersByTimeAsync(3_000);
+
+        expect(open.stream.blockOf(notes[24]!)!.getBoundingClientRect().height).toBe(1300);
+        expect(open.layout.lateFrames).toBe(0);
     });
 });
