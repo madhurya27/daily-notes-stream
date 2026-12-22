@@ -11,6 +11,9 @@ export default defineConfig({
         // A run stops at its first failure. --bail=0 keeps going. Stryker sets
         // its own value (D-141).
         bail: 1,
+        // Tests that check the layout at every pixel or frame take about a
+        // second on a Mac, and one took over the default 5 seconds on CI.
+        testTimeout: 20_000,
         coverage: {
             provider: "v8",
             include: ["src/**/*.ts"],
