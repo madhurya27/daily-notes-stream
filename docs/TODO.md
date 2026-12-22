@@ -111,11 +111,6 @@ last, once the others are fixed.
 
 How the checks run, not the plugin.
 
-- [ ] Save each `test:*` script's full output to `.dev/logs/<script>-<time>.log`
-      by default, still shown in the terminal, so no run overwrites another's
-      log. Playwright already keeps each run's report and artifacts apart; the
-      log adds the build and type check before it, and a run stopped before its
-      report. Not on CI.
 - [ ] Decide whether `NoteWindowManager` should stay quiet on a resize report
       where nothing changed. A browser's `ResizeObserver` reports each element
       once as it starts watching it, so after notes are drawn and pinned, the

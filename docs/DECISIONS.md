@@ -5927,3 +5927,27 @@ the pane went from 696 to 213 px, with and without the recalculation:
   the next resize.
 - Ignoring every resize that only shortens the pane — a pane split for good
   would keep notes drawn too far away.
+
+## D-294 — Every test script saves its full output (2026-12-22)
+
+**Decision:** each `test` and `test:*` script runs through
+`scripts/test-log.mjs`, which copies what it prints to
+`.dev/logs/<script>-<start time>.log` as well as the terminal. A Playwright
+run's log and report share the same time. CI writes no log.
+
+**Why:** a failure should be read from the first run, not from a second one.
+Playwright's report leaves out the build and type check before it, and is
+missing when a run is stopped early.
+
+**Cost:** the tests write to a pipe instead of the terminal, so progress that
+redraws in place is printed as plain lines. Logs are deleted by hand.
+
+**Rejected:**
+
+- `tee` in each script — the shell returns `tee`'s exit code, so a failed run
+  would pass, and not every `sh` has `pipefail`.
+- macOS's `script`, which keeps the terminal's live progress — it saves the
+  codes that move the cursor, and its options differ on Linux.
+- A bash script with `pipefail` and `tee -i` — it is shorter and would work, but
+  it merges errors into the output, needs another step to keep colors out of the
+  log, and the repo's other scripts run on Node.
