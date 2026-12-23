@@ -304,7 +304,7 @@ test.describe("names the note a jump or a search step goes to", () => {
     test("from a search step", async ({ obsidian }) => {
         const { page } = obsidian;
         await openStream(page);
-        await clickInHeader(page, page.locator('.view-action[aria-label="Search"]'));
+        await clickInHeader(page, page.locator('.view-action[aria-label="Find in stream"]'));
         const bar = page.locator(".daily-notes-search");
         await bar.locator("input").fill("quagga");
         await expect(bar.locator(".document-search-count")).toHaveText("1 note");
@@ -325,7 +325,7 @@ test.describe("names the note a jump or a search step goes to", () => {
         const shortFirst = await writeNote(page, first!, "A short day.\n");
         const okapi = await writeNote(page, second!, "An okapi, first thing.\n");
         try {
-            await clickInHeader(page, page.locator('.view-action[aria-label="Search"]'));
+            await clickInHeader(page, page.locator('.view-action[aria-label="Find in stream"]'));
             const bar = page.locator(".daily-notes-search");
             await bar.locator("input").fill("okapi");
             await expect(bar.locator(".document-search-count")).toHaveText("1 note");

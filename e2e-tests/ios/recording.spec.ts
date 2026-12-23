@@ -59,7 +59,7 @@ async function plainText(phone: Phone): Promise<Point> {
 async function rehearse(
     phone: Phone
 ): Promise<Record<"search" | "next" | "close" | "jump" | "input" | "day" | "title", Point>> {
-    const search = await phone.pointOf(`${HEADER} .view-action[aria-label="Search"]`);
+    const search = await phone.pointOf(`${HEADER} .view-action[aria-label="Find in stream"]`);
     const jump = await phone.pointOf(`${HEADER} .view-action[aria-label="Jump to date"]`);
     const title = await phone.pointOf(`${HEADER} .view-header-title`);
     await phone.tapAt(search);

@@ -112,6 +112,12 @@ export class ScrollAnchor {
      */
     // Stryker disable next-line BooleanLiteral: attach calls detach first, which resets it.
     private reflowing = false;
+    /**
+     * The last shift drawn left the stream too short to scroll to the place,
+     * and more notes are still to load below it (D-301).
+     */
+    // Stryker disable next-line BooleanLiteral: owe sets it before hold reads it.
+    private shortOfRoom = false;
     private readonly streamShift = new StreamShift();
     /** The page is scrolling to the top, so nothing above is owed. */
     private headedForTop = false;
@@ -489,7 +495,9 @@ export class ScrollAnchor {
      */
     private hold(): void {
         if (this.owe()) this.settleOnceStill();
-        if (this.reflowing) this.sizes!.followBase(this.place);
+        // Whatever is at the pane's top while there is no room is not what the
+        // reader had there. The place is put back once more notes load.
+        if (this.reflowing || this.shortOfRoom) this.sizes!.followBase(this.place);
         else this.pick();
     }
 
@@ -499,6 +507,7 @@ export class ScrollAnchor {
      * a change that no resize has reported yet.
      */
     private owe(): boolean {
+        this.shortOfRoom = false;
         if (this.scrollRoot!.clientWidth !== this.placeWidth && !this.reflowing) {
             this.reflowing = true;
             this.settleOnceStill();
@@ -512,7 +521,7 @@ export class ScrollAnchor {
         // When the browser pulls the scroll back, that is not the reader's
         // scrolling, now or once the stream grows again. Nor is it a step of a
         // scroll.
-        if (this.clamped()) this.placeScroll = this.stepFrom = this.stillAt = this.scrollRoot!.scrollTop;
+        if (this.clamped()) this.acceptPullBack();
         const scrolled = this.scrollRoot!.scrollTop - this.placeScroll;
         const moved = point ? this.movedSince(point, scrolled) : 0;
         if (moved === 0) return false;
@@ -522,8 +531,20 @@ export class ScrollAnchor {
         // bounce's, and limiting the shift to it lost what grew above, and the
         // text dropped.
         if (this.loadedToEnd() && this.below() >= 0) this.streamShift.limitTo(this.below());
+        const { scrollTop } = this.scrollRoot!;
         this.streamShift.draw(this.stream!);
+        // A smaller shift down makes the page shorter, which can pull the
+        // scroll back again.
+        if (this.clamped(scrollTop)) {
+            this.acceptPullBack();
+            this.shortOfRoom = !this.loadedToEnd();
+        }
         return true;
+    }
+
+    /** The browser pulled the scroll back: the reader did not scroll. */
+    private acceptPullBack(): void {
+        this.placeScroll = this.stepFrom = this.stillAt = this.scrollRoot!.scrollTop;
     }
 
     /**

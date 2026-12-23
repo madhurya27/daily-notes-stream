@@ -88,7 +88,7 @@ test.describe("the stream in a pop-out window", () => {
         const popOut = await openInPopOut(obsidian.page);
         const errors = errorsIn(obsidian.page, popOut);
 
-        await popOut.locator('.view-action[aria-label="Search"]').click();
+        await popOut.locator('.view-action[aria-label="Find in stream"]').click();
         const input = popOut.locator(".daily-notes-search input");
         await expect(input).toBeFocused();
         await input.fill("km");

@@ -9,6 +9,7 @@ import {
     type Hotkey,
     type HoverParent,
     type HoverPopover,
+    type Menu,
     type PaneType,
     type TFile,
 } from "obsidian";
@@ -65,6 +66,20 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
      * last note active behind it, so its word count stays in the status bar.
      */
     navigation = true;
+
+    private readonly editAction = {
+        icon: "pencil",
+        title: "Edit current note",
+        run: (evt: MouseEvent | KeyboardEvent) => void this.editCurrentNote(Keymap.isModEvent(evt)),
+    };
+    /**
+     * The header's other actions that a phone also has in More options, the
+     * rightmost first. With the native interface, they are only there (D-302).
+     */
+    private readonly menuActions = [
+        { icon: "calendar-1", title: "Jump to date", run: () => this.promptJumpToDate() },
+        { icon: "file-search", title: "Find in stream", run: () => this.searchBar.open() },
+    ];
     private plugin: DailyNotesStreamPlugin;
     private renderer: NoteRenderer;
     private collapsible: CollapsibleManager;
@@ -274,9 +289,9 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
 
         // Added first, so it is the rightmost, where a note's own header has
         // its button to edit (D-267).
-        this.addAction("pencil", "Edit current note", (evt) => void this.editCurrentNote(Keymap.isModEvent(evt)));
-        this.addAction("calendar-1", "Jump to date", () => this.promptJumpToDate());
-        this.addAction("text-search", "Search", () => this.searchBar.open());
+        this.addAction(this.editAction.icon, this.editAction.title, this.editAction.run);
+        for (const { icon, title, run } of this.menuActions)
+            this.addAction(icon, title, run).addClass("daily-notes-stream-menu-action");
         // In iOS apps, a tap on the title bar scrolls to the top. A phone's
         // header has no room for the button. Elsewhere the title is a label:
         // on an iPad it sits under the tabs (D-215).
@@ -376,6 +391,18 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
                 this.placing--;
                 this.reading.announceSoon();
             });
+    }
+
+    /**
+     * Obsidian fills a view's menus here. It has nothing of its own for the
+     * stream's More options, and on an iPhone an empty menu does not open.
+     */
+    onPaneMenu(menu: Menu, source: string): void {
+        if (Platform.isPhone && source === "more-options") {
+            for (const { icon, title, run } of [this.editAction, ...[...this.menuActions].reverse()])
+                menu.addItem((item) => item.setTitle(title).setIcon(icon).setSection("action").onClick(run));
+        }
+        super.onPaneMenu(menu, source);
     }
 
     /**

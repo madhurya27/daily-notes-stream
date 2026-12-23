@@ -248,7 +248,9 @@ export class FakeLayout {
         Object.defineProperties(pane, {
             clientHeight: { value: PANE_PX },
             clientWidth: { value: WIDTH_PX },
-            scrollHeight: { get: () => Math.max(this.boxes.content(pane), PANE_PX) },
+            // On iOS, a stream shifted down can be scrolled that much further,
+            // and one shifted up, no less far.
+            scrollHeight: { get: () => Math.max(this.boxes.content(pane) + Math.max(this.shift(), 0), PANE_PX) },
             scrollTop: { get: () => this.scrollTop(), set: (value: number) => this.scrollTo(value) },
         });
         pane.scrollTo = ((to: ScrollToOptions) => this.scrollTo(to.top!)) as typeof pane.scrollTo;
@@ -348,8 +350,13 @@ export class FakeLayout {
     private rectOf(el: Element): DOMRect {
         if (el === this.pane) return rect(0, PANE_PX);
         if (!this.pane.contains(el) || !isInLayout(el)) return { ...rect(0, 0), width: 0 };
-        const shift = pixels(this.pane.firstElementChild as HTMLElement, "--daily-notes-scroll-shift") ?? 0;
-        return rect(this.boxes.top(el) + shift - this.scrollTop(), this.boxes.height(el));
+        return rect(this.boxes.top(el) + this.shift() - this.scrollTop(), this.boxes.height(el));
+    }
+
+    /** How far down styles.css draws the stream from its place. */
+    private shift(): number {
+        const stream = this.pane.firstElementChild;
+        return stream ? (pixels(stream as HTMLElement, "--daily-notes-scroll-shift") ?? 0) : 0;
     }
 }
 

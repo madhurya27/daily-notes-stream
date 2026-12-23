@@ -67,7 +67,7 @@ test("a jump down the stream leaves the bars showing", async ({ phone }) => {
 
 /** Each action, and the input that shows it opened. */
 for (const [action, opened] of [
-    ["Search", ".daily-notes-search:not(.is-closed) input"],
+    ["Find in stream", ".daily-notes-search:not(.is-closed) input"],
     ["Jump to date", ".prompt input"],
 ] as const)
     test(`a tap on ${action} leaves the scroll alone`, async ({ phone }) => {
@@ -103,7 +103,7 @@ test("opening search keeps the note the header names", async ({ phone }) => {
             phone.run((s: string) => document.querySelector(s)!.textContent, `${HEADER} .view-header-title`);
         await untilTitle(phone, NEAR_TOP);
 
-        await phone.tapInHeader(`${HEADER} .view-action[aria-label="Search"]`);
+        await phone.tapInHeader(`${HEADER} .view-action[aria-label="Find in stream"]`);
         await phone.raiseKeyboard();
         await phone.rest();
 

@@ -34,7 +34,7 @@ test.describe("in iOS's engine", () => {
     /** Searches the stream for `query`, which is in every test note once. */
     async function search(page: Page, query: string) {
         await openStream(page);
-        await clickInHeader(page, page.locator('.view-action[aria-label="Search"]'));
+        await clickInHeader(page, page.locator('.view-action[aria-label="Find in stream"]'));
         const bar = page.locator(".daily-notes-search");
         await bar.locator("input").fill(query);
         await expect(bar.locator(".document-search-count")).toHaveText(`1 / ${SEEDED_DAYS}`);

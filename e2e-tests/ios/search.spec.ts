@@ -11,7 +11,7 @@ const BAR = ".daily-notes-search:not(.is-closed) input";
  * the screen stays still.
  */
 async function search(phone: Phone, query: string): Promise<void> {
-    await phone.tapInHeader('.view-action[aria-label="Search"]');
+    await phone.tapInHeader('.view-action[aria-label="Find in stream"]');
     await phone.untilShown(BAR, "the search bar did not open");
     await phone.raiseKeyboard();
     await phone.type(query);
@@ -97,7 +97,15 @@ test("a search paints every match on screen, the current one apart from the rest
     // Twice in each of the newest notes' Stallers section, so more than one is
     // on screen.
     await search(phone, "Effort");
-    expect(await phone.screenshot(), "the screen holds still between shots").toBe(await phone.screenshot());
+    // With the native interface, iOS fades its bottom bar back in once the
+    // keyboard is down.
+    // eslint-disable-next-line no-restricted-syntax -- iOS tells the page nothing of its bar's fade.
+    await expect
+        .poll(async () => (await phone.screenshot()) === (await phone.screenshot()), {
+            message: "the screen holds still between shots",
+            timeout: 15_000,
+        })
+        .toBe(true);
 
     const shown = await holdMatches(phone);
     expect(shown, "matches on screen").toBeGreaterThan(1);
@@ -197,7 +205,7 @@ test.describe("a step back to a hidden note with a Base above its match", () => 
     };
 
     test("lands on its match and holds it still", { tag: "@portrait" }, async ({ phone }) => {
-        await phone.tapInHeader('.view-action[aria-label="Search"]');
+        await phone.tapInHeader('.view-action[aria-label="Find in stream"]');
         await phone.untilShown(BAR, "the search bar did not open");
         await phone.run(
             (bar: string, word: string) => {
@@ -304,7 +312,7 @@ test.describe("a match the reader cannot see", () => {
         );
 
     const openBar = async (phone: Phone) => {
-        await phone.tapInHeader('.view-action[aria-label="Search"]');
+        await phone.tapInHeader('.view-action[aria-label="Find in stream"]');
         await phone.untilShown(BAR, "the search bar did not open");
     };
 
@@ -324,6 +332,10 @@ test.describe("a match the reader cannot see", () => {
     // removes the navbar for the keyboard.
     test("is not marked under the navbar as the bar opens again", async ({ phone }) => {
         test.skip(drivesIPad(process.env), "an iPad has no navbar");
+        test.skip(
+            await phone.has(".has-native-chrome"),
+            "with the native interface, the navbar has left the page before the bar opens"
+        );
         const paneTop = () =>
             phone.run(() => window.visibleTop(document.querySelector(".daily-notes-stream-container")!.parentElement!));
         const closedTop = await paneTop();

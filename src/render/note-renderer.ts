@@ -9,6 +9,7 @@ import {
     TAbstractFile,
     TFile,
     parseLinktext,
+    requireApiVersion,
     setIcon,
     type HoverParent,
     type PaneType,
@@ -29,6 +30,7 @@ import { NoteWidths } from "./note-widths";
 import type { BaseMeasurements } from "./bases/base-measurements";
 import { getPropertyIcon, openTagSearch } from "../obsidian-internals";
 import { wrapTextBesideBlocks } from "./text-beside-blocks";
+import { openMenusOnLift } from "./lift-menu";
 import type { DailyNotesStreamSettings } from "../settings";
 import type { BacklinkIndex } from "../notes/backlink-index";
 import { LinkedMentionsFooter } from "./linked-mentions";
@@ -81,9 +83,9 @@ function fallbackIcon(key: string): string {
 }
 
 /**
- * The items a right-click on a title shows above Obsidian's file menu, in
- * Obsidian's own words. The file menu adds "Open in new window" itself, where
- * windows exist.
+ * The items a title's menu needs before Obsidian 1.16.1, in Obsidian's own
+ * words. Obsidian's file menu then added only "Open in new window". Since
+ * 1.16.1 it adds them all, unless the menu already has one (D-298).
  */
 const OPEN_ITEMS: { title: string; icon: string; pane: PaneType }[] = [
     { title: "Open in new tab", icon: "file-plus", pane: "tab" },
@@ -94,14 +96,9 @@ const OPEN_ITEMS: { title: string; icon: string; pane: PaneType }[] = [
  * A title or an internal link: something in the stream that points to a note.
  */
 interface NoteTarget {
-    /** Null for a link to a note not yet created. */
-    file: TFile | null;
-    /**
-     * Obsidian's name for where the file menu was opened. Other plugins read
-     * it.
-     */
-    menuSource: string;
     open(pane: PaneType | boolean): void;
+    /** Adds its items to `menu`. False if there is no menu to show. */
+    fillMenu(menu: Menu): boolean;
 }
 
 /**
@@ -767,11 +764,15 @@ export class NoteRenderer {
         view.registerDomEvent(root, "load", fallBackToSmallThumbnail, { capture: true });
         view.registerDomEvent(root, "error", fallBackToSmallThumbnail, { capture: true });
 
+        openMenusOnLift(view, root);
         view.registerDomEvent(root, "contextmenu", (evt) => {
+            // A link in a Base opens Obsidian's menu itself.
+            if (evt.defaultPrevented) return;
             const note = this.noteAt(evt.target as HTMLElement);
             if (!note) return;
             evt.preventDefault();
-            this.showNoteMenu(note, evt);
+            const menu = new Menu();
+            if (note.fillMenu(menu)) menu.showAtMouseEvent(evt);
         });
 
         // Creating, deleting or renaming a note can fix or break a link in any
@@ -820,15 +821,19 @@ export class NoteRenderer {
     private noteAt(target: HTMLElement): NoteTarget | null {
         const title = target.closest<HTMLElement>(".daily-note-title");
         const file = title ? this.titles.get(title) : undefined;
-        if (file) return { file, menuSource: TITLE_MENU_SOURCE, open: (pane) => this.openNote(file, pane) };
+        if (file) {
+            return {
+                open: (pane) => this.openNote(file, pane),
+                fillMenu: (menu) => this.fillTitleMenu(menu, file),
+            };
+        }
 
         const link = this.linkAt(target);
         if (!link) return null;
         const { linktext, sourcePath } = link;
         return {
-            file: this.app.metadataCache.getFirstLinkpathDest(parseLinktext(linktext).path, sourcePath),
-            menuSource: "link-context-menu",
             open: (pane) => this.openLink(linktext, sourcePath, pane),
+            fillMenu: (menu) => this.app.workspace.handleLinkContextMenu(menu, linktext, sourcePath),
         };
     }
 
@@ -862,23 +867,21 @@ export class NoteRenderer {
         return pill?.textContent ?? null;
     }
 
-    /**
-     * Shows where the note can open, then Obsidian's file menu for it, if the
-     * note exists.
-     */
-    private showNoteMenu(note: NoteTarget, evt: MouseEvent): void {
-        const menu = new Menu();
-        for (const { title, icon, pane } of OPEN_ITEMS) {
-            menu.addItem((item) =>
-                item
-                    .setTitle(title)
-                    .setIcon(icon)
-                    .setSection("open")
-                    .onClick(() => note.open(pane))
-            );
+    /** Obsidian's file menu for a title's note. */
+    private fillTitleMenu(menu: Menu, file: TFile): boolean {
+        if (!requireApiVersion("1.16.1")) {
+            for (const { title, icon, pane } of OPEN_ITEMS) {
+                menu.addItem((item) =>
+                    item
+                        .setTitle(title)
+                        .setIcon(icon)
+                        .setSection("open")
+                        .onClick(() => this.openNote(file, pane))
+                );
+            }
         }
-        if (note.file) this.app.workspace.trigger("file-menu", menu, note.file, note.menuSource);
-        menu.showAtMouseEvent(evt);
+        this.app.workspace.trigger("file-menu", menu, file, TITLE_MENU_SOURCE);
+        return true;
     }
 
     /**

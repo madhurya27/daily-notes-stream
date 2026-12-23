@@ -78,7 +78,7 @@ test.describe("README recording", () => {
             }
 
             // Search moves from note to note, across days not yet loaded.
-            await clickLikeAPerson(page, page.locator('.view-action[aria-label="Search"]'));
+            await clickLikeAPerson(page, page.locator('.view-action[aria-label="Find in stream"]'));
             // The hand moves from the mouse to the keyboard.
             await pause(1000);
             await typeLikeAPerson(page, "Mara");

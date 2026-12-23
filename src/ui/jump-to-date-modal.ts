@@ -42,6 +42,8 @@ export class JumpToDateModal extends SuggestModal<JumpChoice> {
      * is open.
      */
     private readonly choices: JumpChoice[];
+    private readonly calendarButton: HTMLElement;
+    private readonly picker: HTMLInputElement;
 
     constructor(app: App, service: DailyNoteService, onSubmit: (_target: Moment) => void) {
         super(app);
@@ -52,16 +54,20 @@ export class JumpToDateModal extends SuggestModal<JumpChoice> {
 
         this.setPlaceholder(`Jump to a date, e.g. ${service.formatDate(moment())}`);
         this.emptyStateText = "No daily note, and no date to jump to.";
-        this.addCalendarButton();
+        this.calendarButton = this.addCalendarButton();
+        this.picker = this.addPicker(this.calendarButton);
     }
 
     /**
      * On a phone, the list opens without the keyboard covering half of it. The
-     * reader taps the search field to type, or taps the calendar.
+     * reader taps the search field to type, or taps the calendar. With the
+     * native interface, iOS draws the search field and opens the keyboard, and
+     * Obsidian hides its own field, the calendar button in it (D-303).
      */
     open(): void {
         super.open();
         if (Platform.isMobile) this.inputEl.blur();
+        if (this.modalEl.hasClass("mod-native-search")) this.showCalendarAboveDates();
     }
 
     getSuggestions(query: string): JumpChoice[] {
@@ -112,13 +118,17 @@ export class JumpToDateModal extends SuggestModal<JumpChoice> {
      * opens nothing from it, only from a tap on the input. Desktop needs
      * `showPicker()`, because a click on a date input's text only focuses it.
      */
-    private addCalendarButton(): void {
+    private addCalendarButton(): HTMLElement {
         // SuggestModal always puts its input inside the prompt's container. The
         // cast states this, instead of checking for it.
         const container = this.inputEl.parentElement as HTMLElement;
         const icon = container.createDiv({ cls: "clickable-icon daily-notes-jump-calendar" });
         setIcon(icon, "calendar");
-        const picker = icon.createEl("input", {
+        return icon;
+    }
+
+    private addPicker(button: HTMLElement): HTMLInputElement {
+        const picker = button.createEl("input", {
             type: "date",
             cls: "daily-notes-jump-picker",
             attr: { "aria-label": "Pick a date" },
@@ -129,17 +139,33 @@ export class JumpToDateModal extends SuggestModal<JumpChoice> {
         };
         // Set as a property, not registered, because the picker is removed with
         // the modal, and one element only needs one handler.
-        picker.onchange = () => {
-            // Stryker disable next-line BooleanLiteral: a date input's value is a complete ISO date or empty.
-            const picked = moment(picker.value, ISO_FORMAT, true);
-            if (!picked.isValid()) return;
-            // Put the date in the search field instead of jumping at once, so
-            // the reader sees what they picked, and can correct it without
-            // opening the picker again. The focus stays where it is: iOS fires
-            // this when its picker opens, and moving the focus would close it.
-            // Enter still reaches the modal from the picker.
-            this.inputEl.value = this.service.formatDate(picked);
-            this.inputEl.dispatchEvent(new Event("input"));
-        };
+        picker.onchange = () => this.queryPickedDate();
+        return picker;
+    }
+
+    /**
+     * Puts the date in the search field instead of jumping at once, so the
+     * reader sees what they picked, and can correct it without opening the
+     * picker again. The focus stays where it is: iOS changes the date when its
+     * picker opens, and moving the focus would close it. Enter still reaches
+     * the modal from the picker.
+     */
+    private queryPickedDate(): void {
+        // Stryker disable next-line BooleanLiteral: a date input's value is a complete ISO date or empty.
+        const picked = moment(this.picker.value, ISO_FORMAT, true);
+        if (!picked.isValid()) return;
+        this.inputEl.value = this.service.formatDate(picked);
+        this.inputEl.dispatchEvent(new Event("input"));
+    }
+
+    /**
+     * Obsidian moves the focus to iOS's search field whenever the query
+     * changes. So the query waits until the picker closes.
+     */
+    private showCalendarAboveDates(): void {
+        this.calendarButton.createSpan({ text: "Pick a date" });
+        this.resultContainerEl.before(this.calendarButton);
+        this.picker.onchange = null;
+        this.picker.onblur = () => this.queryPickedDate();
     }
 }

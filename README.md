@@ -74,7 +74,7 @@ Templates made with the core Templates plugin or with Templater both work. A pla
 | --- | --- |
 | Load older notes | Scroll down |
 | Go back to the newest | Click the arrow icon at the top, or run `Daily Notes Stream: Scroll to top`. On a phone, tap the title at the top. A dot on the arrow icon means a newer note arrived above while you were reading, such as one synced from another device. On a phone, an arrow shows before the title instead |
-| Go to a date | Click the calendar icon at the top, or run `Daily Notes Stream: Jump to date` |
+| Go to a date | Click the calendar icon at the top, or run `Daily Notes Stream: Jump to date`. On an iPhone with Obsidian's native interface, tap **⋯** at the top, then **Jump to date** |
 | Edit the note you're reading | Click the pencil at the top, or run `Daily Notes Stream: Edit current note`. It opens the note named at the top, in the stream's tab, at the text you were reading. Go back to return to your place in the stream. To edit beside the stream, Ctrl/Cmd-click the pencil for a new tab, or Ctrl/Cmd+Alt-click it for a split |
 | Go from a note back to the stream | Run `Daily Notes Stream: Show in stream` with the note open, or right-click the note in the file explorer and select **Show in stream**. The stream opens in the note's tab, at that note. To open it in a new tab, Ctrl/Cmd-click **Show in stream**. If the note is an [empty note](#empty-notes) the stream hides, a message says so and you stay on the note |
 
@@ -84,7 +84,7 @@ The jump list opens on your 62 newest notes, about two months. Type to search th
 
 ### Search
 
-Press Ctrl/Cmd+F, or click the search icon at the top. If you changed Obsidian's "Search current file" shortcut, use yours.
+Press Ctrl/Cmd+F, or click the search icon at the top. On an iPhone with Obsidian's native interface, tap **⋯** at the top, then **Find in stream**. If you changed Obsidian's "Search current file" shortcut, use yours.
 
 | Key         | Action                 |
 | ----------- | ---------------------- |

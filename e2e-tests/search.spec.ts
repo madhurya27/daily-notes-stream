@@ -20,7 +20,7 @@ import {
 
 /** Opens the bar from the header, which both layouts show. */
 async function openSearch(page: Page): Promise<Locator> {
-    await clickInHeader(page, page.locator('.view-action[aria-label="Search"]'));
+    await clickInHeader(page, page.locator('.view-action[aria-label="Find in stream"]'));
     const bar = page.locator(".daily-notes-search");
     await expect(bar.locator("input")).toBeFocused();
     return bar;

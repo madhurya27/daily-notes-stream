@@ -1,5 +1,15 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, openStream, seededDate, SEEDED_DAYS, clickInHeader, phoneAs, untilSettled } from "./obsidian";
+import {
+    test,
+    expect,
+    openStream,
+    seededDate,
+    SEEDED_DAYS,
+    clickInHeader,
+    phoneAs,
+    untilAnimationsEnd,
+    untilSettled,
+} from "./obsidian";
 
 // On a phone, Obsidian's Auto full screen hides the header and navbar while a
 // note scrolls down, and shows them while it scrolls up. The stream does the
@@ -96,6 +106,29 @@ for (const os of ["ios", "android"] as const) {
             await expect(page.locator("body")).not.toHaveClass(new RegExp(`\\b${HIDDEN}\\b`));
         });
 
+        // A style they inherit would be worked out again for everything in
+        // them, as the scroll starts (D-300).
+        test("changes no style the notes inherit as it hides the bars", async ({ obsidian }) => {
+            const { page } = obsidian;
+            const container = await openStream(page);
+            const masks = () =>
+                container
+                    .locator(".daily-note-title")
+                    .first()
+                    .evaluate((title) => {
+                        const style = getComputedStyle(title);
+                        return ["--view-top-fade-mask", "--view-bottom-fade-mask"].map((name) =>
+                            style.getPropertyValue(name)
+                        );
+                    });
+            const shown = await masks();
+
+            await wheel(page, container, 600);
+            await expect(page.locator("body")).toHaveClass(new RegExp(`\\b${HIDDEN}\\b`));
+
+            expect(await masks()).toEqual(shown);
+        });
+
         // Every other e2e test measures from this line, so this checks it
         // against the header itself.
         test("puts the stream's top just below the header, shown or hidden", async ({ obsidian }) => {
@@ -171,6 +204,89 @@ for (const os of ["ios", "android"] as const) {
 
             expect(title).toEqual(await header.locator(".view-actions").evaluate(look));
             expect(title[0], "a background of its own").not.toBe("rgba(0, 0, 0, 0)");
+        });
+
+        // iOS and Android draw the header's buttons themselves then, too wide
+        // for all of them to fit beside the title. They leave out a button that
+        // is not displayed (D-302).
+        test("keeps only the pencil beside the title with the native interface", async ({ obsidian }) => {
+            const { page } = obsidian;
+            await openStream(page);
+            const shown = () =>
+                page
+                    .locator(".workspace-leaf.mod-active .view-actions .view-action")
+                    .evaluateAll((buttons) =>
+                        buttons.flatMap((el) =>
+                            (el as HTMLElement).offsetParent === null ? [] : [el.getAttribute("aria-label")]
+                        )
+                    );
+            expect(await shown()).toEqual(["Find in stream", "Jump to date", "Edit current note", "More options"]);
+
+            await page.evaluate(() => document.body.classList.add("has-native-chrome"));
+            try {
+                expect(await shown()).toEqual(["Edit current note", "More options"]);
+            } finally {
+                await page.evaluate(() => document.body.classList.remove("has-native-chrome"));
+            }
+        });
+
+        // iOS fades its own buttons where they are, and blurs them (D-306).
+        test("fades the title where it is with the native interface", async ({ obsidian }) => {
+            const { page } = obsidian;
+            await openStream(page);
+            const header = page.locator(".workspace-leaf.mod-active .view-header");
+            type Look = { opacity: number; moved: number; blurred: boolean };
+            type Recorder = { looks: Look[]; stopLooks: () => void };
+            /** The header's look at each frame, until its animations end. */
+            const fade = async (hide: boolean) => {
+                await header.evaluate((el, hide) => {
+                    const frames: Look[] = [];
+                    const look = () => {
+                        const style = getComputedStyle(el);
+                        frames.push({
+                            opacity: Number(style.opacity),
+                            moved: new DOMMatrix(style.transform).m42,
+                            blurred: style.filter !== "none" && style.filter !== "blur(0px)",
+                        });
+                    };
+                    let next = 0;
+                    const eachFrame = () => {
+                        look();
+                        next = requestAnimationFrame(eachFrame);
+                    };
+                    document.body.classList.toggle("is-hidden-nav", hide);
+                    eachFrame();
+                    Object.assign(window, {
+                        looks: frames,
+                        stopLooks: () => {
+                            cancelAnimationFrame(next);
+                            look();
+                        },
+                    });
+                }, hide);
+                await untilAnimationsEnd(page);
+                return page.evaluate(() => {
+                    const recorder = window as unknown as Recorder;
+                    recorder.stopLooks();
+                    return recorder.looks;
+                });
+            };
+
+            await page.evaluate(() => document.body.classList.add("has-native-chrome"));
+            try {
+                for (const hide of [true, false]) {
+                    const frames = await fade(hide);
+                    const partly = frames.filter(({ opacity }) => opacity > 0 && opacity < 1);
+                    expect(partly.length, "frames of the fade").toBeGreaterThan(0);
+                    expect(partly.filter(({ moved }) => moved !== 0)).toEqual([]);
+                    expect(partly.some(({ blurred }) => blurred)).toBe(true);
+                    // Hidden, it leaves its tap area where Obsidian puts it.
+                    const last = frames.at(-1)!;
+                    expect([last.opacity, last.moved < 0]).toEqual(hide ? [0, true] : [1, false]);
+                }
+            } finally {
+                await page.evaluate(() => document.body.classList.remove("has-native-chrome", "is-hidden-nav"));
+            }
         });
 
         test("centers the title between the header's buttons", async ({ obsidian }) => {

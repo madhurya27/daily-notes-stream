@@ -34,7 +34,8 @@ function untilCalendarShows(phone: Phone, { month, day }: { month: string; day: 
     return phone.untilPage(
         `Calendar did not show ${day} ${month}`,
         (month: string, day: string) => {
-            const calendar = document.querySelector('.workspace-leaf-content[data-type="calendar"]');
+            // Not from `document`: a phone's sidebar is a web page of its own.
+            const calendar = window.app.workspace.getLeavesOfType("calendar")[0]?.view.containerEl;
             return (
                 calendar?.querySelector(".title")?.textContent?.replace(/\s+/g, " ").trim() === month &&
                 calendar.querySelector(".day.active")?.textContent?.trim() === day

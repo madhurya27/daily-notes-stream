@@ -56,10 +56,9 @@ describe("DailyNotesStreamView — search", () => {
      */
     const settle = () => vi.advanceTimersByTimeAsync(1000);
 
-    // Obsidian's own search is a plain magnifying glass icon, in the phone's
-    // navigation bar just under the header.
-    it("draws its header action as text with a magnifier, not Obsidian's search icon", () => {
-        expect(view.actions.find((a) => a.title === "Search")?.icon).toBe("text-search");
+    // As Obsidian's "Find in note" has.
+    it("has a page with a magnifying glass in the header", () => {
+        expect(view.actions.find((a) => a.title === "Find in stream")?.icon).toBe("file-search");
     });
 
     it("sits above the scrolling notes, not inside them", () => {
@@ -125,7 +124,7 @@ describe("DailyNotesStreamView — search", () => {
     });
 
     it("opens from the header, where a phone has no hotkey", () => {
-        view.actions.find((a) => a.title === "Search")!.callback(new MouseEvent("click"));
+        view.actions.find((a) => a.title === "Find in stream")!.callback(new MouseEvent("click"));
 
         expect(bar().hasClass("is-closed")).toBe(false);
     });

@@ -3,6 +3,7 @@ import { JumpToDateModal, JUMP_OPEN_LIMIT, JUMP_SEARCH_LIMIT } from "../../src/u
 import { DailyNoteService } from "../../src/notes/daily-note-service";
 import { __mockSettings, __mockMarkdownFiles, __setMockNotes, __setMockSettings } from "../mocks/daily-notes";
 import { Platform, moment } from "obsidian";
+import { Platform as mockPlatform } from "../mocks/obsidian";
 import type { Moment } from "../../src/notes/moment";
 import { asApp, makeApp } from "../stream-view-fixture";
 
@@ -32,6 +33,7 @@ describe("JumpToDateModal", () => {
     afterEach(() => {
         modal.contentEl.remove();
         Platform.isMobile = false;
+        mockPlatform.hasNativeSearch = false;
     });
 
     it("offers every date, newest first, as this vault names its notes", async () => {
@@ -212,6 +214,38 @@ describe("JumpToDateModal", () => {
 
             expect(modal.inputEl.value).toBe("03-01-2025");
             expect(listed()).toEqual(["03-01-2025"]);
+        });
+
+        it("stays in the search field where the page draws it", async () => {
+            await open("YYYY-MM-DD", ["2025-01-01"]);
+
+            expect(calendarIcon()!.parentElement).toBe(modal.inputEl.parentElement);
+            expect(calendarIcon()!.textContent).toBe("");
+        });
+
+        it("is a row above the dates where iOS draws the search field", async () => {
+            mockPlatform.hasNativeSearch = true;
+
+            await open("YYYY-MM-DD", ["2025-01-01"]);
+
+            expect(calendarIcon()!.nextElementSibling).toBe(modal.resultContainerEl);
+            expect(calendarIcon()!.textContent).toBe("Pick a date");
+            expect(picker()!.parentElement).toBe(calendarIcon());
+        });
+
+        // Obsidian moves the focus to iOS's search field on every change of the
+        // query, which closes a picker still open.
+        it("writes the picked date once the picker closes where iOS draws the search field", async () => {
+            mockPlatform.hasNativeSearch = true;
+            await open("YYYY-MM-DD", ["2025-01-01", "2025-01-03"]);
+            picker()!.value = "2025-01-03";
+
+            picker()!.dispatchEvent(new Event("change"));
+            expect(modal.inputEl.value).toBe("");
+            picker()!.dispatchEvent(new Event("blur"));
+
+            expect(modal.inputEl.value).toBe("2025-01-03");
+            expect(listed()).toEqual(["2025-01-03"]);
         });
 
         it("ignores a picker cleared rather than set", async () => {

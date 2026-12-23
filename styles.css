@@ -19,6 +19,11 @@
     -webkit-user-select: text;
     user-select: text;
     cursor: auto;
+    /* Obsidian changes these on the body as a phone's bars hide. Only what is
+       around the stream uses them, but every element in it would inherit them,
+       and the scroll would pause as it starts (D-300). */
+    --view-top-fade-mask: none;
+    --view-bottom-fade-mask: none;
 }
 
 .is-readable-line-width .daily-notes-stream-container {
@@ -174,6 +179,13 @@
 
 .daily-note-title:is(:hover, :active) {
     text-decoration: underline;
+}
+
+/* From when iOS picks a held link up until the next touch (D-305). */
+.daily-notes-stream-container.is-link-held,
+.daily-notes-stream-container.is-link-held * {
+    -webkit-user-select: none;
+    user-select: none;
 }
 
 /* `overflow-wrap`: a long URL breaks in the middle of a word instead of making
@@ -580,8 +592,9 @@
 }
 
 /* A pasted video embed sets a width wider than a phone. It is capped, not
-   clipped, because nothing could scroll to a clipped edge. */
-:is(.daily-note-content, .daily-note-mention-excerpt) iframe {
+   clipped, because nothing could scroll to a clipped edge. On desktop, Obsidian
+   1.16 shows a web page in a .webview-frame instead of an iframe. */
+:is(.daily-note-content, .daily-note-mention-excerpt) :is(iframe, .webview-frame) {
     max-width: 100%;
 }
 
@@ -941,7 +954,7 @@ body:not(.is-mobile) :is(.daily-note-content, .daily-note-mention-excerpt) :is(t
 /* Specific enough to beat Obsidian's input[type="date"], whose position:
    relative would keep the picker in the row and push the clear button out of
    the box. */
-.prompt-input-container .daily-notes-jump-picker {
+.daily-notes-jump-calendar .daily-notes-jump-picker {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -950,6 +963,22 @@ body:not(.is-mobile) :is(.daily-note-content, .daily-note-mention-excerpt) :is(t
     border: 0;
     opacity: 0;
     cursor: var(--cursor);
+}
+
+/* Where iOS draws the search field, the button is a row above the dates, lined
+   up with them (D-303). */
+.prompt.mod-native-search > .daily-notes-jump-calendar {
+    position: relative;
+    flex: none;
+    justify-content: flex-start;
+    gap: var(--size-4-2);
+    width: auto;
+    height: auto;
+    margin: var(--size-4-3) var(--size-4-3) 0;
+    padding: var(--size-4-2) var(--size-4-3);
+    overflow: clip;
+    color: var(--text-accent);
+    font-size: var(--font-ui-medium);
 }
 
 /* The line under a date with no note, which says where the jump will go. */
@@ -1061,6 +1090,31 @@ body:not(.is-mobile) :is(.daily-note-content, .daily-note-mention-excerpt) :is(t
 
 .is-phone .workspace-leaf-content[data-type="daily-notes-stream-view"] .view-actions .view-action {
     width: var(--size-4-10);
+}
+
+/* With Obsidian's native interface, iOS or Android draws the header's buttons,
+   at a width of its own, and leaves out one that is not displayed. All of them
+   would leave the title no room, so these are only in More options (D-302). */
+.has-native-chrome.is-phone .daily-notes-stream-menu-action {
+    display: none;
+}
+
+/* iOS blurs and fades those buttons where they are, but Obsidian slides the
+   header, and so the title, off the screen. The title fades as they do, and
+   the header moves only while it cannot be seen (D-306). */
+.has-native-chrome.is-phone .workspace-leaf-content[data-type="daily-notes-stream-view"] > .view-header {
+    transition:
+        opacity 0.2s ease-in-out 0.05s,
+        filter 0.2s ease-in-out 0.05s,
+        transform 0s;
+}
+
+.has-native-chrome.is-phone.is-hidden-nav .workspace-leaf-content[data-type="daily-notes-stream-view"] > .view-header {
+    filter: blur(6px);
+    transition:
+        opacity 0.2s ease-in-out 0.05s,
+        filter 0.2s ease-in-out 0.05s,
+        transform 0s 0.25s;
 }
 
 /* On a phone, Obsidian pads its search bar to make room for the floating

@@ -264,7 +264,7 @@ test.describe("README screenshots", () => {
     test("search", async ({ obsidian }) => {
         const { page } = obsidian;
         await openStream(page);
-        await clickInHeader(page, page.locator('.view-action[aria-label="Search"]'));
+        await clickInHeader(page, page.locator('.view-action[aria-label="Find in stream"]'));
         const bar = page.locator(".daily-notes-search");
         await bar.locator("input").fill("Mara");
         // The third note is one the other screenshots don't show.

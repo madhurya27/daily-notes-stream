@@ -74,6 +74,20 @@ there is a screen recording of them (D-099).
       as the first ones did. Show in stream and jumps open the same way (D-289,
       D-290), so they may do the same.
 
+- [ ] On an iPhone, find why a flick in the stream pauses for about 30 ms as the
+      finger lifts (2026-12-23, Obsidian 1.16.2). Measured only with the bars
+      already hidden. Drawing the notes ahead is a guess, not measured.
+- [ ] On an iPhone with the native interface, search can mark a match that the
+      keyboard then covers, as the bar opens again with its last query. Obsidian
+      1.16 takes its navbar out of the page before the search runs.
+- [ ] On a phone, after a jump to a note, the line above it passes through the
+      floating header (2026-12-23). The line should be above the header, or the
+      header midway between the line and the title. From the styles, not
+      measured: the line is about 48 px above the note, and the header is 44 px
+      tall and ends 7 px above the note. So midway leaves about 2 px on each
+      side. Not decided: where a jump stops, the gap between notes on a phone
+      (D-012), or both.
+
 ## Flaky tests
 
 Seen only in tests or on CI. Most important first; removing the retry comes
@@ -172,6 +186,15 @@ Compared in 2026-09 with Obsidian's core plugins and the community directory.
 Only what works on _the stream_ is ours**, and only where it is worth the extra
 complexity. Most important first.
 
+- [ ] On an iPhone with the native interface, put the search bar at the bottom,
+      above the keyboard, where Obsidian 1.16 has its search in a note. Only
+      Obsidian can open iOS's own search field: a plugin gets it for a
+      `SuggestModal`, or through a private class. Choose between our own bar
+      moved down, a `SuggestModal` that lists the matches, and the private
+      class.
+- [ ] **Scroll to top** in a phone's More options, in a group of its own below
+      the others. The only button for it there is a tap on the title, which is
+      easy to miss.
 - [ ] On this day: the same calendar date in every year. This would be a
       `NoteFilter`, like hiding empty notes.
       [Journal Review](https://github.com/Kageetai/obsidian-plugin-journal-review)

@@ -115,6 +115,8 @@ test.describe("links in a note", () => {
 
             const menu = page.locator(".menu");
             await expect(menu.getByText("Open in new tab")).toBeVisible();
+            await expect(menu.getByText("Open in new window")).toHaveCount(mobileLayout ? 0 : 1);
+            await expect(menu.getByText("Copy link")).toBeVisible();
             await expect(menu.getByText("Bookmark...")).toBeVisible();
             // Obsidian shows the menu at once, but listens for Escape only
             // from a timer it starts then. A timer started after it runs after
@@ -129,21 +131,20 @@ test.describe("links in a note", () => {
         });
     });
 
-    test("offer only where to open a missing note on right-click, and create it there", async ({ obsidian }) => {
+    test("offer only to create a missing note on right-click", async ({ obsidian }) => {
         const { page } = obsidian;
         await withSetting(page, "nativeMenus", false, async () => {
             await (await firstLink(page, "Someday")).click({ button: "right" });
 
             const menu = page.locator(".menu");
-            await expect(menu.getByText("Open in new tab")).toBeVisible();
+            await expect(menu.getByText("Create this file")).toBeVisible();
             // There is no file yet, so none of Obsidian's file menu items.
             await expect(menu.getByText("Bookmark...")).toHaveCount(0);
             await expect(menu.getByText("Rename...")).toHaveCount(0);
 
-            await untilOpened(page, "Someday.md", () => menu.getByText("Open in new tab").click());
+            await untilOpened(page, "Someday.md", () => menu.getByText("Create this file").click());
 
-            expect(await openNotes(page)).toEqual([{ path: "Someday.md", besideStream: true }]);
-            expect(await streamIsOpen(page)).toBe(true);
+            expect((await openNotes(page)).map((n: { path?: string }) => n.path)).toEqual(["Someday.md"]);
         }).finally(() =>
             page.evaluate(async () => {
                 window.app.workspace.detachLeavesOfType("markdown");
@@ -151,6 +152,20 @@ test.describe("links in a note", () => {
                 if (file) await window.app.vault.delete(file);
             })
         );
+    });
+
+    test("open the linked note at its heading from the menu", async ({ obsidian, mobileLayout }) => {
+        test.skip(mobileLayout, "the menu is Obsidian's on both; one layout is enough");
+        const { page } = obsidian;
+        await withSetting(page, "nativeMenus", false, async () => {
+            await (await firstLink(page, "what's next")).click({ button: "right" });
+            await untilOpened(page, "Reading list.md", () =>
+                page.locator(".menu").getByText("Open in new tab").click()
+            );
+
+            const note = page.locator(".workspace-leaf.mod-active .markdown-source-view");
+            await expect(note.getByText("Middlemarch")).toBeInViewport();
+        });
     });
 
     test("fade a link to a note that does not exist, as Obsidian does", async ({ obsidian }) => {

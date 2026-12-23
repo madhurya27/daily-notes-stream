@@ -70,7 +70,7 @@ test.describe("tapping the header title", () => {
             await scrollToOldest(page, container);
             const before = await pane(container).evaluate((el) => el.scrollTop);
 
-            await clickInHeader(page, page.locator('.view-action[aria-label="Search"]'));
+            await clickInHeader(page, page.locator('.view-action[aria-label="Find in stream"]'));
             // The tap reached the header, so a scroll to the top would show.
             await expect(page.locator(".daily-notes-search input")).toBeVisible();
             await untilSettled(page);

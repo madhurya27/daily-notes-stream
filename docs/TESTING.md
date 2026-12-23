@@ -156,6 +156,10 @@ that `pnpm run test:ios` covers.
 
 - On a phone, the list of dates opens with the keyboard down. A tap on the
   search field brings the keyboard up. **[e2e]** for the focus; **[ios]**.
+- On an iPhone with the native interface, **⋯** opens a menu with Edit current
+  note, Find in stream and Jump to date, and the header names the whole date.
+  The list of dates opens with the keyboard up, and **Pick a date** is a row
+  above the dates. **[ios]**
 - The calendar button opens iOS's date wheel. The e2e mobile tests run in
   desktop Chromium, which opens a date picker iOS never would. So they only
   check that a tap on the icon reaches the date input. **[ios]**
@@ -273,6 +277,8 @@ Checks:
   phone shows when this fails. **[ios]**
 - Search for a word. Every match on screen is highlighted, and the current one
   is in the selection color. A long-press selects text in a note. **[ios]**
+- On an iPhone or iPad, hold a link, then a note's title: each opens one menu,
+  on its own, with no Copy bar over it (D-305). **[ios]**
 - The arrows on headings, list items and the properties row can be tapped
   without zooming, and a tap on a heading's _text_ still selects it. **[ios]**
 - While a note draws on screen, a tap on the title, a link or a fold arrow still

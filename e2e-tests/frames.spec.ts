@@ -11,6 +11,16 @@ const PAGE = "about:blank#video";
  */
 type FrameLog = { srcs: (string | null)[]; shades: string[] };
 
+/**
+ * On desktop, Obsidian 1.16 shows a web page in a `<webview>`, not its
+ * `<iframe>`. It does so in the mobile layout too, because that runs in the
+ * desktop app; a real phone keeps the `<iframe>`. Obsidian also keeps one with
+ * a sandbox this strict, so the mobile tests give theirs this attribute.
+ */
+const KEEPS_IFRAME = 'sandbox="allow-scripts"';
+/** The page that desktop shows in a note. */
+const WEB_PAGE = ".webview-frame webview";
+
 // A frame that starts loading its page while scrolling stops iOS's scrolling
 // (D-087). On mobile, the page waits for scrolling to stop, then loads. Desktop
 // loads it at once.
@@ -81,20 +91,20 @@ test("on mobile a YouTube embed is its thumbnail, a link to the video", async ({
     const { page } = obsidian;
     await page.evaluate(
         // Returning the TFile would try to send the whole app.
-        async (note) => {
+        async ({ note, attribute }) => {
             await window.app.vault.create(
                 note,
-                '<iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ?start=30" width="560" height="315"></iframe>\n'
+                `<iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ?start=30" width="560" height="315" ${attribute}></iframe>\n`
             );
         },
-        NOTE
+        { note: NOTE, attribute: mobileLayout ? KEEPS_IFRAME : "" }
     );
     try {
         const block = (await openStream(page)).locator(`.daily-note-block[data-source-path="${NOTE}"]`);
         await expect(block.locator(".daily-note-content")).toBeVisible();
 
         if (!mobileLayout) {
-            await expect(block.locator("iframe")).toHaveAttribute("src", /youtube\.com\/embed/);
+            await expect(block.locator(WEB_PAGE)).toHaveAttribute("src", /youtube\.com\/embed/);
             return;
         }
         await expect(block.locator("iframe")).toHaveCount(0);
@@ -138,14 +148,17 @@ test("on mobile a web page in a frame is a preview, a tap on it the link's", asy
     const { page } = obsidian;
     const site = "https://example.com/map";
     await page.evaluate(
-        async ({ note, src }) => {
-            await window.app.vault.create(note, `A map:\n\n<iframe src="${src}" width="560" height="400"></iframe>\n`);
+        async ({ note, src, attribute }) => {
+            await window.app.vault.create(
+                note,
+                `A map:\n\n<iframe src="${src}" width="560" height="400" ${attribute}></iframe>\n`
+            );
         },
-        { note: NOTE, src: site }
+        { note: NOTE, src: site, attribute: mobileLayout ? KEEPS_IFRAME : "" }
     );
     try {
         const block = (await openStream(page)).locator(`.daily-note-block[data-source-path="${NOTE}"]`);
-        const frame = block.locator("iframe");
+        const frame = block.locator(mobileLayout ? "iframe" : WEB_PAGE);
         await expect(frame).toHaveAttribute("src", site);
 
         const link = block.locator("a.daily-note-frame-link");
@@ -168,6 +181,33 @@ test("on mobile a web page in a frame is a preview, a tap on it the link's", asy
         ]);
         expect(tapped).toBe("link");
         expect(linkBox).toEqual(frameBox);
+    } finally {
+        await page.evaluate(async (note) => {
+            const file = window.app.vault.getFileByPath(note);
+            if (file) await window.app.vault.delete(file);
+        }, NOTE);
+    }
+});
+
+// Nothing in the stream scrolls to the edge of a page wider than its note.
+test("on desktop a web page wider than its note is as wide as the note", async ({ obsidian, mobileLayout }) => {
+    test.skip(mobileLayout, "a phone keeps the iframe, which scroll-boxes.spec.ts tests");
+    const { page } = obsidian;
+    await page.evaluate(async (note) => {
+        await window.app.vault.create(
+            note,
+            '<iframe src="https://example.com/map" width="4000" height="400"></iframe>\n'
+        );
+    }, NOTE);
+    try {
+        const block = (await openStream(page)).locator(`.daily-note-block[data-source-path="${NOTE}"]`);
+        await expect(block.locator(WEB_PAGE)).toBeAttached();
+
+        const [frame, content] = await Promise.all([
+            block.locator(".webview-frame").boundingBox(),
+            block.locator(".daily-note-content").boundingBox(),
+        ]);
+        expect(frame!.width).toBeCloseTo(content!.width, 0);
     } finally {
         await page.evaluate(async (note) => {
             const file = window.app.vault.getFileByPath(note);

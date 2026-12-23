@@ -220,7 +220,7 @@ test.describe("README screenshots on the phone", () => {
     });
 
     test("search", async ({ phone }) => {
-        await click(phone, ACTION("Search"));
+        await click(phone, ACTION("Find in stream"));
         const input = `${SEARCH}:not(.is-closed) input`;
         await phone.untilShown(input);
         await fill(phone, input, "Mara");

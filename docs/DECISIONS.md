@@ -1215,6 +1215,8 @@ on days in a row, and repeated events that should happen once.
 
 ## D-066 — The search button uses the `text-search` icon (2026-09-28)
 
+**Replaced by D-304.**
+
 **Decision:** the header's Search button shows lines of text with a magnifying
 glass.
 
@@ -1225,7 +1227,7 @@ looks like a duplicate.
 **Rejected:**
 
 - Search in the ⋯ menu, where Obsidian keeps Find — it takes a second tap on the
-  phone.
+  phone. D-302 does this where iOS draws the header.
 - `text-search` only on mobile — a separate case for each platform, just for an
   icon.
 - `scan-search`, a magnifying glass in a viewfinder — recognized as search
@@ -1717,6 +1719,8 @@ to a journal we made up.
   about 709px.
 
 ## D-093 — No file menu from a long-press on a note's title on iOS (2026-10-05)
+
+**Replaced by D-299.**
 
 **Decision:** the note menu only opens on a right-click. On iOS, a long-press on
 a title selects its text, and a tap opens the note, whose own menu has the same
@@ -6011,3 +6015,201 @@ changes its height (ADR 0013), and each one that does tells the listeners.
 - Ignoring the error in the tests — the match was checked again a frame late.
 - Centering again in the next frame — the match would show out of place for one
   frame.
+
+## D-298 — Obsidian fills the menus of titles and links (2026-12-23)
+
+**Decision:** changes D-028. A link's menu is filled by Obsidian's
+`handleLinkContextMenu`, on every version. A title's menu is filled by the
+`file-menu` event. Before Obsidian 1.16.1, the plugin first adds "Open in new
+tab" and "Open to the right" to it. A link to a missing note offers to create
+it, as Obsidian's links do.
+
+**Why:** since 1.16.1, Obsidian adds all of its open items to a file menu or, if
+the menu already has one, none. The stream's menus had their own, so "Open in
+new window" was gone. Left to Obsidian, they also get the items it adds later,
+such as "Copy link".
+
+**Rejected:**
+
+- Adding "Open in new window" in the plugin as well — it copies Obsidian's menu,
+  and would fall behind again.
+- No open items from the plugin on any version — before 1.16.1, a title's menu
+  would offer only a new window.
+- `handleLinkContextMenu` for titles too — the menu would lose "Delete", and
+  offer "Show in stream" for a note already in it.
+
+## D-299 — On iOS, holding a link or title opens its menu (2026-12-23)
+
+**Replaced by D-305.**
+
+**Decision:** replaces D-093. On iOS, links and titles in the stream cannot be
+dragged (`-webkit-user-drag: none`). Obsidian then sends the `contextmenu` event
+for a held finger, and the stream opens the same menu as for a right-click.
+Nothing in the stream can be selected until the next touch (`HeldMenu`). Holding
+any other text still selects it.
+
+**Why:** Obsidian's Reading view does this. D-093 said Obsidian sends
+`contextmenu` only for what its drag manager handles. It has a long-press timer
+for the whole page, in 1.14.4 too, but iOS starts to drag a link first, and that
+cancels the timer. On an iPhone, once the drag was off, iOS's Copy bar covered
+the menu, because the held word was selected.
+
+**Rejected:**
+
+- Handing the drag to Obsidian's drag manager, as Reading view does — also one
+  menu, but a private API. Its links can be dragged into a note; these cannot.
+- Making only the held link unselectable — iOS selects the word beside it, such
+  as the "'s" after a name.
+- Only clearing the selection as the menu opens — iOS selects the word again
+  when the finger lifts.
+
+## D-300 — The notes do not inherit the masks of a phone's bars (2026-12-23)
+
+**Decision:** the stream's container sets `--view-top-fade-mask` and
+`--view-bottom-fade-mask` to `none`.
+
+**Why:** as a scroll starts, Auto full screen hides the bars, and Obsidian
+changes both variables on the body. Every element inherits them, so the browser
+worked out every note's styles again. On an iPhone with Obsidian 1.16.2 that
+took 26 ms in the stream, and 7 ms in a plain note. Each of six slow drags
+paused for about 40 ms as it started. With the variables set, it took 5 ms, and
+none of six drags paused there. Only elements around the container use the
+masks, so nothing looks different.
+
+**Rejected:**
+
+- Reporting the scroll to the navbar later — the pause would come later in the
+  same scroll.
+- Not hiding the bars — a note hides them (D-249).
+
+## D-301 — A place the page is too short for is kept until more notes load (2026-12-23)
+
+**Decision:** drawing a smaller shift can make the page shorter, and iOS then
+pulls the scroll back. The scroll anchor checks for that after each shift it
+draws. If more notes are still to load, it keeps the place it had, and puts it
+back once they do.
+
+**Why:** a jump loads notes only as far as the note jumped to. On an iPhone, the
+end of the note above is under the header, so it draws first, and the stream is
+shifted down. When the note jumped to then draws shorter than its estimate, that
+shift gets smaller. The anchor missed the second pull back, took the note above
+as the reader's place, and the jump ended up to a note's height away. On an
+iPhone, 4 of 4 jumps past a tall note not yet measured missed.
+
+**Rejected:**
+
+- Loading the next notes before the jump — every jump would wait for them.
+- Scrolling again once the notes have drawn — the text would jump on screen.
+
+## D-302 — With the native interface, a phone's header keeps only the pencil (2026-12-23)
+
+**Decision:** on a phone with Obsidian's native interface, the header shows
+**Edit current note** beside Obsidian's own two buttons. **Find in stream** and
+**Jump to date** are in More options ("⋯"), on every phone. **Edit current
+note** is there too, so the menu lists all of them, as a note's menu repeats its
+header's button to edit. An iPad and desktop keep all their buttons.
+
+**Why:** iOS draws the buttons itself, about 54 px each, and a plugin cannot
+change that width. With all five, 36 px were left for the title, and a full date
+needs about 119 px. With three, it fits. More options also did nothing on an
+iPhone: the stream's menu was empty, and iOS does not open an empty menu.
+
+**Rejected:**
+
+- Narrower buttons, as in D-269 — the page no longer draws them.
+- Moving them to the bottom bar — its buttons are the user's own choice, for the
+  whole app.
+- Changing the "+" button into a pencil — Obsidian has no public way to do it.
+
+## D-303 — Pick a date is a row above the dates where iOS draws the field (2026-12-23)
+
+**Decision:** when Obsidian gives the list of dates a native search field, the
+calendar button moves above the dates, as a row named **Pick a date**. The list
+opens with the keyboard up there.
+
+**Why:** Obsidian hides its own search field then, and the calendar button is in
+it. iOS opens its date picker only from a tap on the date input itself, so the
+button has to stay in the page. The search field gets the date once the picker
+closes: Obsidian moves the focus to iOS's field at every change, which closed
+the picker as it opened. The keyboard opens for each of Obsidian's own lists
+too, and no public API stops it.
+
+**Rejected:**
+
+- Turning the native field off for this list — only through a private API.
+
+## D-304 — Search is named "Find in stream", with Obsidian's icon (2026-12-23)
+
+**Decision:** replaces D-066. The header's button and the item in More options
+are named **Find in stream**, with the icon of a page and a magnifying glass
+(`file-search`).
+
+**Why:** it does for the stream what **Find in note** in a note's menu does for
+a note, so it has the same icon and a matching name. iOS has its own symbol for
+this icon, and none for the old one.
+
+**Rejected:**
+
+- Keeping `text-search` (D-066) — nothing else in Obsidian has it, so a reader
+  has to learn it.
+- A plain magnifying glass — in a phone's navigation bar, it opens a note.
+
+## D-305 — On iOS, a held link or title opens its menu when the finger lifts (2026-12-23)
+
+**Decision:** replaces D-299. iOS picks a held link up to drag it. If the finger
+then lifts within 5 px of where it was, the stream opens the menu
+(`openMenusOnLift`). From the pick-up until the next touch, nothing in the
+stream can be selected. If no menu opens, as for a web link or a tag, iOS
+selects the held word, as in Reading view.
+
+**Why:** a link in a note's editing view does this: one vibration as iOS picks
+it up, and one as the menu opens. With dragging off (D-299), iOS vibrated as it
+selected the word, and again as the menu opened with the finger still down. On
+an iPad and an iPhone, a held link in the stream now vibrates and opens its menu
+at the same points as a note's.
+
+**Rejected:**
+
+- Handing the drag to Obsidian's drag manager, which does the same — a private
+  API.
+- Hiding the card iOS shows for a dragged link, with its address inside the app
+  (`capacitor://localhost/…`) — Reading view shows it too. It took an empty drag
+  image, and a label of the stream's own that follows the finger.
+- Letting iOS select the word, as Reading view does — its handles show beside
+  the menu.
+- A menu for held web links and tags — Obsidian's Reading view opened none on an
+  iPad or an iPhone.
+
+## D-306 — With the native interface, the title fades where it is (2026-12-23)
+
+**Decision:** with Obsidian's native interface on, the stream's header blurs and
+fades in place, over 0.2 s after a 0.05 s delay. It moves off the screen only
+once it cannot be seen, and back before it can.
+
+**Why:** iOS blurs and fades its buttons and bottom bar where they are. The page
+draws the title, and Obsidian slides the page's header up. So the title left
+upward, and came back later than the buttons beside it. The times come from a
+film of an iPhone's screen with Obsidian 1.16.2. In a film of the change, the
+title and the buttons fade together.
+
+**Rejected:**
+
+- Not moving the header at all — Obsidian's tap area for showing the bars again
+  is placed for a header that has moved.
+- The same without the native interface — Obsidian slides all of the header
+  there, so the title already matches.
+
+## D-307 — The scroll still pauses for a frame as a phone's bars hide or show (2026-12-23)
+
+**Decision:** left as it is.
+
+**Why:** filmed on an iPhone with Obsidian 1.16.2, the text stops for about one
+frame, 20 to 50 ms after the bars start to hide or show, then catches up. That
+is at the start of a scroll and at each change of direction. A plain note does
+the same, by as much. It stays with the masks, the header's animation and iOS's
+own bars all turned off, and goes only when Obsidian does not hide the bars.
+
+**Rejected:**
+
+- Keeping the bars on screen in the stream — a note hides them (D-249), and a
+  reader who prefers that can turn off Auto full screen.

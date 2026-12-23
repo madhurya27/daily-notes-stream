@@ -6,7 +6,7 @@ import { NoteRenderer } from "../../src/render/note-renderer";
 import { BacklinkIndex } from "../../src/notes/backlink-index";
 import { NoteBases } from "../../src/render/bases/note-bases";
 import { Component, MarkdownRenderer, MarkdownView, TFile } from "obsidian";
-import { Menu, Platform } from "../mocks/obsidian";
+import { installed, Menu, Platform } from "../mocks/obsidian";
 import { CollapsibleManager } from "../../src/render/collapsible";
 import { CollapsibleStateStore } from "../../src/render/collapse-store";
 import type { DailyNotesStreamSettings } from "../../src/settings";
@@ -46,6 +46,7 @@ function makeApp(opts: { readResult?: string; fileCache?: unknown; leaves?: unkn
             setActiveLeaf: vi.fn(),
             trigger: vi.fn(),
             openLinkText: vi.fn().mockResolvedValue(undefined),
+            handleLinkContextMenu: vi.fn((_menu: unknown, _linktext: string, _sourcePath: string) => true),
         },
         _mockLeaf: mockLeaf,
         _searchLeaf: mockLeaf,
@@ -762,26 +763,37 @@ describe("NoteRenderer title menu", () => {
         expect(event.defaultPrevented).toBe(true);
     });
 
-    it("leads with the places the note can open", async () => {
+    it("leaves the places the note can open to Obsidian, which adds them all", async () => {
         const { menu } = await rightClickTitle(makeApp());
 
-        expect(menu?.items.map((item) => [item.title, item.icon, item.section])).toEqual([
-            ["Open in new tab", "file-plus", "open"],
-            ["Open to the right", "separator-vertical", "open"],
-        ]);
+        expect(menu?.items).toEqual([]);
     });
 
-    it.each([
-        [0, "tab"],
-        [1, "split"],
-    ])("opens the note from item %i in a %s", async (index, target) => {
-        const app = makeApp();
-        const { file, menu } = await rightClickTitle(app);
+    describe("before Obsidian 1.16.1, which adds only a new window", () => {
+        beforeEach(() => void (installed.version = "1.16.0"));
+        afterEach(() => void (installed.version = "1.16.2"));
 
-        menu?.items[index]?.click();
+        it("leads with the other places the note can open", async () => {
+            const { menu } = await rightClickTitle(makeApp());
 
-        expect(app.workspace.getLeaf).toHaveBeenCalledWith(target);
-        expect(app._mockLeaf.openFile).toHaveBeenCalledWith(file);
+            expect(menu?.items.map((item) => [item.title, item.icon, item.section])).toEqual([
+                ["Open in new tab", "file-plus", "open"],
+                ["Open to the right", "separator-vertical", "open"],
+            ]);
+        });
+
+        it.each([
+            [0, "tab"],
+            [1, "split"],
+        ])("opens the note from item %i in a %s", async (index, target) => {
+            const app = makeApp();
+            const { file, menu } = await rightClickTitle(app);
+
+            menu?.items[index]?.click();
+
+            expect(app.workspace.getLeaf).toHaveBeenCalledWith(target);
+            expect(app._mockLeaf.openFile).toHaveBeenCalledWith(file);
+        });
     });
 
     it("leaves a right-click off the title to the page", async () => {
@@ -953,44 +965,209 @@ describe("NoteRenderer internal links", () => {
         consoleSpy.mockRestore();
     });
 
-    it("hands the linked note, heading stripped, to Obsidian's file menu", async () => {
+    it("shows Obsidian's menu for the link, heading kept, where the click was", async () => {
         const app = makeApp();
-        const target = new TFile("Reading list.md");
-        app.metadataCache.getFirstLinkpathDest.mockReturnValue(target);
         const { link } = await renderLink(app, "Reading list#Fiction");
 
         const event = dispatch(link, "contextmenu");
 
-        const menu = app.workspace.trigger.mock.calls[0]?.[1] as Menu;
-        expect(app.metadataCache.getFirstLinkpathDest).toHaveBeenCalledWith("Reading list", "Notes/2025-01-01.md");
-        expect(app.workspace.trigger).toHaveBeenCalledWith("file-menu", menu, target, "link-context-menu");
+        const menu = app.workspace.handleLinkContextMenu.mock.calls[0]?.[0] as Menu;
+        expect(app.workspace.handleLinkContextMenu).toHaveBeenCalledWith(
+            menu,
+            "Reading list#Fiction",
+            "Notes/2025-01-01.md"
+        );
         expect(menu.shownAt).toBe(event);
         expect(event.defaultPrevented).toBe(true);
     });
 
-    it("opens the link, heading kept, from its menu", async () => {
+    it("leaves a menu another handler already opened, as a Base's link does", async () => {
         const app = makeApp();
-        app.metadataCache.getFirstLinkpathDest.mockReturnValue(new TFile("Reading list.md"));
-        const { link } = await renderLink(app, "Reading list#Fiction");
+        const { link } = await renderLink(app);
+        link.addEventListener("contextmenu", (evt) => evt.preventDefault());
+
         dispatch(link, "contextmenu");
-        const menu = app.workspace.trigger.mock.calls[0]?.[1] as Menu;
 
-        menu.items[1]?.click();
-
-        expect(app.workspace.openLinkText).toHaveBeenCalledWith("Reading list#Fiction", "Notes/2025-01-01.md", "split");
+        expect(app.workspace.handleLinkContextMenu).not.toHaveBeenCalled();
     });
 
-    it("offers only the open items for a note not yet created", async () => {
+    // iOS picks a held link up to drag it, and Obsidian's own links open their
+    // menu when the finger lifts without having moved (D-305).
+    describe("held by a finger on iOS", () => {
+        const vibrate = vi.fn();
+        beforeEach(() => {
+            Platform.isIosApp = true;
+            vibrate.mockClear();
+            Object.defineProperty(navigator, "vibrate", { value: vibrate, configurable: true });
+        });
+        afterEach(() => {
+            Platform.isIosApp = false;
+            delete (navigator as { vibrate?: unknown }).vibrate;
+        });
+
+        const AT = { clientX: 100, clientY: 200 };
+        const menusOf = (app: ReturnType<typeof makeApp>) =>
+            app.workspace.handleLinkContextMenu.mock.calls.map(([menu]) => menu as Menu);
+        const lift = (touchesLeft = 0) => {
+            const event = new Event("touchend");
+            Object.defineProperty(event, "touches", { value: { length: touchesLeft } });
+            window.dispatchEvent(event);
+        };
+
+        it("opens its menu once the finger lifts, where it was held", async () => {
+            const app = makeApp();
+            const { link } = await renderLink(app);
+
+            dispatch(link, "dragstart", AT);
+            expect(menusOf(app)).toEqual([]);
+            dispatch(link, "dragend");
+
+            expect(menusOf(app)).toHaveLength(1);
+            expect(menusOf(app)[0]!.shownAt).toMatchObject(AT);
+            expect(vibrate).toHaveBeenCalledOnce();
+        });
+
+        it("opens it once, though iOS reports the lift twice", async () => {
+            const app = makeApp();
+            const { link } = await renderLink(app);
+
+            dispatch(link, "dragstart", AT);
+            lift();
+            expect(menusOf(app)).toHaveLength(1);
+            dispatch(link, "dragend");
+
+            expect(menusOf(app)).toHaveLength(1);
+        });
+
+        it("waits for the last finger to lift", async () => {
+            const app = makeApp();
+            const { link } = await renderLink(app);
+
+            dispatch(link, "dragstart", AT);
+            lift(1);
+
+            expect(menusOf(app)).toEqual([]);
+        });
+
+        it.each([
+            ["across", { clientX: 106, clientY: 200 }],
+            ["back", { clientX: 94, clientY: 200 }],
+            ["down", { clientX: 100, clientY: 206 }],
+            ["up", { clientX: 100, clientY: 194 }],
+        ])("opens none once it is dragged %s", async (_way, to) => {
+            const app = makeApp();
+            const { link } = await renderLink(app);
+
+            dispatch(link, "dragstart", AT);
+            dispatch(document.body, "dragover", to);
+            dispatch(document.body, "dragover", AT);
+            dispatch(link, "dragend");
+
+            expect(menusOf(app)).toEqual([]);
+        });
+
+        it("opens it for a finger that only trembled", async () => {
+            const app = makeApp();
+            const { link } = await renderLink(app);
+
+            dispatch(link, "dragstart", AT);
+            dispatch(document.body, "dragover", { clientX: 105, clientY: 195 });
+            dispatch(link, "dragend");
+
+            expect(menusOf(app)).toHaveLength(1);
+        });
+
+        it("opens none for a drag that began outside the stream's notes", async () => {
+            const app = makeApp();
+            const { link } = await renderLink(app);
+
+            dispatch(document.body, "dragover", AT);
+            dispatch(link, "dragend");
+
+            expect(menusOf(app)).toEqual([]);
+        });
+
+        // iOS would select the held word as the finger lifts, under the menu.
+        it("leaves nothing in the stream to select, until the next touch", async () => {
+            const { link } = await renderLink(makeApp());
+            const selectable = () => !link.closest(".is-link-held")?.contains(link.closest(".daily-note-block"));
+
+            dispatch(link, "dragstart", AT);
+            expect(selectable()).toBe(false);
+            dispatch(link, "dragend");
+            expect(selectable()).toBe(false);
+            dispatch(link.parentElement!, "pointerdown");
+
+            expect(selectable()).toBe(true);
+        });
+
+        // The drag then starts at the text itself, not at an element.
+        it("leaves dragged selected text to iOS", async () => {
+            const { link, label } = await renderLink(makeApp());
+            const failed = vi.fn((evt: Event) => evt.preventDefault());
+            window.addEventListener("error", failed);
+
+            label.firstChild!.dispatchEvent(new MouseEvent("dragstart", { bubbles: true, ...AT }));
+
+            window.removeEventListener("error", failed);
+            expect(failed).not.toHaveBeenCalled();
+            expect(link.closest(".is-link-held")).toBeNull();
+        });
+
+        it("leaves a link in a Base to Obsidian", async () => {
+            const app = makeApp();
+            const { link } = await renderLink(app);
+            link.parentElement!.createDiv({ cls: "daily-note-base" }).appendChild(link);
+
+            dispatch(link, "dragstart", AT);
+            dispatch(link, "dragend");
+
+            expect(menusOf(app)).toEqual([]);
+            expect(link.closest(".is-link-held")).toBeNull();
+        });
+
+        it("does not vibrate when no menu opens", async () => {
+            const app = makeApp();
+            const { el } = await renderLink(app);
+            const text = el.querySelector(".daily-note-content")!.createEl("p");
+
+            dispatch(text, "dragstart", AT);
+            dispatch(text, "dragend");
+
+            expect(vibrate).not.toHaveBeenCalled();
+        });
+
+        // Reading view opens none for a web link or a tag: it selects the word.
+        it("lets iOS select the held word when no menu opens", async () => {
+            const { el } = await renderLink(makeApp());
+            const tag = el.querySelector(".daily-note-content")!.createEl("a", { cls: "tag" });
+
+            dispatch(tag, "dragstart", AT);
+            dispatch(tag, "dragend");
+
+            expect(tag.closest(".is-link-held")).toBeNull();
+        });
+    });
+
+    it("opens no menu after a drag where iOS is not", async () => {
         const app = makeApp();
-        const shown = vi.spyOn(Menu.prototype, "showAtMouseEvent");
+        const { link } = await renderLink(app);
+
+        dispatch(link, "dragstart");
+        dispatch(link, "dragend");
+
+        expect(app.workspace.handleLinkContextMenu).not.toHaveBeenCalled();
+    });
+
+    it("shows no menu for a link Obsidian has none for", async () => {
+        const app = makeApp();
+        app.workspace.handleLinkContextMenu.mockReturnValue(false);
         const { link } = await renderLink(app, "Someday");
 
         dispatch(link, "contextmenu");
 
-        expect(app.workspace.trigger).not.toHaveBeenCalled();
-        const menu = shown.mock.contexts[0] as Menu;
-        expect(menu.items.map((item) => item.title)).toEqual(["Open in new tab", "Open to the right"]);
-        shown.mockRestore();
+        const menu = app.workspace.handleLinkContextMenu.mock.calls[0]?.[0] as Menu;
+        expect(menu.shownAt).toBeNull();
     });
 
     it("asks Page preview to show the linked note on hover", async () => {

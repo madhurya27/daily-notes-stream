@@ -1,4 +1,5 @@
 import { test, expect, type Phone } from "./phone";
+import { drivesIPad } from "./device";
 import { longNote } from "../long-note";
 
 /** Farther than a short drag and what glides on after it can move the text. */
@@ -483,12 +484,14 @@ test("the calendar's picker fills the query, and a tap on it jumps there", async
 });
 
 // A reader opens the picker on an empty input. iOS then fills in today, and
-// fires a change as it opens, which the query shows.
-test("opening the calendar's picker puts today in the query", async ({ phone }) => {
+// fires a change as it opens, which the query shows. With the native interface,
+// it shows it once the picker closes (D-303).
+test("the calendar's picker, opened and closed, puts today in the query", async ({ phone }) => {
     await phone.openStream();
     await phone.tapInHeader('[aria-label="Jump to date"]');
 
     await phone.tap(".daily-notes-jump-calendar");
+    await phone.closePicker();
 
     await phone.untilPage(
         "the query did not show today",
@@ -497,11 +500,13 @@ test("opening the calendar's picker puts today in the query", async ({ phone }) 
             window.moment().format("YYYY-MM-DD"),
         []
     );
-    await phone.closePicker();
 });
 
 // The keyboard would cover half the list, so the reader looks first, then taps.
+// On an iPhone with the native interface, iOS draws the query and opens the
+// keyboard itself (D-303).
 test("the jump list opens with the keyboard down, and a tap on the query raises it", async ({ phone }) => {
+    test.skip(!drivesIPad(process.env), "iOS opens the keyboard of an iPhone's native search field");
     await phone.openStream();
     await phone.tapInHeader('[aria-label="Jump to date"]');
     await phone.untilShown(".prompt .suggestion-item");

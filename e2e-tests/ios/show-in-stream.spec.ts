@@ -1,9 +1,6 @@
 import { test, expect } from "./phone";
 import { SHORT_NOTE } from "./vault";
 
-/** Marks the file menu's Show in stream item, which CSS cannot find by text. */
-const SHOW_IN_STREAM = '[data-test="show-in-stream"]';
-
 test.afterEach(async ({ phone }) => {
     await phone.run(() => {
         window.app.workspace.leftSplit.collapse();
@@ -11,7 +8,7 @@ test.afterEach(async ({ phone }) => {
     });
 });
 
-// iOS opens the file menu on a long press, as a sheet (D-218).
+// iOS opens the file menu on a long press, as a menu (D-218).
 test("a long press on a daily note in the file explorer, then Show in stream, opens the stream at it", async ({
     phone,
 }) => {
@@ -20,25 +17,24 @@ test("a long press on a daily note in the file explorer, then Show in stream, op
         await window.app.workspace.getLeaf(false).openFile(window.app.vault.getFileByPath(path)!);
         window.app.commands.executeCommandById("file-explorer:reveal-active-file");
     }, SHORT_NOTE);
-    const entry = `.nav-file-title[data-path="${SHORT_NOTE}"]`;
-    await phone.untilShown(entry, "the file explorer never showed the note");
     // Revealed, the note sits at the list's bottom edge, under the explorer's
-    // floating buttons, which would take the press.
-    await phone.run((sel: string) => document.querySelector(sel)!.scrollIntoView({ block: "center" }), entry);
-
-    await phone.longPress(entry);
+    // floating buttons, which would take the press. Not found from `document`:
+    // with the native interface, a phone's sidebar is a web page of its own.
     await phone.untilPage(
-        "the menu had no Show in stream",
-        (mark: string) => {
-            const item = [...document.querySelectorAll(".menu-item")].find(
-                (el) => el.textContent?.trim() === "Show in stream"
-            );
-            item?.setAttribute("data-test", "show-in-stream");
-            return !!document.querySelector(mark);
+        "the file explorer never showed the note",
+        (path: string) => {
+            const explorer = window.app.workspace.getLeavesOfType("file-explorer")[0]?.view.containerEl;
+            const entry = explorer?.querySelector(`.nav-file-title[data-path="${path}"]`);
+            entry?.scrollIntoView({ block: "center" });
+            return !!entry;
         },
-        [SHOW_IN_STREAM]
+        [SHORT_NOTE]
     );
-    await phone.tap(SHOW_IN_STREAM);
+
+    const entry = `.nav-file-title[data-path="${SHORT_NOTE}"]`;
+    if (await phone.has(entry)) await phone.longPress(entry);
+    else await phone.holdAt(await phone.sidebarPointOf(SHORT_NOTE.slice("Journal/".length, -".md".length)));
+    await phone.tapAt(await phone.nativePointOf("Show in stream"));
 
     await phone.untilShown(`.daily-note-block[data-source-path="${SHORT_NOTE}"]`);
     await phone.rest();

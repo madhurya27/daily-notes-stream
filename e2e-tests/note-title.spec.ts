@@ -113,11 +113,11 @@ test.describe("note title", () => {
             await container.locator(".daily-note-title").first().click({ button: "right" });
 
             const menu = page.locator(".menu");
-            await expect(menu.getByText("Open in new tab")).toBeVisible();
+            await expect(menu.getByText("Open in new tab")).toHaveCount(1);
             // Added by Obsidian's own file menu handlers, not by the plugin.
             await expect(menu.getByText("Bookmark...")).toBeVisible();
-            // Obsidian adds its own "Open in new window" wherever windows
-            // exist, so ours would add a second one.
+            // Obsidian adds none of its open items if the menu already has one
+            // (D-298).
             await expect(menu.getByText("Open in new window")).toHaveCount(mobileLayout ? 0 : 1);
             // The note is already in the stream (D-218).
             await expect(menu.getByText("Show in stream")).toHaveCount(0);

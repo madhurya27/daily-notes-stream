@@ -18,6 +18,7 @@ import type {
     HoverLinkSource,
     KeymapContext,
     MarkdownView as AppMarkdownView,
+    Menu as AppMenu,
     PluginManifest,
     Scope as AppScope,
     SettingDefinitionItem,
@@ -230,6 +231,10 @@ export class FileView extends ItemView {
     getState(): Record<string, unknown> {
         return { file: this.file?.path };
     }
+    /** Obsidian adds the file's own items here, if the view has a file. */
+    onPaneMenu(menu: Menu, source: string): void {
+        menu.addItem((item) => item.setTitle(`Obsidian's items for ${source}`));
+    }
 }
 
 /** Records every notice shown, so tests can check the message. */
@@ -258,6 +263,7 @@ export class Scope {
 export class Modal {
     app: App;
     scope = new Scope();
+    modalEl: HTMLElement = document.createElement("div");
     contentEl: HTMLElement = document.createElement("div");
     titleEl: HTMLElement = document.createElement("div");
     constructor(app: App) {
@@ -313,6 +319,7 @@ export abstract class SuggestModal<T> extends Modal {
      */
     open() {
         document.body.appendChild(this.contentEl);
+        this.modalEl.toggleClass("mod-native-search", Platform.hasNativeSearch);
         super.open();
         this.inputEl.focus();
     }
@@ -413,7 +420,7 @@ export class MenuItem {
 }
 
 /** Records its items and where it was shown, instead of drawing anything. */
-export class Menu {
+class MockMenu {
     readonly items: MenuItem[] = [];
     shownAt: MouseEvent | null = null;
     addItem(cb: (item: MenuItem) => unknown) {
@@ -427,6 +434,9 @@ export class Menu {
         return this;
     }
 }
+/** Also the app's type, because the plugin hands its menus to the workspace. */
+export const Menu = MockMenu as unknown as new () => MockMenu & AppMenu;
+export type Menu = MockMenu & AppMenu;
 
 /**
  * Reads modifier keys the way Obsidian does: Cmd/Ctrl-click or a middle click
@@ -535,7 +545,21 @@ export class Plugin extends Component {
 }
 
 /** Can be changed, so a test can act as either platform. */
-export const Platform = { isMacOS: true, isMobile: false, isPhone: false, isIosApp: false };
+export const Platform = {
+    isMacOS: true,
+    isMobile: false,
+    isPhone: false,
+    isIosApp: false,
+    /** For these tests only: iOS draws the search field of a list. */
+    hasNativeSearch: false,
+};
+
+/** The Obsidian the plugin runs in. A test sets another version. */
+export const installed = { version: "1.16.2" };
+
+export function requireApiVersion(version: string): boolean {
+    return installed.version.localeCompare(version, "en", { numeric: true }) >= 0;
+}
 
 /**
  * Obsidian's own YAML functions, which read and write YAML like the real ones.

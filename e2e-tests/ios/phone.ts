@@ -1750,7 +1750,12 @@ export class Phone {
      * reach, found as `tap` finds it.
      */
     async longPress(selector: string): Promise<void> {
-        await this.touch(await this.reach(selector), 1000);
+        await this.holdAt(await this.reach(selector));
+    }
+
+    /** A finger held for a second on `point`. */
+    holdAt(point: Point): Promise<void> {
+        return this.touch(point, 1000);
     }
 
     /**
@@ -1788,8 +1793,58 @@ export class Phone {
         return this.driver.takeScreenshot();
     }
 
-    /** Where `tap` touches for `selector`, once it stops moving. */
-    private reach(selector: string): Promise<Point> {
+    /**
+     * The middle of what iOS itself draws under `label`: a button of Obsidian's
+     * native interface, or an item in a native menu. The first, if there are
+     * several.
+     */
+    nativePointOf(label: string): Promise<Point> {
+        return this.middleOf(`label == ${JSON.stringify(label)} AND visible == 1`);
+    }
+
+    /**
+     * The middle of the first text `label` in a sidebar, which on an iPhone
+     * with the native interface is a web page of its own. XCTest calls text in
+     * it not visible, on screen or not.
+     */
+    async sidebarPointOf(label: string): Promise<Point> {
+        return this.middleOf(`label == ${JSON.stringify(label)} AND type == "XCUIElementTypeStaticText"`);
+    }
+
+    private async middleOf(predicate: string): Promise<Point> {
+        await this.native();
+        // The driver waits for it to appear.
+        const drawn = this.driver.$(`-ios predicate string:${predicate}`, { strict: false });
+        const { x, y } = await drawn.getLocation();
+        const { width, height } = await drawn.getSize();
+        return { x: x + width / 2, y: y + height / 2, viewport: (await this.windowSize()).width };
+    }
+
+    /**
+     * The label of the button iOS draws in place of `selector`, or null if the
+     * page draws it. With the native interface, Obsidian keeps a phone's header
+     * and navbar buttons in the page, hidden. `inMenu` is whether iOS draws it
+     * in the stream's More options (D-302).
+     */
+    private nativeButtonOf(selector: string): Promise<{ label: string; inMenu: boolean } | null> {
+        return this.run((sel: string) => {
+            const found = [...document.querySelectorAll(sel)];
+            const drawn = (el: Element) =>
+                el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+            const label = found[0]?.getAttribute("aria-label");
+            if (!label || !document.body.classList.contains("has-native-chrome") || found.some(drawn)) return null;
+            return { label, inMenu: found[0]!.classList.contains("daily-notes-stream-menu-action") };
+        }, selector);
+    }
+
+    /**
+     * Where `tap` touches for `selector`, once it stops moving. Opens the menu
+     * it is in first.
+     */
+    private async reach(selector: string): Promise<Point> {
+        const button = await this.nativeButtonOf(selector);
+        if (button?.inMenu) await this.tapAt(await this.nativePointOf("More options"));
+        if (button) return this.nativePointOf(button.label);
         return this.runAsync(async (sel: string) => {
             const target = () => {
                 for (const el of document.querySelectorAll(sel)) {
