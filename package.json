@@ -1,6 +1,6 @@
 {
     "name": "daily-notes-stream",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "private": true,
     "packageManager": "pnpm@11.24.0",
     "description": "Read your existing daily notes as one read-only journal timeline with infinite scroll on desktop and mobile. Uses your Daily notes or Periodic Notes settings. Search all notes or jump to a date.",

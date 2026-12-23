@@ -74,7 +74,7 @@ export const PHONE_STYLE = phoneStyle(PHONE_SCREEN);
 
 /** @param {string} src */
 export function phoneHtml(src) {
-    return `<div class="phone"><div class="screen"><img src="${src}"><div class="island"></div></div></div>`;
+    return `<div class="phone"><div class="screen"><img src="${src}" decoding="sync"><div class="island"></div></div></div>`;
 }
 
 /**
@@ -176,7 +176,7 @@ export function windowLook({ width, height }) {
     return {
         width: width + 2 * PAD,
         height: height + 2 * PAD,
-        html: (src) => page(`${PAD}px`, style, `<div class="window"><img src="${src}"></div>`),
+        html: (src) => page(`${PAD}px`, style, `<div class="window"><img src="${src}" decoding="sync"></div>`),
     };
 }
 

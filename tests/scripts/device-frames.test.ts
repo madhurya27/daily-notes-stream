@@ -41,7 +41,9 @@ describe("phoneLook", () => {
 
     it("puts the screenshot on the phone's screen, under the camera's cutout", () => {
         const html = phoneLook().html("shot.png");
-        expect(html).toMatch(/<div class="screen"><img src="shot.png"><div class="island"><\/div><\/div>/);
+        expect(html).toMatch(
+            /<div class="screen"><img src="shot.png" decoding="sync"><div class="island"><\/div><\/div>/
+        );
     });
 });
 
@@ -106,7 +108,7 @@ describe("windowLook", () => {
     it("draws the window at the screenshot's size", () => {
         const html = windowLook({ width: 800, height: 625 }).html("shot.png");
         expect(html).toContain("width: 800px; height: 625px");
-        expect(html).toContain('<img src="shot.png">');
+        expect(html).toContain('<img src="shot.png" decoding="sync">');
     });
 });
 

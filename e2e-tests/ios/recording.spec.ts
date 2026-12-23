@@ -58,10 +58,12 @@ async function plainText(phone: Phone): Promise<Point> {
  */
 async function rehearse(
     phone: Phone
-): Promise<Record<"search" | "next" | "close" | "jump" | "input" | "day" | "title", Point>> {
-    const search = await phone.pointOf(`${HEADER} .view-action[aria-label="Find in stream"]`);
-    const jump = await phone.pointOf(`${HEADER} .view-action[aria-label="Jump to date"]`);
-    const title = await phone.pointOf(`${HEADER} .view-header-title`);
+): Promise<Record<"more" | "search" | "next" | "close" | "jump" | "day" | "title", Point>> {
+    // With the native interface, both are in iOS's own menu (D-302).
+    const more = await phone.nativePointOf("More options");
+    await phone.tapAt(more);
+    const search = await phone.nativePointOf("Find in stream");
+    const jump = await phone.nativePointOf("Jump to date");
     await phone.tapAt(search);
     await phone.raiseKeyboard();
     await phone.type("Mara");
@@ -75,16 +77,16 @@ async function rehearse(
         input.dispatchEvent(new Event("input", { bubbles: true }));
     }, `${SEARCH} input`);
     await phone.tapAt(close);
+    const title = await phone.pointOf(`${HEADER} .view-header-title`);
+    await phone.tapAt(more);
     await phone.tapAt(jump);
     await phone.untilShown(".prompt .suggestion-item");
-    const input = await phone.pointOf(".prompt input.prompt-input");
-    await phone.tapAt(input);
     await phone.raiseKeyboard();
     await phone.type("09-0");
     const day = await phone.pointOf(DAY);
     await phone.run(() => document.querySelector<HTMLElement>(".modal-container .modal-bg")?.click());
     await phone.untilGone(".prompt");
-    return { search, next, close, jump, input, day, title };
+    return { more, search, next, close, jump, day, title };
 }
 
 test("README recording on the phone", async ({ phone }) => {
@@ -109,9 +111,10 @@ test("README recording on the phone", async ({ phone }) => {
     const start = Date.now() / 1000;
     await pause(700);
 
-    // Reading down through a few days: three flicks, each catching the last
-    // scroll, as a thumb does.
-    await phone.flick("up", 3, FLICK);
+    // Reading down through a few days: two flicks, the second catching the
+    // first's scroll, as a thumb does. Scrolling changes the whole screen in
+    // each frame, so it takes up about half the file.
+    await phone.flick("up", 2, FLICK);
     // Scrolling down hid the bars (D-249). A tap on the stream shows them, as
     // it does for a reader: on plain text in the middle, which opens nothing.
     // Found now, because each glide ends somewhere else.
@@ -119,6 +122,7 @@ test("README recording on the phone", async ({ phone }) => {
     await phone.untilGone("body.is-hidden-nav", "the bars did not come back");
 
     // Search: typed on the phone's own keyboard, then moved from note to note.
+    await phone.tapAt(at.more);
     await phone.tapAt(at.search);
     await phone.raiseKeyboard();
     await phone.type("Mara", PAIRS);
@@ -131,12 +135,11 @@ test("README recording on the phone", async ({ phone }) => {
     await phone.tapAt(at.close);
     await phone.rest();
 
-    // Jump: the list first, then the keyboard on a tap, a few keys to narrow
-    // the list, and a tap on the day.
+    // Jump: the list, which opens with the keyboard, a few keys to narrow it,
+    // and a tap on the day.
+    await phone.tapAt(at.more);
     await phone.tapAt(at.jump);
     await phone.untilShown(".prompt .suggestion-item");
-    await pause(100);
-    await phone.tapAt(at.input);
     await phone.raiseKeyboard();
     await phone.type("09-0", PAIRS);
     await pause(100);

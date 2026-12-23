@@ -148,7 +148,7 @@ br.narrow { display: none; }
 export function cardHtml({ headline, subtitle, layout, shots }) {
     const shown =
         layout === "pane"
-            ? `<div class="pane"><img src="${shots[0]}"></div>`
+            ? `<div class="pane"><img src="${shots[0]}" decoding="sync"></div>`
             : `<div class="phones">${shots.map(phoneHtml).join("")}</div>`;
     return `<!doctype html><html><head><meta charset="utf-8"><style>${STYLE}</style></head><body class="${layout === "phone" ? "portrait" : ""}">
 <div class="copy"><h1>${cardTextHtml(headline)}</h1><p>${cardTextHtml(subtitle)}</p></div>
@@ -184,7 +184,8 @@ export async function renderCards(cards, rawDir, outDir) {
             writeFileSync(html, cardHtml(card));
             await page.goto(`file://${html}`);
             // Loaded does not mean drawn: a screenshot can catch an image
-            // before it is decoded.
+            // before it is decoded. Even decoded, WebKit can draw it after the
+            // rest of the page, unless its `decoding` is `sync`.
             await page.evaluate(() =>
                 Promise.all([document.fonts.ready, ...[...document.images].map((img) => img.decode())])
             );

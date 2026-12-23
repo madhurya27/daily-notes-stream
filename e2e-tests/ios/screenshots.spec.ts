@@ -25,8 +25,7 @@ const note = (path: string) => `${STREAM} [data-source-path="${path}"]`;
 const LISTING = resolve(import.meta.dirname, "..", "..", ".dev", "listing", "raw");
 
 /**
- * Saves the whole screen as `docs/images/<name>-phone.webp`, and at full size
- * for the directory, with no keyboard, the bars shown and the stream still.
+ * Saves the scene with no keyboard, the bars shown and the stream still.
  */
 async function capture(phone: Phone, name: string): Promise<void> {
     // Listened for first, so a keyboard closing meanwhile is not missed. A
@@ -41,6 +40,14 @@ async function capture(phone: Phone, name: string): Promise<void> {
     // iOS's scroll bar fades a second after scrolling stops, and tells no one.
     // eslint-disable-next-line no-restricted-syntax -- see above.
     await new Promise((resolve) => setTimeout(resolve, 1500));
+    await saveScreen(phone, name);
+}
+
+/**
+ * Saves the whole screen as `docs/images/<name>-phone.webp`, and at full size
+ * for the directory.
+ */
+async function saveScreen(phone: Phone, name: string): Promise<void> {
     const full = join(LISTING, `${name}-phone.png`);
     mkdirSync(LISTING, { recursive: true });
     writeFileSync(full, await screenWithMoon(phone));
@@ -256,12 +263,11 @@ test.describe("README screenshots on the phone", () => {
     });
 
     test("jump to date", async ({ phone }) => {
-        // iOS leaves the top of the prompt, just below the floating header,
-        // unblurred, in Obsidian's own notes too, and the clock shows the text
-        // under it. The gap between two notes, about 120 pt, spans both: the
-        // note above ends above the clock, and the next date starts under the
-        // prompt's first row.
-        await toTop(phone, `${STREAM} .daily-note-block:nth-child(2) .daily-note-header`, 42);
+        // As a jump leaves it: the line between the notes above the header.
+        await toTop(phone, `${STREAM} .daily-note-block:nth-child(2) .daily-note-header`, 8);
+        // Scrolling down hid the header, and the list opens over the screen as
+        // it is. A reader opens it from the header, so it shows.
+        await phone.showHeader();
         await click(phone, ACTION("Jump to date"));
         await phone.untilShown(".prompt .suggestion-item");
         await fill(phone, ".prompt input.prompt-input", "2026-09-1");
@@ -271,7 +277,10 @@ test.describe("README screenshots on the phone", () => {
             []
         );
         try {
-            await capture(phone, "jump");
+            // iOS draws the search field, and keeps its keyboard up (D-303).
+            await phone.raiseKeyboard();
+            await phone.rest();
+            await saveScreen(phone, "jump");
         } finally {
             await phone.run(() => document.querySelector<HTMLElement>(".modal-container .modal-bg")?.click());
         }
