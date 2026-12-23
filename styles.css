@@ -1025,7 +1025,17 @@ body:not(.is-mobile) :is(.daily-note-content, .daily-note-mention-excerpt) :is(t
 }
 
 .is-phone .mod-root .daily-notes-stream-container {
+    /* Room for the header between the line and the note's title: a jump stops
+       with the title just below the header (D-308). */
+    gap: var(--size-4-16);
     margin-top: var(--daily-notes-header-space);
+}
+
+/* Text has blank space under its letters, and a title above them. With 4px more
+   than the gap below it, the line is about midway, whatever the note ends with
+   (D-308). */
+.is-phone .daily-note-block {
+    padding-bottom: calc(var(--size-4-16) + var(--size-4-1));
 }
 
 /* The title, raised like the header's buttons, is only as wide as its text. */

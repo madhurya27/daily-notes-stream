@@ -80,13 +80,6 @@ there is a screen recording of them (D-099).
 - [ ] On an iPhone with the native interface, search can mark a match that the
       keyboard then covers, as the bar opens again with its last query. Obsidian
       1.16 takes its navbar out of the page before the search runs.
-- [ ] On a phone, after a jump to a note, the line above it passes through the
-      floating header (2026-12-23). The line should be above the header, or the
-      header midway between the line and the title. From the styles, not
-      measured: the line is about 48 px above the note, and the header is 44 px
-      tall and ends 7 px above the note. So midway leaves about 2 px on each
-      side. Not decided: where a jump stops, the gap between notes on a phone
-      (D-012), or both.
 
 ## Flaky tests
 

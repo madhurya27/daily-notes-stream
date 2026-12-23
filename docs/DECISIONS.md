@@ -209,7 +209,7 @@ the stream would show tags that the vault's own panel calls not valid.
 ## D-012 — More space above the line between notes than below it (2026-09-21)
 
 **Decision:** 4rem above the line between notes (`--size-4-16`), and 3rem below
-it (`--size-4-12`), on every screen.
+it (`--size-4-12`), except on a phone (D-308).
 
 Below the date, 1rem to "Properties" or to the note's text, and 1.5rem below the
 properties panel (D-232), on every screen. Off a phone, the panel has 8 px of
@@ -6213,3 +6213,28 @@ own bars all turned off, and goes only when Obsidian does not hide the bars.
 
 - Keeping the bars on screen in the stream — a note hides them (D-249), and a
   reader who prefers that can turn off Auto full screen.
+
+## D-308 — On a phone, the line is about midway between two notes (2026-12-23)
+
+**Decision:** changes D-012 on phones: 4rem below the line, not 3rem, and 4rem
+and 4 px above it, whatever the note ends with. Other screens keep D-012.
+
+**Why:** a jump puts a note's title just below the floating header, 44 px tall.
+With 3rem, the line above the note passed through the top of the header. With
+4rem, on an iPhone, the line is about 9 px above the header, and the title 11 px
+below it.
+
+Text has blank space under its letters, and a title above them, but a box, such
+as a linked mention, a callout or code, has none. So about 71 px shows below the
+line, 68 px above it after a box, and 74 px after text.
+
+**Rejected**, the first three seen on an iPhone:
+
+- 3rem, with the header midway between the line and the title: 1 to 3 px on each
+  side.
+- 3.5rem: clear of the header, but tight.
+- A jump that stops with the line below the header: the end of the note above
+  shows behind the clock.
+- 4rem above the line too: after a box, the line looked closer to the note above
+  it.
+- More space after each kind of box: exact, but a rule for each kind.

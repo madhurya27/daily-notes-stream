@@ -120,6 +120,48 @@ test.describe("linked mentions", () => {
         await expect(footer).toHaveCSS("border-top-style", "none");
     });
 
+    // Text has blank space under its letters, and a gray box has none. One
+    // padding for every note sets the line about midway after both (D-308).
+    test("sets a phone's line about midway between two notes, after a box or text", async ({
+        obsidian,
+        mobileLayout,
+    }) => {
+        test.skip(!mobileLayout, "only a phone's line has equal space on both sides");
+        const footer = await footerOfNewest(obsidian.page);
+
+        const space = await footer.evaluate((footer) => {
+            const note = footer.closest(".daily-note-block")!;
+            const lineTop = (el: Element) => el.getBoundingClientRect().bottom - 1;
+            /** Where the capital letters in `text` start and end. */
+            const capital = (text: Element) => {
+                const box = document.createElement("span");
+                box.style.cssText = "display: inline-block; height: 1cap";
+                text.append(box);
+                const { top, bottom } = box.getBoundingClientRect();
+                box.remove();
+                return { top, bottom };
+            };
+            const box = [...footer.querySelectorAll(".daily-note-mention-excerpt")].at(-1)!;
+            const title = note.nextElementSibling!.querySelector(".daily-note-title")!;
+            const below = capital(title).top - note.getBoundingClientRect().bottom;
+            const afterBox = lineTop(note) - box.getBoundingClientRect().bottom;
+
+            const plain = document.createElement("div");
+            plain.className = "daily-note-block";
+            const content = plain.appendChild(document.createElement("div"));
+            content.className = "daily-note-content markdown-rendered";
+            const text = content.appendChild(document.createElement("p"));
+            text.append("Text");
+            note.after(plain);
+            const afterText = lineTop(plain) - capital(text).bottom;
+            plain.remove();
+            return { below, afterBox, afterText };
+        });
+
+        expect(Math.abs(space.afterBox - space.below), JSON.stringify(space)).toBeLessThanOrEqual(4);
+        expect(Math.abs(space.afterText - space.below), JSON.stringify(space)).toBeLessThanOrEqual(4);
+    });
+
     test("opens a linking note from its title", async ({ obsidian }) => {
         const { page } = obsidian;
         const footer = await footerOfNewest(page);

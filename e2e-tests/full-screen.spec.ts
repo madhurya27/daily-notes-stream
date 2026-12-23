@@ -184,6 +184,23 @@ for (const os of ["ios", "android"] as const) {
             expect((await below()) - header, "note below the header").toBeCloseTo(GAP_BELOW_HEADER, 0);
         });
 
+        // Through the header, the line looked like part of it (D-308).
+        test("jumps to a date with the line above its note clear of the header", async ({ obsidian }, info) => {
+            const { page } = obsidian;
+            const container = await openStream(page);
+            const date = seededDate(SEEDED_DAYS - 3);
+
+            await jumpTo(page, date);
+            await untilSettled(page);
+
+            const line = await container
+                .locator(`.daily-note-block[data-source-path="Notes/${date}.md"]`)
+                .evaluate((note) => note.previousElementSibling!.getBoundingClientRect().bottom);
+            const title = page.locator(".workspace-leaf.mod-active .view-header-title-container");
+            await page.screenshot({ path: info.outputPath("jumped.png") });
+            expect((await title.boundingBox())!.y - line, "line above the header").toBeGreaterThanOrEqual(8);
+        });
+
         // The text scrolls under the title, as under the buttons beside it.
         test("raises the title like the header's buttons", async ({ obsidian }) => {
             const { page } = obsidian;

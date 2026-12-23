@@ -351,19 +351,24 @@ test.describe("daily notes stream in real Obsidian", () => {
     });
 
     // Closer to the next note's date than to the note it ends, the line reads
-    // as the top of the next day (D-012).
-    test("leaves less space below the line between notes than above it", async ({ obsidian }) => {
+    // as the top of the next day (D-012). On a phone, it is about midway
+    // (D-308).
+    test("leaves less space below the line between notes than above it", async ({ obsidian, mobileLayout }) => {
         const block = (await openStream(obsidian.page)).locator(".daily-note-block").first();
         const { above, below } = await block.evaluate((el) => ({
             above: parseFloat(getComputedStyle(el).paddingBottom),
             below: el.nextElementSibling!.getBoundingClientRect().top - el.getBoundingClientRect().bottom,
         }));
-        expect({ above, below }).toEqual({ above: 64, below: 48 });
+        expect({ above, below }).toEqual(mobileLayout ? { above: 68, below: 64 } : { above: 64, below: 48 });
     });
 
     // Twice the space below a note's properties, so the date starts a new note
-    // and does not read as one more line of the header (D-012).
-    test("leaves twice the space below the properties between the line and the date", async ({ obsidian }) => {
+    // and does not read as one more line of the header (D-012). A phone has
+    // more, for its floating header (D-308).
+    test("leaves at least twice the space below the properties between the line and the date", async ({
+        obsidian,
+        mobileLayout,
+    }) => {
         const container = await openStream(obsidian.page);
         await expect(container.locator(".daily-note-block .metadata-container").first()).toBeVisible();
         const { belowProperties, belowLine } = await container.evaluate((stream) => {
@@ -374,7 +379,7 @@ test.describe("daily notes stream in real Obsidian", () => {
                 belowLine: block.nextElementSibling!.getBoundingClientRect().top - block.getBoundingClientRect().bottom,
             };
         });
-        expect(belowLine).toBe(2 * belowProperties);
+        expect({ belowProperties, belowLine }).toEqual({ belowProperties: 24, belowLine: mobileLayout ? 64 : 48 });
     });
 
     // Off a phone, Obsidian pads the properties panel, which would set
