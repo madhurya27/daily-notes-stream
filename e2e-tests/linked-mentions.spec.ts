@@ -158,8 +158,10 @@ test.describe("linked mentions", () => {
             return { below, afterBox, afterText };
         });
 
-        expect(Math.abs(space.afterBox - space.below), JSON.stringify(space)).toBeLessThanOrEqual(4);
-        expect(Math.abs(space.afterText - space.below), JSON.stringify(space)).toBeLessThanOrEqual(4);
+        // Between the two, not within a set distance: how much blank space a
+        // line of text has depends on the font, which differs on Linux.
+        expect(space.below, JSON.stringify(space)).toBeGreaterThan(space.afterBox);
+        expect(space.below, JSON.stringify(space)).toBeLessThan(space.afterText);
     });
 
     test("opens a linking note from its title", async ({ obsidian }) => {
