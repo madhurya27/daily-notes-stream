@@ -174,7 +174,7 @@ export async function writeWebp(frames, output, opts = {}) {
             const framed = kept.map((frame, i) => ({ ...frame, path: join(dir, `${String(i).padStart(5, "0")}.png`) }));
             await frameImages(
                 device.look,
-                kept.map(({ path }, i) => ({ raw: path, out: framed[i].path })),
+                kept.map(({ path }, i) => ({ raws: [path], out: framed[i].path })),
                 device.scale
             );
             kept = framed;

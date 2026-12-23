@@ -3,6 +3,7 @@ import {
     hardenOutline,
     phoneLook,
     phoneLookUnshadowed,
+    phonePairLook,
     pngSize,
     windowLook,
     PAD,
@@ -44,6 +45,17 @@ describe("phoneLook", () => {
         expect(html).toMatch(
             /<div class="screen"><img src="shot.png" decoding="sync"><div class="island"><\/div><\/div>/
         );
+    });
+});
+
+describe("phonePairLook", () => {
+    it("puts two phones beside each other, each with its own screenshot", () => {
+        const look = phonePairLook();
+        expect(look.width).toBe(2 * phoneLook().width);
+        expect(look.height).toBe(phoneLook().height);
+        const html = look.html("light.png", "dark.png");
+        expect([...html.matchAll(/<img src="([^"]+)"/g)].map(([, src]) => src)).toEqual(["light.png", "dark.png"]);
+        expect(html).toContain("display: flex");
     });
 });
 

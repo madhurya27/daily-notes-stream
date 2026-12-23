@@ -13,6 +13,7 @@ paths:
     - "scripts/draw-touches.swift"
     - "e2e-tests/listing.spec.ts"
     - "scripts/listing-cards.mjs"
+    - "scripts/readme-phones.mjs"
 ---
 
 # README captures
@@ -20,6 +21,7 @@ paths:
 ```bash
 pnpm run capture:screenshots   # take the README's desktop screenshots again, into docs/images/, from the demo vault
 pnpm run capture:screenshots:ios # take the README's phone screenshots again, on the plugged-in, unlocked iPhone
+node scripts/readme-phones.mjs # draw the README's phone stills again from the last screenshots, with no iPhone (D-309)
 pnpm run capture:recording     # record only docs/images/demo-desktop.webp again, the README's desktop recording
 pnpm run capture:recording:ios # record only docs/images/demo-phone.webp again, on the plugged-in iPhone
 pnpm run capture:listing       # the plugin directory's images, into .dev/listing/cards/ (D-161); run capture:screenshots:ios first (D-243)

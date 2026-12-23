@@ -78,10 +78,11 @@ export function phoneHtml(src) {
 }
 
 /**
- * A page that shows one screenshot in a device, `width` by `height` CSS
- * pixels with the space for its shadow. With an `outline` color, the device's
- * half see-through edge is made hard in that color (`hardenOutline`).
- * @typedef {{ width: number, height: number, html: (src: string) => string, outline?: number[] }} Look
+ * A page that shows a screenshot in a device, or two in a pair, `width` by
+ * `height` CSS pixels with the space for its shadow. With an `outline` color,
+ * the device's half see-through edge is made hard in that color
+ * (`hardenOutline`).
+ * @typedef {{ width: number, height: number, html: (...srcs: string[]) => string, outline?: number[] }} Look
  */
 
 /**
@@ -120,6 +121,20 @@ function phoneOnPage(screen, pad) {
  */
 export function phoneLook(screen = PHONE_SCREEN) {
     return phoneOnPage(screen, scaled(PAD, screen));
+}
+
+/**
+ * Two phones beside each other, each as in `phoneLook`, with a screenshot each.
+ * @returns {Look}
+ */
+export function phonePairLook() {
+    const { width, height, html } = phoneLook();
+    const pair = `body { display: flex; gap: ${2 * PAD}px; }`;
+    return {
+        width: 2 * width,
+        height,
+        html: (first, second) => `${html(first)}${phoneHtml(second)}<style>${pair}</style>`,
+    };
 }
 
 /**
@@ -218,10 +233,10 @@ async function hardened(tab, png, color) {
 }
 
 /**
- * Writes each `raw` screenshot to its `out` PNG in `look`, at `scale` image
- * pixels to a CSS pixel, on one WebKit page.
+ * Writes the `raws`, one screenshot for each device in `look`, to their `out`
+ * PNG, at `scale` image pixels to a CSS pixel, on one WebKit page.
  * @param {Look} look
- * @param {{ raw: string, out: string }[]} images
+ * @param {{ raws: string[], out: string }[]} images
  * @param {number} scale
  */
 export async function frameImages(look, images, scale) {
@@ -231,15 +246,16 @@ export async function frameImages(look, images, scale) {
             viewport: { width: look.width, height: look.height },
             deviceScaleFactor: scale,
         });
-        await tab.setContent(look.html(""));
+        await tab.setContent(look.html("", ""));
         if (look.outline) await tab.addScriptTag({ content: `window.hardenOutline = ${hardenOutline.toString()};` });
-        for (const { raw, out } of images) {
-            const src = `data:image/png;base64,${readFileSync(raw).toString("base64")}`;
-            await tab.evaluate(async (src) => {
-                const img = document.images[0];
-                img.src = src;
-                await img.decode();
-            }, src);
+        for (const { raws, out } of images) {
+            const srcs = raws.map((raw) => `data:image/png;base64,${readFileSync(raw).toString("base64")}`);
+            await tab.evaluate(async (srcs) => {
+                for (const [i, src] of srcs.entries()) {
+                    document.images[i].src = src;
+                    await document.images[i].decode();
+                }
+            }, srcs);
             const shot = await tab.screenshot({ omitBackground: true });
             writeFileSync(out, look.outline ? await hardened(tab, shot, look.outline) : shot);
         }

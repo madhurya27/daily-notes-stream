@@ -37,6 +37,12 @@ function referencedImages(): string[] {
 }
 
 describe("README", () => {
+    // The plugin directory puts every image on a line of its own, so two in a
+    // paragraph stack (D-309).
+    it("puts at most one image in a paragraph", () => {
+        expect(readme.split("\n").filter((line) => line.split("<img").length > 2)).toEqual([]);
+    });
+
     it("shows the plugin rather than only describing it", () => {
         // A screenshot is the first thing a marketplace reader looks for.
         expect(referencedImages().length).toBeGreaterThan(0);

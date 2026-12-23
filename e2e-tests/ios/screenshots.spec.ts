@@ -1,8 +1,6 @@
 import { mkdirSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
 import { join, resolve } from "path";
-import { frameImages, phoneLook } from "../../scripts/device-frames.mjs";
-import { saveWebp } from "../demo";
+import { drawReadmePhones } from "../../scripts/readme-phones.mjs";
 import { screenshotsAsked } from "../recording-asked";
 import { drivesIPad } from "./device";
 import { screenWithMoon } from "./moon";
@@ -21,7 +19,10 @@ const SEARCH = ".daily-notes-search";
 const ACTION = (label: string) =>
     `.workspace-leaf-content[data-type="daily-notes-stream-view"] .view-action[aria-label="${label}"]`;
 const note = (path: string) => `${STREAM} [data-source-path="${path}"]`;
-/** Where `scripts/listing-cards.mjs` reads the directory's screenshots. */
+/**
+ * Where `scripts/readme-phones.mjs` and `scripts/listing-cards.mjs` read the
+ * screenshots.
+ */
 const LISTING = resolve(import.meta.dirname, "..", "..", ".dev", "listing", "raw");
 
 /**
@@ -44,18 +45,12 @@ async function capture(phone: Phone, name: string): Promise<void> {
 }
 
 /**
- * Saves the whole screen as `docs/images/<name>-phone.webp`, and at full size
- * for the directory.
+ * Saves the whole screen at full size, for the README's stills and the
+ * directory's images.
  */
 async function saveScreen(phone: Phone, name: string): Promise<void> {
-    const full = join(LISTING, `${name}-phone.png`);
     mkdirSync(LISTING, { recursive: true });
-    writeFileSync(full, await screenWithMoon(phone));
-    // In the phone, at the iPhone's own resolution: three times the phone's
-    // size in points, and over twice the size the README shows it (D-161).
-    const still = join(tmpdir(), `${name}-phone.png`);
-    await frameImages(phoneLook(), [{ raw: full, out: still }], 3);
-    saveWebp(still, `${name}-phone`);
+    writeFileSync(join(LISTING, `${name}-phone.png`), await screenWithMoon(phone));
 }
 
 /**
@@ -187,6 +182,8 @@ test.describe("README screenshots on the phone", () => {
     test.skip(!screenshotsAsked(), "set CAPTURE_SCREENSHOTS=1 to capture");
     test.skip(drivesIPad(process.env), "the README shows an iPhone, not an iPad");
     test.describe.configure({ mode: "serial" });
+
+    test.afterAll(() => drawReadmePhones());
 
     const theme = (phone: Phone, name: string) => phone.run((t: string) => window.app.changeTheme(t), name);
 

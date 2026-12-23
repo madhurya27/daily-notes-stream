@@ -16,7 +16,7 @@ It works with the daily notes you already have. There's no new folder, format, o
 <details open>
 <summary>Phone</summary>
 
-<p align="center"><img src="docs/images/demo-phone.webp" alt="Recording on an iPhone: flicks glide down through older days, a search for Mara is typed and stepped through, a jump goes to an older date, and a tap on the title glides back to the newest note" width="292"></p>
+<p align="center"><img src="docs/images/demo-phone.webp" alt="Recording on an iPhone: flicks glide down through older days, a search for Mara is typed and stepped through, a jump goes to an older date, and a tap on the title glides back to the newest note" width="271"></p>
 
 </details>
 
@@ -143,13 +143,13 @@ On desktop, wide tables and code blocks scroll sideways in their own box, as the
 <details>
 <summary>Phone layout</summary>
 
-<p align="center">Light and dark<br><img src="docs/images/stream-phone.webp" alt="The stream in Obsidian's phone layout" width="350"> <img src="docs/images/stream-dark-phone.webp" alt="The stream in the dark theme, phone layout" width="350"></p>
+<p align="center">Light and dark<br><img src="docs/images/light-dark-phone.webp" alt="The stream on an iPhone, in the light theme and the dark one" width="650"></p>
 
-<p align="center">Search and jump to a date<br><img src="docs/images/search-phone.webp" alt="Search in the phone layout" width="350"> <img src="docs/images/jump-phone.webp" alt="Jump to date in the phone layout" width="350"></p>
+<p align="center">Search and jump to a date<br><img src="docs/images/search-jump-phone.webp" alt="On an iPhone, a search for Mara, and the list of dates to jump to" width="650"></p>
 
-<p align="center">Folded sections and linked mentions<br><img src="docs/images/collapse-phone.webp" alt="Collapsed sections in the phone layout" width="350"> <img src="docs/images/mentions-phone.webp" alt="Linked mentions in the phone layout" width="350"></p>
+<p align="center">Folded sections and linked mentions<br><img src="docs/images/collapse-mentions-phone.webp" alt="On an iPhone, notes with their sections folded, and a note's linked mentions" width="650"></p>
 
-<p align="center">A Base in a note<br><img src="docs/images/bases-phone.webp" alt="A Base drawn as cards in the phone layout" width="350"></p>
+<p align="center">A Base in a note<br><img src="docs/images/bases-phone.webp" alt="A Base drawn as cards in the phone layout" width="325"></p>
 
 </details>
 

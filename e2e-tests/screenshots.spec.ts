@@ -72,7 +72,7 @@ async function capture(page: Page, name: string, frame?: Frame): Promise<void> {
         await cover.evaluate((el) => el.remove());
     }
     const still = join(tmpdir(), `${name}-desktop-still.png`);
-    await frameImages(windowLook(clip), [{ raw, out: still }], 2);
+    await frameImages(windowLook(clip), [{ raws: [raw], out: still }], 2);
     expect(await edgeAlpha(page, still), "the window's shadow is cut off at the image's edge").toBe(0);
     saveWebp(still, `${name}-desktop`);
 }

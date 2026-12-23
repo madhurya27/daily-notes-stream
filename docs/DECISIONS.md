@@ -5693,7 +5693,7 @@ no settings.
 iPhone's body, with an 8 px edge at a 226 px screen, circular corners and the
 camera cutout (`scripts/device-frames.mjs`). The stills have a soft shadow. The
 recording has none, and its outline is hard: each pixel solid or see-through.
-The README shows every phone the same size, the stills two to a row.
+The README shows every phone the same size, the stills two to an image (D-309).
 
 **Why:** a plain screenshot is a rectangle, and looked unlike the phone it came
 from. The edge is thinner than a real iPhone 18 Pro's, which is 4% of the
@@ -6238,3 +6238,19 @@ line, 68 px above it after a box, and 74 px after text.
 - 4rem above the line too: after a box, the line looked closer to the note above
   it.
 - More space after each kind of box: exact, but a rule for each kind.
+
+## D-309 — Two phones in the README share one image (2026-12-23)
+
+**Decision:** each pair of phone stills is one image, 650 px wide in the README
+(`scripts/readme-phones.mjs`). The single still and the recording are narrower,
+so every phone shows the same size (D-281).
+
+**Why:** the plugin directory shows every image as a block, so two images in a
+paragraph stack at any width. One image stays whole, and shrinks with the page:
+tried on the live directory page and on GitHub, at 1440 and 390 px.
+
+**Rejected:**
+
+- Two smaller images: 350 px, down from 385, still stacked.
+- A table: the phones sit side by side, but its lines and headings look odd
+  around pictures.
