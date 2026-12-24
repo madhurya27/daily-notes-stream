@@ -10,6 +10,23 @@ paths:
 
 # Release
 
+## Steps
+
+1. On a branch from `dev`:
+   `pnpm version <patch|minor|major> --no-git-tag-version`, committed as
+   `chore: release <version>`.
+2. On that branch, take again the README screenshots the release changes
+   (D-260). If a directory image changed, run `capture:screenshots:ios` and
+   `capture:listing`, and ask me to upload them.
+3. Squash-merge into `dev`; on `main`, `git merge --ff-only dev`.
+4. Push `main`; a failed CI run stops the release.
+5. `git tag -a <version> -m <version>` on `main`, and push the tag (D-214). The
+   workflow drafts the release.
+6. Write the notes from `git log --first-parent <last tag>..`, following
+   **Release notes** below. Publish only once I approve them (D-115).
+
+## Version and workflow
+
 - The tag is exactly the version in the manifest, with no `v` in front. Since
   `1.0.0`, tags are annotated (docs/DECISIONS.md, D-039).
 - `pnpm version` updates every file through `scripts/version-bump.mjs`. It makes

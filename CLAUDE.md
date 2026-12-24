@@ -26,17 +26,8 @@ pnpm run test:e2e       # build, check e2e types, then run Playwright against re
 pnpm exec playwright install webkit   # once, for e2e-tests/webkit.spec.ts
 pnpm run test:ios       # build, then run e2e-tests/ios/ on a plugged-in, unlocked iPhone (ADR 0016); setup is in docs/TESTING.md
 pnpm run test:ipados    # the same on a plugged-in iPad, keyboard attached or not (D-169, D-174), in landscape, then the @portrait tests upright (D-193)
-IOS_DEVICE=iPad pnpm run test:ios:harness   # the tests of the iOS test tools: when `e2e-tests/ios/` helpers or `scroll-anchor.ts` change (D-292)
-IOS_SEED_DAYS=1825 pnpm run test:ios   # the same on five years of notes (D-158); each test takes as long as on 21 days
-pnpm run test:ios:explore   # random real swipes and taps on Scroll to top, on the device on USB (IOS_DEVICE=iPad for the iPad); not in test:ios (D-216)
-EXPLORE_SEED=<seed> pnpm run test:ios:explore   # the same gestures again; a failure prints its seed. EXPLORE_GESTURES sets how many (40)
-IOS_DEVICE=iPad pnpm run probe:ios   # record the stream in the Obsidian already open, while you scroll where it stops; restarts nothing. PROBE_SECONDS (30)
-REPLAY_CAPTURE=1 pnpm run test:ipados replay/capture.spec.ts   # save real flicks from the top as pages in .dev/replay/ that play back the stream's changes
-                        # REPLAY_WHERE=lane flicks deep in the stream instead; REPLAY_UNTIL_CUT=1 saves only the first cut glide and the one before it
-REPLAY_CHECK=1 pnpm run test:ipados replay/check.spec.ts   # flick those pages in Safari, playback on and off; REPLAY_PAGES names them
+# More iOS commands (five years of notes, random gestures, the probe, replays, the glide sweep, the test tools' own tests): .claude/rules/ios-tests.md
 xcrun devicectl list devices   # which device is connected? Don't use system_profiler: it misses it
-GLIDE_SWEEP=1 pnpm run test:ipados stream.spec.ts -g sweep --max-failures=0
-                        # one kind of embed at a time rendering in a glide's path, to find what disturbs it (D-191)
 pnpm run test:memory    # tests of memory, render cost and edit cost, on a five-year test vault (E2E_SEED_DAYS)
 SCROLL_COST=1 E2E_SEED_DAYS=365 pnpm exec playwright test scroll-cost --project=desktop
                         # scrolls with a real mouse wheel on a slowed CPU; RATES, SPEEDS, DOWN_UP=1, SCREEN=4k175 and EMBEDS=1 change the test
@@ -56,18 +47,8 @@ Work branches from `dev` and is squash-merged into `dev` with my approval.
 `main` moves at a release, or earlier when `dev` holds nothing readers see
 (D-260).
 
-1. On a branch from `dev`:
-   `pnpm version <patch|minor|major> --no-git-tag-version`, committed as
-   `chore: release <version>`.
-2. On that branch, take again the README screenshots the release changes
-   (D-260). If a directory image changed, run `capture:screenshots:ios` and
-   `capture:listing`, and ask me to upload them.
-3. Squash-merge into `dev`; on `main`, `git merge --ff-only dev`.
-4. Push `main`; a failed CI run stops the release.
-5. `git tag -a <version> -m <version>` on `main`, and push the tag (D-214). The
-   workflow drafts the release.
-6. Write the notes from `git log --first-parent <last tag>..`, following
-   `.claude/rules/release.md`. Publish only once I approve them (D-115).
+Before a release, read `.claude/rules/release.md` and follow its steps. A failed
+CI run stops the release. Publish only once I approve the notes (D-115).
 
 ## Quality gates
 
