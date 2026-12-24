@@ -57,7 +57,7 @@
         "@stylistic/eslint-plugin": "^5.10.0",
         "@types/node": "^26.6.5",
         "@vitest/coverage-v8": "^5.0.5",
-        "appium": "^4.0.2",
+        "appium": "^4.1.0",
         "esbuild": "0.28.2",
         "eslint": "10.16.0",
         "eslint-config-prettier": "^10.1.8",

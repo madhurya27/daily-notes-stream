@@ -6254,3 +6254,17 @@ tried on the live directory page and on GitHub, at 1440 and 390 px.
 - Two smaller images: 350 px, down from 385, still stacked.
 - A table: the phones sit side by side, but its lines and headings look odd
   around pictures.
+
+## D-310 — The domutils warnings are dismissed (2026-12-24)
+
+**Decision:** extends D-166. The warnings on `domutils` 3 are dismissed, not
+overridden.
+
+**Why:** the fix is in `domutils` 4.1, a major version past the 3 that `cheerio`
+1.2.0 asks for. The warnings are about slow work on large or deeply nested
+pages. `webdriverio` loads `cheerio` in `getHTML()`, which our tests never call.
+
+**Rejected:**
+
+- An override to `domutils` 4 — untested with `cheerio`, for warnings our tests
+  cannot trigger.

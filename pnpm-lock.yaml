@@ -5,6 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
+  axios@>=1.0.0 <1.22.0: ^1.22.0
   body-parser@>=2.0.0 <2.4.0: ^2.4.0
   cross-spawn@>=7.0.0 <7.1.0: ^7.1.0
   esbuild@>=0.27.3 <0.28.1: ^0.28.1
@@ -40,8 +41,8 @@ importers:
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
       appium:
-        specifier: ^4.0.2
-        version: 4.0.2(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+        specifier: ^4.1.0
+        version: 4.1.0(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -90,21 +91,21 @@ importers:
 
 packages:
 
-  '@appium/base-driver@11.0.2':
-    resolution: {integrity: sha512-kLWmkA3LSkJaBnhfyw2kExPduj1nX1AaPGrl05Z3I/qYoCmj6ZCabkMjkIxEnEAdT0IHmko8MvVjoUZnlqeQfg==}
+  '@appium/base-driver@11.0.3':
+    resolution: {integrity: sha512-HkhlyWuaGNcrIiEp+z6gHxYDhcb25Zmm/N8EfI2TNy+Pe0WtFg15C2z1BYbXZGm40gjsT8VM/+digC0oRicIMA==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0, npm: '>=10'}
 
-  '@appium/base-plugin@4.0.2':
-    resolution: {integrity: sha512-2GNFeZpD58yFKC8pK03ObdhlgggVcu4dfrhe8DztlBp4OL2PrkzMc0AcQrQLCjcpQ8HdNbOevgyXv89Sn5mw3A==}
+  '@appium/base-plugin@4.0.3':
+    resolution: {integrity: sha512-KAxOGweN1TkWynBCciCiFXNvqhEvyhuJllaC0yRXc3GF5M1z8WbtkVjxOCbUZP70q/FpCpkfR3r9q5QpHaNGfA==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0, npm: '>=10'}
 
-  '@appium/docutils@4.0.2':
-    resolution: {integrity: sha512-TamJouysecpht+MrTKkpV1zlwbrXQbeXp7WREIGb48o+DuVywdvcfkVigwBJROd9jx6+6HvEWiasKqxG4QhUaw==}
+  '@appium/docutils@4.0.3':
+    resolution: {integrity: sha512-iZXbcFCWrCFYvGAV8uO6YudJx0L9KRUbigkqDGJEGGDsQ+eDZjJRI392MYaxZvn0duBE2k2UJfqkGgmoUF8AxQ==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0, npm: '>=10'}
     hasBin: true
 
-  '@appium/http-server@1.0.2':
-    resolution: {integrity: sha512-fF0PmJRuYn39lMuahdUx27/8U+6xVrJNgbruNZNU3YoS6TVhXu7ToaERuqsEfgpZBPcEaTXl7W5FIeCfFnkujQ==}
+  '@appium/http-server@1.0.3':
+    resolution: {integrity: sha512-aWp9+IwM+b7xRvEYHXFLiEdz9SxmrMpoQXYx721C8kDS+hfdn+EQ45FvwwkjBv+EJJPjApt9+6KFDfhGjYF2Og==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0, npm: '>=10'}
 
   '@appium/logger@3.0.0':
@@ -115,12 +116,12 @@ packages:
     resolution: {integrity: sha512-r2qLm0ag4AskYnDzV6CZ2y9P479HZ4qbmi1TPPl7f+VJfRF6B2x9Ki9TTXd60dzOBElU0QoLR+fKmmwsqRxDyw==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0, npm: '>=10'}
 
-  '@appium/support@8.0.2':
-    resolution: {integrity: sha512-oXVwXWfVt1AhEsoWgz0Bn89IbNrakdtBEIEOw3YYtkzY6b4ddo9coKtaac1fRndzeGuSEIXv6f61/bnwDnMnZg==}
+  '@appium/support@8.0.3':
+    resolution: {integrity: sha512-LQipTXId5rc1IqOXPfM9aaKuMrAqeC26E8IznEfoJwWko5dC5o8tIU6jR+r6Bl7btgO82dz0MFy4NVkKl9fNGA==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0, npm: '>=10'}
 
-  '@appium/types@3.0.0':
-    resolution: {integrity: sha512-zmxeKtvBuod4klqzdieUwHIZ4FqjYODMEVlAJlgLYpNDb3rrTl3ok50k+95yLJTX4rfMYVLfu+ArrHp/i69K7Q==}
+  '@appium/types@3.1.0':
+    resolution: {integrity: sha512-onrB6REMlsBnwIEr+9OdYcCyHkNzoJgMjRi0RzwyQRO0VNIPpGoQEHCOvlHhR+1eKu04Re8ufoJhXvYSpE42eQ==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0, npm: '>=10'}
     peerDependencies:
       '@appium/logger': ^3.0.0-beta.0
@@ -1270,8 +1271,8 @@ packages:
     resolution: {integrity: sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg==}
     engines: {node: '>=12'}
 
-  appium@4.0.2:
-    resolution: {integrity: sha512-TJTR93YTunlOJWewf1rolCXm4+ClsZPic/f8IwDm4ejG4K8K1BsWmJ38Y+ZC3bePKH6UByn+GcVPvkpXMVa6kQ==}
+  appium@4.1.0:
+    resolution: {integrity: sha512-cV5fDR+wYX0tIEaDoNeHOsQefH87kZyZTFqjIuCi8KJvi6U21+inljD9gkfKhc+p1C7O/oPobQdnkjgU6w1wcQ==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0, npm: '>=10'}
     hasBin: true
 
@@ -1343,11 +1344,8 @@ packages:
     resolution: {integrity: sha512-wvUjBtSGN7+7SjNpq/9M2Tg350UZD3q62IFZLbRAR1bSMlCo1ZaeW+BJ+D090e4hIIZLBcTDWe4Mh4jvUDajzQ==}
     engines: {node: '>= 0.4'}
 
-  axios@1.20.0:
-    resolution: {integrity: sha512-r8aOh8j9cGKpgQAqpzrUHnSIc6a59Y3Xf/cv8sy1DrHCkZHzQGEuoq1tARk6qSyDdtQGSDgpb9kFlruzPvrgwg==}
-
-  axios@1.21.1:
-    resolution: {integrity: sha512-6eI5Q/Y4u/Um9dDlsRoq5pY2rxnUTv+L4PpLitnbk/i4jb3MxLZ5CsN5Ih3IysbeRYK4pR+P7qfMsOQl9fwwFQ==}
+  axios@1.22.0:
+    resolution: {integrity: sha512-lVasoE0YvI6ep7jo1dAsukB7lV6VO7uqQZv03ylIc4g7Y2Vamnl0Fim+EBPgp24gUPgqbDXRAMvynAW4KK119g==}
 
   b4a@1.9.0:
     resolution: {integrity: sha512-dpfcF9fDNR6++cthXR67iyhgqWy9CBouAvIWhIntzBG6cvK/cnIPiZQjBwi/ZqjjBEDGfoNDtmB0kTjroOJ3pQ==}
@@ -2490,10 +2488,6 @@ packages:
   lie@3.3.0:
     resolution: {integrity: sha512-UaiMJzeWRlEujzAuw5LokY1L5ecNQYZKfmyZ9L7wDHb/p5etKaxXhohBcrw0EYby+G/NA52vRSN4N39dxHAIwQ==}
 
-  lilconfig@3.1.4:
-    resolution: {integrity: sha512-zJZyBmQhArDRefuWTypZxwDpFDIYmrj8ypSBvwGD5P13Y95s6DjzKgu4DVdGbeQa5PDEsAOCAPNk4X+QOR006w==}
-    engines: {node: '>=14'}
-
   lilconfig@3.1.5:
     resolution: {integrity: sha512-aRAOI9Ia43ygL4o1EOmC/sc/0OFxrm7qcQngiIyWaqVnSnz932ybJ07zyCcgMNGSDP8Yxaf88Xj1zHEXmvQ4SA==}
     engines: {node: '>=14'}
@@ -2531,6 +2525,10 @@ packages:
 
   lru-cache@11.5.3:
     resolution: {integrity: sha512-U4N8FgzmWxc8k1VH8Kr6lQg18U7Fjvby6wXHVRX/ZZ7IwWbRMgrRbP0Wrb5q5NVinryp4SQampHKdvtecItxUg==}
+    engines: {node: 20 || >=22}
+
+  lru-cache@11.5.4:
+    resolution: {integrity: sha512-B8nJCTi8JuSaDBg0tBdnImV6j5O2CXaqKfdj24ZTCFbyivN8KZ2Z+RL3aHjwJAfLutD9cNnObG4SIgW4gMufiw==}
     engines: {node: 20 || >=22}
 
   magic-string@1.4.5:
@@ -2878,10 +2876,6 @@ packages:
       kerberos:
         optional: true
 
-  proxy-from-env@2.1.0:
-    resolution: {integrity: sha512-cJ+oHTW1VAEa8cJslgmUZrc+sjRKgAKl3Zyse6+PV38hZe/V6Z14TbCuXcan9F9ghlz4QrFr2c92TNF82UkYHA==}
-    engines: {node: '>=10'}
-
   punycode@2.3.1:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
     engines: {node: '>=6'}
@@ -3201,6 +3195,10 @@ packages:
 
   teen_process@5.0.1:
     resolution: {integrity: sha512-CKoQTxel3OsxvXXj4GX8vRXRVei3+y/SCIwNj+fxy0EkFPMZdpssGPpTWFocDTxNtWTglqNb67UpBO5PuEsZ8w==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0, npm: '>=10'}
+
+  teen_process@5.0.2:
+    resolution: {integrity: sha512-ypcQ3sJ9i2fL/Il4bG3jA6hW7Opn8L4RQJeIh7un6sp5HLAg3qB2agYCqF8fQmTvmgmSsGyxkhuI1ED/2RaX8g==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0, npm: '>=10'}
 
   teex@1.0.1:
@@ -3580,8 +3578,8 @@ packages:
       utf-8-validate:
         optional: true
 
-  ws@8.23.0:
-    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -3624,6 +3622,9 @@ packages:
     resolution: {integrity: sha512-jIH9yLR9wqr0wOS0TpBvo/g/2UgZH5qePVbjgRliiF0BYvOZyaBknKsF+x9Iht0O6sqgnB93rCICdOZFecJuDw==}
     engines: {node: '>=12'}
 
+  yazl@3.3.1:
+    resolution: {integrity: sha512-BbETDVWG+VcMUle37k5Fqp//7SDOK2/1+T7X8TD96M3D9G8jK5VLUdQVdVjGi8im7FGkazX7kk5hkU8X4L5Bng==}
+
   yocto-queue@0.1.0:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
     engines: {node: '>=10'}
@@ -3645,59 +3646,50 @@ packages:
 
 snapshots:
 
-  '@appium/base-driver@11.0.2(@appium/logger@3.0.0)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)':
+  '@appium/base-driver@11.0.3(@appium/logger@3.0.0)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
-      '@appium/support': 8.0.2(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
-      '@appium/types': 3.0.0(@appium/logger@3.0.0)
+      '@appium/support': 8.0.3(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      '@appium/types': 3.1.0(@appium/logger@3.0.0)
       asyncbox: 7.1.0
-      axios: 1.20.0(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      axios: 1.22.0(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
       lru-cache: 11.5.3
       path-to-regexp: 9.0.0
       picomatch: 4.0.7
     transitivePeerDependencies:
       - '@appium/logger'
-      - bare-abort-controller
-      - bare-buffer
       - debug
-      - react-native-b4a
       - supports-color
 
-  '@appium/base-plugin@4.0.2(@appium/logger@3.0.0)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)':
+  '@appium/base-plugin@4.0.3(@appium/logger@3.0.0)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
-      '@appium/base-driver': 11.0.2(@appium/logger@3.0.0)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
-      '@appium/support': 8.0.2(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
-      '@appium/types': 3.0.0(@appium/logger@3.0.0)
+      '@appium/base-driver': 11.0.3(@appium/logger@3.0.0)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      '@appium/support': 8.0.3(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      '@appium/types': 3.1.0(@appium/logger@3.0.0)
     transitivePeerDependencies:
       - '@appium/logger'
-      - bare-abort-controller
-      - bare-buffer
       - debug
-      - react-native-b4a
       - supports-color
 
-  '@appium/docutils@4.0.2(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)':
+  '@appium/docutils@4.0.3(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
-      '@appium/support': 8.0.2(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      '@appium/support': 8.0.3(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
       consola: 3.4.2
       diff: 9.0.0
-      lilconfig: 3.1.4
+      lilconfig: 3.1.5
       normalize-package-data: 9.0.0
       teen_process: 5.0.1
       yaml: 2.9.1
       yargs: 18.2.0
       yargs-parser: 22.0.0
     transitivePeerDependencies:
-      - bare-abort-controller
-      - bare-buffer
       - debug
-      - react-native-b4a
       - supports-color
 
-  '@appium/http-server@1.0.2(@appium/logger@3.0.0)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)':
+  '@appium/http-server@1.0.3(@appium/logger@3.0.0)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
-      '@appium/base-driver': 11.0.2(@appium/logger@3.0.0)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
-      '@appium/support': 8.0.2(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
-      '@appium/types': 3.0.0(@appium/logger@3.0.0)
+      '@appium/base-driver': 11.0.3(@appium/logger@3.0.0)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      '@appium/support': 8.0.3(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      '@appium/types': 3.1.0(@appium/logger@3.0.0)
       '@types/express': 5.0.6
       body-parser: 2.4.0(supports-color@7.2.0)
       express: 5.2.1(supports-color@7.2.0)
@@ -3706,10 +3698,7 @@ snapshots:
       path-to-regexp: 9.0.0
     transitivePeerDependencies:
       - '@appium/logger'
-      - bare-abort-controller
-      - bare-buffer
       - debug
-      - react-native-b4a
       - supports-color
 
   '@appium/logger@3.0.0':
@@ -3720,31 +3709,29 @@ snapshots:
     dependencies:
       '@types/json-schema': 7.0.15
 
-  '@appium/support@8.0.2(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)':
+  '@appium/support@8.0.3(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
       '@appium/logger': 3.0.0
-      '@appium/types': 3.0.0(@appium/logger@3.0.0)
-      archiver: 8.0.0
+      '@appium/types': 3.1.0(@appium/logger@3.0.0)
       asyncbox: 7.1.0
-      axios: 1.20.0(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      axios: 1.22.0(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
       lockfile: 1.0.4
       mime-types: 3.0.2
+      picomatch: 4.0.7
       plist: 5.1.2
       pluralize: 8.0.0
       sanitize-filename: 1.6.4
-      semver: 7.8.5
+      semver: 7.8.6
       shell-quote: 1.12.0
       teen_process: 5.0.1
       which: 7.0.0
       yauzl: 3.4.0
+      yazl: 3.3.1
     transitivePeerDependencies:
-      - bare-abort-controller
-      - bare-buffer
       - debug
-      - react-native-b4a
       - supports-color
 
-  '@appium/types@3.0.0(@appium/logger@3.0.0)':
+  '@appium/types@3.1.0(@appium/logger@3.0.0)':
     dependencies:
       '@appium/logger': 3.0.0
       '@appium/schema': 2.0.0
@@ -4862,37 +4849,34 @@ snapshots:
 
   ansi-styles@6.2.3: {}
 
-  appium@4.0.2(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0):
+  appium@4.1.0(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0):
     dependencies:
-      '@appium/base-driver': 11.0.2(@appium/logger@3.0.0)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
-      '@appium/base-plugin': 4.0.2(@appium/logger@3.0.0)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
-      '@appium/docutils': 4.0.2(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
-      '@appium/http-server': 1.0.2(@appium/logger@3.0.0)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      '@appium/base-driver': 11.0.3(@appium/logger@3.0.0)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      '@appium/base-plugin': 4.0.3(@appium/logger@3.0.0)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      '@appium/docutils': 4.0.3(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      '@appium/http-server': 1.0.3(@appium/logger@3.0.0)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
       '@appium/logger': 3.0.0
       '@appium/schema': 2.0.0
-      '@appium/support': 8.0.2(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
-      '@appium/types': 3.0.0(@appium/logger@3.0.0)
+      '@appium/support': 8.0.3(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      '@appium/types': 3.1.0(@appium/logger@3.0.0)
       '@sidvind/better-ajv-errors': 7.0.0(ajv@8.20.0)
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       argparse: 3.0.4
       asyncbox: 7.1.0
-      axios: 1.21.1(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      axios: 1.22.0(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
       lilconfig: 3.1.5
-      lru-cache: 11.5.3
+      lru-cache: 11.5.4
       normalize-package-data: 9.0.0
       semver: 7.8.6
-      teen_process: 5.0.1
+      teen_process: 5.0.2
       winston: 3.19.0
-      ws: 8.23.0
+      ws: 8.23.1
       yaml: 2.9.1
       yocto-spinner: 1.2.2
     transitivePeerDependencies:
-      - bare-abort-controller
-      - bare-buffer
       - bufferutil
       - debug
-      - react-native-b4a
       - supports-color
       - utf-8-validate
 
@@ -5003,22 +4987,11 @@ snapshots:
     dependencies:
       possible-typed-array-names: 1.1.0
 
-  axios@1.20.0(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0):
+  axios@1.22.0(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0):
     dependencies:
       follow-redirects: 1.16.2(debug@4.4.3(supports-color@7.2.0))
       form-data: 4.0.6
       https-proxy-agent: 5.0.1(supports-color@7.2.0)
-      proxy-from-env: 2.1.0
-    transitivePeerDependencies:
-      - debug
-      - supports-color
-
-  axios@1.21.1(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0):
-    dependencies:
-      follow-redirects: 1.16.2(debug@4.4.3(supports-color@7.2.0))
-      form-data: 4.0.6
-      https-proxy-agent: 5.0.1(supports-color@7.2.0)
-      proxy-from-env: 2.1.0
     transitivePeerDependencies:
       - debug
       - supports-color
@@ -5576,7 +5549,7 @@ snapshots:
   eslint-compat-utils@0.5.1(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0)):
     dependencies:
       eslint: 10.16.0(jiti@2.7.0)(supports-color@7.2.0)
-      semver: 7.8.5
+      semver: 7.8.6
 
   eslint-config-prettier@10.1.8(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0)):
     dependencies:
@@ -5652,7 +5625,7 @@ snapshots:
       globals: 15.15.0
       ignore: 5.3.2
       minimatch: 9.0.9
-      semver: 7.8.5
+      semver: 7.8.6
 
   eslint-plugin-no-unsanitized@4.1.5(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0)):
     dependencies:
@@ -6353,8 +6326,6 @@ snapshots:
     dependencies:
       immediate: 3.0.6
 
-  lilconfig@3.1.4: {}
-
   lilconfig@3.1.5: {}
 
   locate-app@2.5.0:
@@ -6393,6 +6364,8 @@ snapshots:
       js-tokens: 4.0.0
 
   lru-cache@11.5.3: {}
+
+  lru-cache@11.5.4: {}
 
   magic-string@1.4.5:
     dependencies:
@@ -6516,7 +6489,7 @@ snapshots:
   normalize-package-data@9.0.0:
     dependencies:
       hosted-git-info: 10.1.1
-      semver: 7.8.5
+      semver: 7.8.6
       validate-npm-package-license: 3.0.4
 
   normalize-path@3.0.0: {}
@@ -6712,8 +6685,6 @@ snapshots:
       ipaddr.js: 1.9.1
 
   proxy-agent-negotiate@1.1.0: {}
-
-  proxy-from-env@2.1.0: {}
 
   punycode@2.3.1: {}
 
@@ -7140,6 +7111,10 @@ snapshots:
     dependencies:
       shell-quote: 1.12.0
 
+  teen_process@5.0.2:
+    dependencies:
+      shell-quote: 1.12.0
+
   teex@1.0.1:
     dependencies:
       streamx: 2.28.1
@@ -7536,7 +7511,7 @@ snapshots:
 
   ws@8.22.0: {}
 
-  ws@8.23.0: {}
+  ws@8.23.1: {}
 
   xml-name-validator@5.0.0: {}
 
@@ -7562,6 +7537,10 @@ snapshots:
   yauzl@3.4.0:
     dependencies:
       pend: 1.2.0
+
+  yazl@3.3.1:
+    dependencies:
+      buffer-crc32: 1.0.0
 
   yocto-queue@0.1.0: {}
 

@@ -6,6 +6,7 @@ allowBuilds:
 # Lifts transitive dev dependencies past security advisories (D-166). Drop an
 # entry once the package that pulls it in requires the fixed version itself.
 overrides:
+    "axios@>=1.0.0 <1.22.0": ^1.22.0
     "body-parser@>=2.0.0 <2.4.0": ^2.4.0
     "cross-spawn@>=7.0.0 <7.1.0": ^7.1.0
     "esbuild@>=0.27.3 <0.28.1": ^0.28.1
