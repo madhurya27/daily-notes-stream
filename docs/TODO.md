@@ -185,9 +185,6 @@ complexity. Most important first.
       `SuggestModal`, or through a private class. Choose between our own bar
       moved down, a `SuggestModal` that lists the matches, and the private
       class.
-- [ ] **Scroll to top** in a phone's More options, in a group of its own below
-      the others. The only button for it there is a tap on the title, which is
-      easy to miss.
 - [ ] On this day: the same calendar date in every year. This would be a
       `NoteFilter`, like hiding empty notes.
       [Journal Review](https://github.com/Kageetai/obsidian-plugin-journal-review)

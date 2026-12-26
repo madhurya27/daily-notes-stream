@@ -73,13 +73,22 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         run: (evt: MouseEvent | KeyboardEvent) => void this.editCurrentNote(Keymap.isModEvent(evt)),
     };
     /**
-     * The header's other actions that a phone also has in More options, the
-     * rightmost first. With the native interface, they are only there (D-302).
+     * The header's other actions on every device, the rightmost first. On a
+     * phone with the native interface, they are only in More options (D-302).
      */
     private readonly menuActions = [
         { icon: "calendar-1", title: "Jump to date", run: () => this.promptJumpToDate() },
         { icon: "file-search", title: "Find in stream", run: () => this.searchBar.open() },
     ];
+    /**
+     * On a phone, only in More options: its header has no room, and a tap on
+     * the title does it too (D-311).
+     */
+    private readonly toTopAction = {
+        icon: "arrow-up-to-line",
+        title: "Scroll to top",
+        run: () => this.scrollToTop(),
+    };
     private plugin: DailyNotesStreamPlugin;
     private renderer: NoteRenderer;
     private collapsible: CollapsibleManager;
@@ -297,7 +306,7 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
         // on an iPad it sits under the tabs (D-215).
         const title = getViewTitle(this);
         if (!Platform.isPhone) {
-            const toTop = this.addAction("arrow-up-to-line", "Scroll to top", () => this.scrollToTop());
+            const toTop = this.addAction(this.toTopAction.icon, this.toTopAction.title, this.toTopAction.run);
             toTop.addClass("daily-notes-stream-to-top");
             toTop.createSpan({ cls: "daily-notes-stream-newest-above" });
         } else if (title) {
@@ -395,11 +404,13 @@ export class DailyNotesStreamView extends FileView implements HoverParent {
 
     /**
      * Obsidian fills a view's menus here. It has nothing of its own for the
-     * stream's More options, and on an iPhone an empty menu does not open.
+     * stream's More options, and an empty menu does not open. The items are in
+     * the header's order, from the left (D-311).
      */
     onPaneMenu(menu: Menu, source: string): void {
-        if (Platform.isPhone && source === "more-options") {
-            for (const { icon, title, run } of [this.editAction, ...[...this.menuActions].reverse()])
+        if (source === "more-options") {
+            const rightmostFirst = [this.editAction, ...this.menuActions, this.toTopAction];
+            for (const { icon, title, run } of rightmostFirst.reverse())
                 menu.addItem((item) => item.setTitle(title).setIcon(icon).setSection("action").onClick(run));
         }
         super.onPaneMenu(menu, source);

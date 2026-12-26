@@ -156,10 +156,12 @@ that `pnpm run test:ios` covers.
 
 - On a phone, the list of dates opens with the keyboard down. A tap on the
   search field brings the keyboard up. **[e2e]** for the focus; **[ios]**.
-- On an iPhone with the native interface, **⋯** opens a menu with Edit current
-  note, Find in stream and Jump to date, and the header names the whole date.
-  The list of dates opens with the keyboard up, and **Pick a date** is a row
-  above the dates. **[ios]**
+- On desktop and an iPad, **⋯** opens a menu with Scroll to top, Find in stream,
+  Jump to date and Edit current note. **[e2e]** for desktop.
+- On an iPhone with the native interface, **⋯** opens a menu with Scroll to top,
+  Find in stream, Jump to date and Edit current note, and the header names the
+  whole date. The list of dates opens with the keyboard up, and **Pick a date**
+  is a row above the dates. **[ios]**
 - The calendar button opens iOS's date wheel. The e2e mobile tests run in
   desktop Chromium, which opens a date picker iOS never would. So they only
   check that a tap on the icon reaches the date input. **[ios]**

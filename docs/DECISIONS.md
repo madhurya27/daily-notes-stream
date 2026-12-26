@@ -6268,3 +6268,23 @@ pages. `webdriverio` loads `cheerio` in `getHTML()`, which our tests never call.
 
 - An override to `domutils` 4 — untested with `cheerio`, for warnings our tests
   cannot trigger.
+
+## D-311 — More options lists the header's buttons on every device (2026-12-25)
+
+**Decision:** extends D-302. On every device, the stream's More options ("⋯")
+lists the header's buttons by name: **Scroll to top**, **Find in stream**,
+**Jump to date** and **Edit current note**. The buttons stay in the header, and
+the items are in their order, from the left. A phone's header has no **Scroll to
+top**, but its menu does, in the same place.
+
+**Why:** Obsidian has no items of its own for the stream's menu, and an empty
+menu does not open, so a click on "⋯" did nothing on desktop. With the pencil
+last in the header but first in the menu, the order looked wrong. On a phone,
+the only other button for **Scroll to top** is a tap on the title, which is easy
+to miss.
+
+**Rejected:**
+
+- Hiding "⋯" — other plugins can add items to it.
+- **Scroll to top** in a group of its own, below the others — the menu would
+  differ from the header.

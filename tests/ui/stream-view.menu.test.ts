@@ -19,21 +19,21 @@ describe("DailyNotesStreamView — More options", () => {
         return { view, item, titles: menu.items.map((i) => i.title) };
     }
 
-    it("offers what the header can do on a phone, above Obsidian's own items", async () => {
-        Platform.isPhone = true;
+    it.each([
+        ["a phone", true],
+        ["desktop and tablets", false],
+    ])("offers what the header can do, in its order, above Obsidian's own items on %s", async (_, isPhone) => {
+        Platform.isPhone = isPhone;
 
         const { titles, item } = await openMenu();
 
-        expect(titles).toEqual(["Edit current note", "Find in stream", "Jump to date", OBSIDIANS]);
-        expect(
-            ["Edit current note", "Find in stream", "Jump to date"].map((title) => [
-                item(title).icon,
-                item(title).section,
-            ])
-        ).toEqual([
-            ["pencil", "action"],
+        const ours = ["Scroll to top", "Find in stream", "Jump to date", "Edit current note"];
+        expect(titles).toEqual([...ours, OBSIDIANS]);
+        expect(ours.map((title) => [item(title).icon, item(title).section])).toEqual([
+            ["arrow-up-to-line", "action"],
             ["file-search", "action"],
             ["calendar-1", "action"],
+            ["pencil", "action"],
         ]);
     });
 
@@ -74,13 +74,16 @@ describe("DailyNotesStreamView — More options", () => {
         expect(open).toHaveBeenCalledOnce();
     });
 
-    it("leaves the menu as Obsidian fills it where the header has the buttons", async () => {
-        expect((await openMenu()).titles).toEqual([OBSIDIANS]);
+    it("scrolls to the top from Scroll to top", async () => {
+        const { view, item } = await openMenu();
+        const toTop = vi.spyOn(view, "scrollToTop").mockImplementation(() => {});
+
+        item("Scroll to top").click();
+
+        expect(toTop).toHaveBeenCalledOnce();
     });
 
-    it("leaves a phone's other menus as Obsidian fills them", async () => {
-        Platform.isPhone = true;
-
+    it("leaves the stream's other menus as Obsidian fills them", async () => {
         expect((await openMenu("tab-header")).titles).toEqual(["Obsidian's items for tab-header"]);
     });
 });
