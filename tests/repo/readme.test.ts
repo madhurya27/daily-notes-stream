@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { resolve } from "path";
 import DailyNotesStreamPlugin from "../../src/main";
-import { DailyNotesStreamSettingTab, DEFAULT_SETTINGS } from "../../src/settings";
+import { DailyNotesStreamSettingTab, DEFAULT_SETTINGS, USER_GUIDE_URL } from "../../src/settings";
 import { __setMockNotes } from "../mocks/daily-notes";
 import type { PluginManifest } from "../mocks/obsidian";
 import { asApp, fake } from "../stream-view-fixture";
@@ -37,6 +37,14 @@ function referencedImages(): string[] {
 }
 
 describe("README", () => {
+    it("has the heading that User guide in the settings opens at", () => {
+        const [page, anchor] = USER_GUIDE_URL.split("#");
+        const anchors = [...readme.matchAll(/^#+ (.+)$/gm)].map((m) => m[1]!.toLowerCase().replaceAll(" ", "-"));
+
+        expect(page).toBe("https://github.com/madhurya27/daily-notes-stream");
+        expect(anchors).toContain(anchor);
+    });
+
     // The plugin directory puts every image on a line of its own, so two in a
     // paragraph stack (D-309).
     it("puts at most one image in a paragraph", () => {

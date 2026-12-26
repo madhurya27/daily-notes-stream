@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
-import { DailyNotesStreamSettingTab, DEFAULT_SETTINGS, type DailyNotesStreamSettings } from "../src/settings";
+import {
+    DailyNotesStreamSettingTab,
+    DEFAULT_SETTINGS,
+    USER_GUIDE_URL,
+    type DailyNotesStreamSettings,
+} from "../src/settings";
 import type DailyNotesStreamPlugin from "../src/main";
 import { asApp, fake } from "./stream-view-fixture";
 
@@ -22,9 +27,11 @@ type Toggle = {
     control: { type: string; key: string; options?: Record<string, string> };
 };
 type Group = { type: "group"; heading: string; items: Toggle[] };
+type Link = { name: string; desc: string; action: () => void };
 
+/** Every setting, without the row that opens the user guide. */
 function definitionsOf(tab: DailyNotesStreamSettingTab) {
-    return tab.getSettingDefinitions() as (Toggle | Group)[];
+    return tab.getSettingDefinitions().filter((item) => !("action" in item)) as (Toggle | Group)[];
 }
 
 /**
@@ -87,6 +94,19 @@ describe("DailyNotesStreamSettingTab", () => {
             expect(item.desc, item.name).toBeTruthy();
             expect(item.control.type, item.name).toBe(item.control.key === "lineColor" ? "dropdown" : "toggle");
         }
+    });
+
+    it("ends with a row that opens the user guide in the browser", () => {
+        const open = vi.spyOn(window, "open").mockReturnValue(null);
+        const guide = makeTab(makePlugin()).getSettingDefinitions().at(-1) as Link;
+
+        expect(guide.name).toBe("User guide");
+        expect(guide.desc).toBe("See what the stream can do and how to use it. Opens in your browser.");
+        expect(open).not.toHaveBeenCalled();
+        guide.action();
+
+        expect(open.mock.calls).toEqual([[USER_GUIDE_URL]]);
+        open.mockRestore();
     });
 
     it("offers neutral, the default, then the accent color for the line between notes", () => {

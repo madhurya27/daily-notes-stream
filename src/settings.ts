@@ -26,6 +26,9 @@ export const DEFAULT_SETTINGS: DailyNotesStreamSettings = {
     shortHeaderDates: false,
 };
 
+/** The README, from where it says how to use the plugin (D-312). */
+export const USER_GUIDE_URL = "https://github.com/madhurya27/daily-notes-stream#use";
+
 type SettingKey = keyof DailyNotesStreamSettings;
 
 /** The settings that are a switch. */
@@ -91,6 +94,11 @@ export class DailyNotesStreamSettingTab extends PluginSettingTab {
                     "Whether the linked mentions should be collapsed by default."
                 )
             ),
+            {
+                name: "User guide",
+                desc: "See what the stream can do and how to use it. Opens in your browser.",
+                action: () => void window.open(USER_GUIDE_URL),
+            },
         ];
     }
 

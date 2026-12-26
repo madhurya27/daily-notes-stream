@@ -165,6 +165,7 @@ On desktop, wide tables and code blocks scroll sideways in their own box, as the
 - **Linked mentions**
     - **Show linked mentions** (on by default) shows the notes that link to each note.
     - **Collapse linked mentions by default** (off by default) starts them folded.
+- **User guide** opens this page in your browser.
 
 Each collapse setting appears only while its section is shown.
 

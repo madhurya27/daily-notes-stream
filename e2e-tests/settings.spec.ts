@@ -104,7 +104,7 @@ test.describe("The plugin's settings tab", () => {
         const groups = settings.locator(".vertical-tab-content .setting-group");
         const names = (group: number) => groups.nth(group).locator(".setting-item:visible .setting-item-name");
         const properties = ["Properties", "Show note properties", "Collapse properties by default"];
-        await expect(groups).toHaveCount(3);
+        await expect(groups).toHaveCount(4);
         await expect(names(0)).toHaveText([
             "Hide empty notes",
             "One card per row",
@@ -124,14 +124,42 @@ test.describe("The plugin's settings tab", () => {
             "Show linked mentions",
             "Collapse linked mentions by default",
         ]);
+        await expect(names(3)).toHaveText(["User guide"]);
         await expect(groups.locator(".setting-item-heading")).toHaveText(["Properties", "Linked mentions"]);
-        await expect(groups.locator(".setting-item:visible")).toHaveCount(10);
+        await expect(groups.locator(".setting-item:visible")).toHaveCount(11);
 
         const show = () => groups.nth(1).locator(".setting-item", { hasText: "Show note properties" });
         await show().locator(".checkbox-container").click();
         await expect(names(1)).toHaveText(properties.slice(0, 2));
         await show().locator(".checkbox-container").click();
         await expect(names(1)).toHaveText(properties);
+    });
+
+    test("opens the user guide on GitHub from the last row", async ({ obsidian, mobileLayout }, testInfo) => {
+        const { page } = obsidian;
+        const settings = await openPluginSettings(page, mobileLayout);
+        const row = settings.locator(".vertical-tab-content .setting-item", { hasText: "User guide" });
+        await row.scrollIntoViewIfNeeded();
+        await settings.screenshot({ path: testInfo.outputPath("settings.png") });
+
+        // Recorded, so that no browser opens on the machine running the tests.
+        const opened = await page.evaluateHandle(() => {
+            const urls: string[] = [];
+            const open = window.open;
+            window.open = (url) => {
+                urls.push(String(url));
+                return null;
+            };
+            return { urls, restore: () => (window.open = open) };
+        });
+        try {
+            await row.click();
+            expect(await opened.evaluate(({ urls }) => urls)).toEqual([
+                "https://github.com/madhurya27/daily-notes-stream#use",
+            ]);
+        } finally {
+            await opened.evaluate(({ restore }) => void restore());
+        }
     });
 
     test("saves the line color picked in its dropdown", async ({ obsidian, mobileLayout }) => {

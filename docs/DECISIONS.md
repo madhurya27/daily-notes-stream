@@ -6288,3 +6288,18 @@ to miss.
 - Hiding "⋯" — other plugins can add items to it.
 - **Scroll to top** in a group of its own, below the others — the menu would
   differ from the header.
+
+## D-312 — The settings end with a link to the user guide (2026-12-25)
+
+**Decision:** the last row in the plugin's settings, **User guide**, opens the
+README on GitHub in the browser, at its **Use** section.
+
+**Why:** some things cannot be seen in the stream, such as a tap on a phone's
+title, or what counts as an empty note. The part above **Use** is for people who
+have not installed the plugin yet.
+
+**Rejected:**
+
+- A welcome screen or tips — people close them before they need them.
+- The README shown inside Obsidian — its pictures do not come with the plugin.
+- An item in More options — the items there are the header's buttons (D-311).
