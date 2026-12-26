@@ -1134,18 +1134,23 @@ export async function scrollTitleToMiddle(container: Locator, path: string, by: 
 
 /**
  * Waits until every animation on the page that ends has finished, such as a
- * prompt sliding up. A spinner never ends.
+ * prompt sliding up. A spinner never ends. Obsidian holds a phone's prompt or
+ * menu below the screen for two frames before it slides, with no animation yet,
+ * so those pass first.
  */
 export function untilAnimationsEnd(page: Page) {
-    return page.evaluate(() =>
-        Promise.all(
+    return page.evaluate(async () => {
+        const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+        await frame();
+        await frame();
+        await Promise.all(
             document
                 .getAnimations()
                 .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
                 // A cancelled one rejects, and is over too.
                 .map((animation) => animation.finished.catch(() => {}))
-        )
-    );
+        );
+    });
 }
 
 /**

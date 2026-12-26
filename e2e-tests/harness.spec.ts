@@ -1,4 +1,13 @@
-import { test, expect, HIDES_WINDOW, LAYOUT_VIEWPORT, openWindow, restoreScrollAnchoring } from "./obsidian";
+import {
+    test,
+    expect,
+    HIDES_WINDOW,
+    LAYOUT_VIEWPORT,
+    openStream,
+    openWindow,
+    restoreScrollAnchoring,
+    untilAnimationsEnd,
+} from "./obsidian";
 import { watchForFreeze } from "./freeze-watch";
 
 test("the test window follows the system color scheme", async ({ obsidian }) => {
@@ -215,4 +224,20 @@ test("names where the page's JavaScript is when the page stops answering", async
     } finally {
         await stop();
     }
+});
+
+test("waits for a phone's sheet that has not begun to slide up", async ({ obsidian, mobileLayout }) => {
+    test.skip(!mobileLayout, "only a phone's prompt slides up");
+    const { page } = obsidian;
+    await openStream(page);
+
+    // Sent together, so the wait starts before the slide does.
+    await Promise.all([
+        page.evaluate(() => void window.app.commands.executeCommandById("daily-notes-stream:jump-to-date")),
+        untilAnimationsEnd(page),
+    ]);
+
+    const prompt = page.locator(".prompt");
+    expect(await prompt.evaluate((el) => getComputedStyle(el).transform)).toBe("none");
+    await page.keyboard.press("Escape");
 });

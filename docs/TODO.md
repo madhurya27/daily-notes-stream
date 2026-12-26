@@ -112,9 +112,7 @@ last, once the others are fixed.
       note read. It became more frequent after `38c51d3` (idle reads): 4 of 12
       runs, against 2 of about 33 before. Delete that log once this is fixed.
     - `view-title.spec.ts`'s "keeps its note as a note above grows" (12-17) and
-      "a section above is folded" (12-04), and `jump.spec.ts`'s "puts the date
-      input under the calendar icon, where a tap lands" (12-20), on mobile, once
-      each.
+      "a section above is folded" (12-04), on mobile, once each.
 
 ## To measure
 
