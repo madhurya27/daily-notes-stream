@@ -1879,6 +1879,27 @@ test.describe("daily notes stream in real Obsidian", () => {
         await expect(search.locator('input[type="search"]')).toHaveValue("tag:#daily");
     });
 
+    // iOS stops a scroll when WebKit swaps the pane's layer, which it does only
+    // to a pane that paints something (D-313).
+    test("leaves the pane's background to the leaf behind it on mobile", async ({ obsidian, mobileLayout }) => {
+        test.skip(!mobileLayout, "a translucent window's leaf paints nothing on desktop");
+        const { page } = obsidian;
+        await openStream(page);
+
+        const painted = await page.locator(".workspace-leaf.mod-active").evaluate((leaf) => {
+            const color = (el: Element) => getComputedStyle(el).backgroundColor;
+            const probe = document.createElement("div");
+            probe.style.backgroundColor = "var(--background-primary)";
+            leaf.append(probe);
+            const note = color(probe);
+            probe.remove();
+            return { pane: color(leaf.querySelector(".view-content")!), leaf: color(leaf), note };
+        });
+
+        expect(painted.pane).toBe("rgba(0, 0, 0, 0)");
+        expect(painted.leaf, "the color of a note's pane").toBe(painted.note);
+    });
+
     test("draws a tag property as the pill Obsidian's own panel draws", async ({ obsidian }) => {
         const { page } = obsidian;
         await setPluginSettings(page, { showProperties: true, propertiesCollapsed: false });

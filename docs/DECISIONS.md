@@ -6304,92 +6304,40 @@ have not installed the plugin yet.
 - The README shown inside Obsidian — its pictures do not come with the plugin.
 - An item in More options — the items there are the header's buttons (D-311).
 
-## D-313 — iOS stops a scroll when low memory makes WebKit swap the pane's layer (2026-12-27)
+## D-313 — On mobile, the pane paints no background, so iOS does not stop its scrolls (2026-12-27)
 
-**Decision:** the stream goes on drawing during a scroll as before: drawing is
-not the cause. The fix to try is a pane with no background of its own
-(`docs/TODO.md`).
+**Decision:** on mobile, the stream's `.view-content` has a transparent
+background. Obsidian's `.workspace-leaf` behind it paints the same color.
 
-**Why:** on iOS, WebKit gives an element that draws something a tiled layer once
-it is over 1280 px wide or tall, but over 1024 px while less than 35% of the
-device's memory is free (`GraphicsLayerCA::sizeRequiresTiledLayer`). The pane's
-longer side is between the two on an 11-inch iPad: 1180 px in landscape, and
-about 1056 px in portrait (estimated). So each time free memory crosses 35%,
-WebKit makes the pane a new layer and moves the scroll view into it, and iOS
-stops any scroll view that is moved.
+**Why:** on an iPad, scrolls stopped dead, in streaks. On iOS, WebKit gives an
+element that paints something a tiled layer once it is over 1280 px wide or
+tall, but over 1024 px while less than 35% of the device's memory is free
+(`GraphicsLayerCA::sizeRequiresTiledLayer`). On an 11-inch iPad the pane is 1180
+px wide in landscape and 1056 px tall in portrait, between the two. So each time
+free memory crossed 35%, WebKit made the pane a new layer and moved the scroll
+view into it, and iOS stops a scroll view that is moved.
 
-- **Seen in an app of our own** (`.dev/why`), a WKWebView with a saved copy of
-  the stream that logs calls to its scroll view. In both stops it caught,
-  WebKit's update of the layers moved the scroll view mid-scroll. The second log
-  names the layers: the pane's own was replaced.
-- **Brought on at will:** the app used up memory and freed it while the page
-  scrolled by script. The layer was swapped at 11 of 11 crossings of 35%, and at
-  0 of 4 with no background on the pane.
-- **It fits the streaks:** they would be the minutes when free memory stays
-  close to 35%. Memory was not measured during a stop.
-- **Portrait is likely affected too**, but the swap was tested only in
-  landscape. In the saved iOS runs, 45 of 2,001 glides were cut with no fault in
-  landscape, and 7 of 412 in portrait. Most do not say which device ran them.
-- **Not yet shown in Obsidian**, where the app's logging cannot run. An iPhone's
-  pane should be under 1024 px both ways, so this would not explain a stop
-  there.
+- **In Obsidian on that iPad**, with an app behind it (`.dev/why`) taking free
+  memory across 35% about once a second, flicks stopped:
 
-**Measured before the cause was known**, on an iPad:
+    | Pane        | Landscape | Portrait |
+    | ----------- | --------- | -------- |
+    | Painted     | 9 of 10   | 9 of 10  |
+    | Transparent | 0 of 10   | 0 of 10  |
 
-- **Stops follow iOS's background work.** Of 260 flicks near a Base, 8 of 69
-  stopped in the busiest quarter of each run, and 1 of 191 in the rest. Apple
-  Intelligence's language model ran at 3 of the 9. Other jobs, such as data sync
-  and Spotlight, ran at most of the others.
-- **Neither a busy iPad nor Apple Intelligence brought them on when forced.** On
-  2026-12-27, over a Base:
-    - Installing and removing a small app again and again took the CPU other
-      processes used from about 130% to 500%: 0 of 50 flicks stopped with it, 3
-      of 50 without.
-    - An app of our own ran Apple's on-device model for 10 s before the flicks:
-      0 of 48 stopped after it, 4 of 48 after the same app doing nothing. All 4
-      came in the first of 8 rounds, so switching apps is not enough either.
-    - Both streaks began as heavy background work ended. The flicks of the day
-      before did not show that: 1 of 12 stopped after such a drop, 9 of 368
-      otherwise.
-- **A Base makes a stop likelier, but is not needed.** In turn with the stream
-  over a Base (6 of 60), the stream without one and a plain note had 0 of 60
-  each. But a glide over plain text was cut on 2026-12-15.
-- **The finger can still be down.** 8 of the 9 scrolls had stopped by the lift,
-  three of them after one frame at the start of a slow stroke, while the page
-  went on receiving the touch.
-- **A Base's toolbar button is not the cause.** 0 of 100 flicks from one
-  stopped, and 3 of 100 from plain text.
-- **Late frames before a flick go with stops.** 20% were cut after 3 or more
-  frames over 50 ms in the 5 s before, 5% after fewer. They are not the cause:
-  with the page kept busy on purpose before the flick, 5 of 25 were cut, and 4
-  of 25 without (2026-12-14).
-- **A script can move the page after a stop faked under the finger.** On an iPad
-  on 2026-12-27, a frame of `overflow: hidden` mid-drag killed the scroll in 24
-  of 24 strokes. In the 12 of them where a script then wrote the scroll, iOS
-  undid no write. A glide from the lift went 1,165–1,280 px, against 1,541–1,626
-  untouched. Not yet shown after a real stop.
-- **Ruled out earlier:** the stream's shift, a new note at the top, scroll
-  writes, scrollable boxes, and any difference in the touch. On 2026-12-21, 6 of
-  29 glides were cut in minutes when Apple Intelligence was busy, and 8 of 557
-  when it was quiet.
+- **In an app of our own** that logs calls to its scroll view, the log of a
+  stopped flick shows the pane's layer replaced and the scroll view moved.
+- **A Base, notes drawing and Apple Intelligence are not needed for a stop.**
+  The flicks above were over plain text. Before the cause was known, stops had
+  come more often in busy minutes. The measurements are in this entry's first
+  version, in the commit "docs: record why iOS stops scrolls on an iPad".
+- **Limits:** a theme that gives the pane a color of its own loses it on mobile,
+  and one that does so with `!important` brings the stops back. An iPhone's pane
+  should be under 1024 px both ways, so this would not explain a stop there.
 
 **Rejected:**
 
-- Holding Bases' table redraws while the stream scrolls — it relies on
-  Obsidian's internals, and showed no gain in the streak of 2026-12-14: 22 of 70
-  glides were cut with it, 13 of 72 without. That rules out a large gain where
-  notes draw ahead, which had 31 of the 35 cuts. Over a Base already drawn, only
-  4 were cut (1 with, 3 without), too few to tell. The hold also began only once
-  the pane had scrolled, so the first redraw was probably not held.
-- Drawing heavy notes only once the pane is still — 2 of 180 cut with it, 3 of
-  180 without (2026-12-21). All 5 came in one streak of about 10 flicks, too few
-  to compare. None had anything heavy drawing, so this could not have saved
-  them. A note already drawn was not affected.
-- Carrying the glide on — looked no better than the cut (D-272).
-- Gliding on from the lift when the scroll died under the finger (2026-12-27) —
-  filmed on an iPad with a faked stop, it looked better than a dead flick, but
-  the text stood still for about 65 ms first. The wait cannot be much shorter: a
-  healthy flick stood still for up to 40 ms around the lift. It would add code
-  to every flick for a stop that a second flick gets past. The tests' flicks
-  stopped 17 times in 576 on 2026-12-26 and 27; how often readers meet one is
-  not known.
+- Holding Bases' table redraws, or drawing heavy notes only once the pane is
+  still — neither showed a gain, and neither touches the cause.
+- Carrying the glide on after a stop (D-272), or gliding on from the lift — a
+  visible pause, and code on every flick, for a stop that can be prevented.

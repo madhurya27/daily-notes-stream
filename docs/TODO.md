@@ -23,17 +23,10 @@ there is a screen recording of them (D-099).
       the note could hold its tail instead. On 2026-11-02, 32 runs of two
       four-stroke flicks on an iPad in portrait never moved it 30 px, so wait
       until it shows again.
-- [ ] Keep iOS from stopping scrolls dead on an iPad: give the stream's pane no
-      background of its own, so that WebKit never swaps its layer (D-313).
-      Obsidian's `.workspace-leaf` behind it paints the same color.
-    - Test it in Obsidian by crossing 35% free memory on purpose, with an app
-      that uses memory up (`.dev/why`), with and without the background.
-    - Do so in landscape and in portrait. Then check a theme that sets a
-      background, and a sidebar.
-    - Two tests may show the same fault: `stream.spec.ts`'s swipe on a link in a
-      Base, and `jump.spec.ts`'s hard flick while owing.
-    - Once fixed, see whether `.dev/hunt.sh`, its rule in `CLAUDE.md` and D-288
-      are still needed.
+- [ ] With iOS's stopped scrolls fixed on an iPad (D-313), see what they had
+      made necessary: `.dev/hunt.sh`, its rule in `CLAUDE.md`, and D-288. Check
+      too whether two tests that sometimes failed still do: `stream.spec.ts`'s
+      swipe on a link in a Base, and `jump.spec.ts`'s hard flick while owing.
 - [ ] When `GlideCarry` runs near the top while the main thread is busy, as
       during a sync, the text stops for about 330 ms: 2 of 6 iPad flicks on
       2026-12-13 with 300 ms blocks of work. A step makes up at most 33 ms, so a

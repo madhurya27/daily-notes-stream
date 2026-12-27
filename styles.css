@@ -10,6 +10,12 @@
     scrollbar-gutter: stable;
 }
 
+/* The leaf behind the pane paints the same color. If the pane painted it too,
+   iOS would stop a scroll whenever free memory crosses 35% (D-313). */
+.is-mobile .workspace-leaf-content[data-type="daily-notes-stream-view"] > .view-content {
+    background-color: transparent;
+}
+
 .daily-notes-stream-container {
     display: flex;
     flex-direction: column;
