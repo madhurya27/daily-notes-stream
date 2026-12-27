@@ -4,13 +4,10 @@ export const APPIUM_PORT = 4723;
 export const OBSIDIAN = "md.obsidian";
 
 /**
- * A WebDriverAgent session on the phone `global-setup.ts` found, with `app` in
- * front. `capabilities` adds to or changes the session's.
+ * A WebDriverAgent session on the phone `global-setup.ts` found, with Obsidian
+ * in front. `capabilities` adds to or changes the session's.
  */
-export async function connect(
-    app = OBSIDIAN,
-    capabilities: Record<string, unknown> = {}
-): Promise<WebdriverIO.Browser> {
+export async function connect(capabilities: Record<string, unknown> = {}): Promise<WebdriverIO.Browser> {
     const driver = await remote({
         hostname: "127.0.0.1",
         port: APPIUM_PORT,
@@ -21,7 +18,7 @@ export async function connect(
             platformName: "iOS",
             "appium:automationName": "XCUITest",
             "appium:udid": process.env.IOS_UDID,
-            "appium:bundleId": app,
+            "appium:bundleId": OBSIDIAN,
             "appium:noReset": true,
             "appium:usePrebuiltWDA": true,
             "appium:derivedDataPath": process.env.IOS_WDA_DATA,

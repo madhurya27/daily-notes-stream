@@ -1,4 +1,4 @@
-import { test, expect, type FlickStart, type Phone } from "./phone";
+import { test, expect, type Phone } from "./phone";
 import { longNote } from "../long-note";
 import { OBSIDIAN } from "./session";
 
@@ -410,22 +410,6 @@ test("the reader's follower fails when it loses its text", async ({ phone }) => 
     } finally {
         await phone.run(() => document.getElementById("hide-notes")?.remove());
     }
-});
-
-// To compare a cut glide's start with the starts of glides that were not cut.
-test("a glide's ending comes with what the screen held as it started", async ({ phone }) => {
-    await phone.openStream();
-    const blocks = await phone.run(() => document.querySelectorAll(".daily-note-block").length);
-
-    await phone.glide("up");
-
-    const attached = test.info().attachments.find(({ name }) => name === "flick start");
-    expect(attached, "no flick start attached").toBeDefined();
-    const start = JSON.parse(attached!.body!.toString()) as FlickStart;
-    expect(start.top).toBe(0);
-    expect(start.blocks).toHaveLength(blocks);
-    expect(start.blocks.some(({ rendered }) => !rendered)).toBe(true);
-    expect(start.bases.some(({ rows }) => rows > 0)).toBe(true);
 });
 
 // A box that can scroll stops a glide (ADR 0008), even one that scrolls only

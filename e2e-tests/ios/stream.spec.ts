@@ -124,37 +124,6 @@ for (const direction of ["up", "down"] as const)
         }
     );
 
-/**
- * One kind of thing at a time, to find which one disturbs a glide. Not the
- * stream's frames: they load only once it stops (D-087).
- */
-const KINDS = [
-    ["plain text", "Plain text and nothing else."],
-    ["inline math", "Effort: $\\dot{V}O_2 \\approx 48$, $CO_2$."],
-    ["display math", "$$\\sum_{i=1}^{n} x_i + \\int_0^1 f(t)\\,dt$$"],
-    [
-        "a wide table",
-        "| Route | Notes on the route, long enough to overrun a phone's width and then some |\n| --- | --- |\n| Old town | Cobbles after the bridge, then the long climb past the market |",
-    ],
-    [
-        "a long line of code",
-        "```\nconst pace = splits.map((split) => split.seconds / split.meters).reduce((sum, each) => sum + each, 0);\n```",
-    ],
-    ["a callout", "> [!note] A callout\n> With a line in it."],
-    ["an embedded note", "![[Reading list]]"],
-    ["a PDF", "![[Manual.pdf]]"],
-    ["a table Base", "![[Names.base]]"],
-    ["a Base of cards", "![[Reading.base]]"],
-    ["a kanban Base", "![[Kanban.base]]"],
-] as const;
-
-for (const [what, markdown] of KINDS)
-    for (const direction of ["up", "down"] as const)
-        test(`sweep: a flick ${direction} glides on as ${what} renders ahead`, async ({ phone }) => {
-            test.skip(process.env.GLIDE_SWEEP !== "1", "set GLIDE_SWEEP=1 to sweep");
-            await glidesOnto(phone, direction, markdown);
-        });
-
 for (const [what, target, depth] of [
     ["text", ".daily-note-content > p", -20],
     // A Base is re-rendered on each turn, as cards or as a table.

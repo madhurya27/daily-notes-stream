@@ -198,7 +198,7 @@ function stopInPage(): ProbeEvent[] {
 
 test("probe: record the stream in the open Obsidian while a person scrolls", async () => {
     // Obsidian stays as it is: not launched again, and not closed after.
-    const driver = await connect(undefined, { "appium:autoLaunch": false, "appium:forceAppLaunch": false });
+    const driver = await connect({ "appium:autoLaunch": false, "appium:forceAppLaunch": false });
     try {
         const contexts = (await driver.getContexts()) as string[];
         const webView = contexts.find((c) => c.startsWith("WEBVIEW"));

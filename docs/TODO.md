@@ -11,7 +11,8 @@ there is a screen recording of them (D-099).
       (2026-12-20). Maybe the Base's first draw left a box that could scroll. An
       iPad experiment did not bring it back: the plugin reloaded, a new note
       with two Bases synced before, during or after, then gentle flicks both
-      ways (0 of 96 cut).
+      ways (0 of 96 cut). It may have been the stop fixed in D-313, which also
+      came for minutes at a time.
     - **When it happens, stay on that spot; don't scroll on.** Plug the iPad in,
       and run `IOS_DEVICE=iPad pnpm run probe:ios` with the stream there. Scroll
       with the trackpad while the iPad shows "Recording". It prints each stretch
@@ -23,10 +24,6 @@ there is a screen recording of them (D-099).
       the note could hold its tail instead. On 2026-11-02, 32 runs of two
       four-stroke flicks on an iPad in portrait never moved it 30 px, so wait
       until it shows again.
-- [ ] With iOS's stopped scrolls fixed on an iPad (D-313), see what they had
-      made necessary: `.dev/hunt.sh`, its rule in `CLAUDE.md`, and D-288. Check
-      too whether two tests that sometimes failed still do: `stream.spec.ts`'s
-      swipe on a link in a Base, and `jump.spec.ts`'s hard flick while owing.
 - [ ] When `GlideCarry` runs near the top while the main thread is busy, as
       during a sync, the text stops for about 330 ms: 2 of 6 iPad flicks on
       2026-12-13 with 300 ms blocks of work. A step makes up at most 33 ms, so a

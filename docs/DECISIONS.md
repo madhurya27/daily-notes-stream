@@ -3567,8 +3567,7 @@ ahead.
 
 **Decision:** `stream.spec.ts` also writes what a glide meets into a lane day
 further along, and fails unless that day was drawn during the glide. A regular
-test does it with the mixed stallers. Setting `GLIDE_SWEEP` runs one kind at a
-time, with plain text as the control. The lane stays plain apart from the day a
+test does it with the mixed stallers. The lane stays plain apart from the day a
 test fills, and each test restores it (D-189). `daysAhead` picks the day from
 the pane's and a note's heights: the nearest that starts rendering only after a
 screen of scrolling.
@@ -3587,8 +3586,8 @@ bug in the stream.
 - Embeds left in the lane's days — every glide would meet different notes, which
   is the variation D-189 removed.
 - A fixed number of days — three was drawn on an iPad and missed on an iPhone.
-- Sweeping in every run — 22 tests of three flicks each, for a question asked
-  only when a glide misbehaves.
+- A test for each kind of embed — 22 tests, to find which one stopped a glide.
+  They ran only when asked, and were removed once the cause was known (D-313).
 
 ## D-192 — A glide stopped before its scroll runs out carries on from its speed (2026-10-30)
 
@@ -4464,8 +4463,8 @@ away. A share of the pane follows a rotation without reading the layout.
 **Why:** an iPad glide toward older notes reached the end of what was loaded
 before the batch came in, and stopped there, 40–170 ms after a batch that came
 within 200 px of the end. Over 48 eight-stroke glides toward older notes through
-five years of notes (`.dev/zcut.spec.ts`), 13 were cut short with 200 px, and 0
-with three panes. Stalls did not change.
+five years of notes, 13 were cut short with 200 px, and 0 with three panes.
+Stalls did not change.
 
 **Rejected:**
 
@@ -5400,10 +5399,9 @@ which are about 50 px.
 glides iOS cut short with no fault, and where its report is
 (`e2e-tests/ios/cut-report.ts`). The run still passes.
 
-**Why:** iOS cuts glides in streaks of a few minutes, then not for hours, and
-runs started to catch one have caught it only by chance. A cut with no fault is
-one no test explains and no test fails on, so it was seen only by reading the
-report. The line says when a streak is happening.
+**Why:** a cut with no fault is one no test explains and no test fails on, so it
+was seen only by reading the report. Since D-313 fixed the known cause, the line
+should not show on an iPad: one that does is a new cause, or the old one back.
 
 **Rejected:**
 
@@ -5447,9 +5445,9 @@ memory with Instruments and the page's with Web Inspector:
 more often than over plain text (`docs/TODO.md`), so the stream should draw as
 little as it can during a glide. Drawing further ahead draws more during it: the
 range reaches further in the glide's direction, so a glide brings more notes
-into it. On an iPad, 60 flicks through lane days full of embeds
-(`.dev/zahead.spec.ts`) drew 3.0 notes per glide at 1.5 panes, 3.9 at 3 and 4.0
-at 6. None was cut, so cuts were not compared.
+into it. On an iPad, 60 flicks through lane days full of embeds drew 3.0 notes
+per glide at 1.5 panes, 3.9 at 3 and 4.0 at 6. None was cut, so cuts were not
+compared.
 
 **Rejected:**
 
@@ -5801,6 +5799,8 @@ more at the end of a run.
 - Recording WebKit's timeline — it slowed WebKit too much to trust.
 - Recording only when asked — a streak would be over before it started.
 
+Superseded 2026-12-27: the recording is gone, as the cause is known (D-313).
+
 ## D-288 — In a streak, the hunt flicks the stream and a plain note in turn (2026-12-22)
 
 **Decision:** `.dev/hunt.sh` runs `e2e-tests/ios/trial/control.spec.ts`, which
@@ -5817,6 +5817,9 @@ streak.
 - Replaying a cut glide in Safari (`e2e-tests/ios/replay/`) — it can find only a
   cause in the page, and it ran after the streak had ended: 0 of 12 cut, 30
   minutes later.
+
+Superseded 2026-12-27: the hunt, its test and the replays in Safari are gone, as
+the cause is known (D-313).
 
 ## D-289 — Show in stream opens at its note as Back opens at its place (2026-12-21)
 

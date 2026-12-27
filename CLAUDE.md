@@ -26,7 +26,7 @@ pnpm run test:e2e       # build, check e2e types, then run Playwright against re
 pnpm exec playwright install webkit   # once, for e2e-tests/webkit.spec.ts
 pnpm run test:ios       # build, then run e2e-tests/ios/ on a plugged-in, unlocked iPhone (ADR 0016); setup is in docs/TESTING.md
 pnpm run test:ipados    # the same on a plugged-in iPad, keyboard attached or not (D-169, D-174), in landscape, then the @portrait tests upright (D-193)
-# More iOS commands (five years of notes, random gestures, the probe, replays, the glide sweep, the test tools' own tests): .claude/rules/ios-tests.md
+# More iOS commands (five years of notes, random gestures, the probe, scrolling as memory runs low, the test tools' own tests): .claude/rules/ios-tests.md
 xcrun devicectl list devices   # which device is connected? Don't use system_profiler: it misses it
 pnpm run test:memory    # tests of memory, render cost and edit cost, on a five-year test vault (E2E_SEED_DAYS)
 SCROLL_COST=1 E2E_SEED_DAYS=365 pnpm exec playwright test scroll-cost --project=desktop
@@ -73,10 +73,8 @@ The iPhone, iPad and memory tests run on this Mac.
   `transportType` `wired`. Ask me to plug in the other one only when the change
   touches what differs between them (the navbar, an iPad's keyboard) or how the
   tests touch the screen, and then once, at the end.
-- When an iOS run prints "glides cut short with no fault", a streak of cuts has
-  begun and lasts only minutes. Run `.dev/hunt.sh` at once, before anything
-  else: it flicks the stream and a plain note in turn, to show whether the
-  plugin is needed for a cut.
+- When an iOS run prints "glides cut short with no fault", find out why. On an
+  iPad, the known cause is fixed (D-313).
 - **Look at a change to the screen before you hand it over.** Take screenshots
   with the e2e tests, on desktop and mobile, and look at them. Measurements
   prove that a rule was followed, not that the result looks right.

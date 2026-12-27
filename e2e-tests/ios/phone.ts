@@ -24,11 +24,7 @@ type FlickHeard = {
     touches: { type: string; target: string | null; x: number; y: number }[];
     scrolls: number;
 };
-/**
- * How a glide ended, its faults, what changed, and how far the pane moved after
- * the finger lifted: 0 when the stroke never became a glide.
- */
-export type Glide = { ending: GlideEnding; faults: string[]; changes: GlideChange[]; movedAfterLift: number };
+export type Glide = { ending: GlideEnding; faults: string[]; changes: GlideChange[] };
 import { keyboardAfterRun } from "./keyboard";
 import { connect, OBSIDIAN } from "./session";
 import { closeStreams, resetPluginInPage, restoreInPage, settleStreams } from "../settle";
@@ -102,19 +98,6 @@ export type SentTouch = { from: { x: number; y: number }; to: { x: number; y: nu
  * header (D-249).
  */
 export type Place = { path: string; offset: number };
-
-/**
- * What the screen held as a flick started: the scroll, how far the stream was
- * shifted, each block's height and whether it was rendered, and each Base's
- * height and rows.
- */
-export type FlickStart = {
-    top: number;
-    height: number;
-    shift: number;
-    blocks: { path: string; height: number; rendered: boolean }[];
-    bases: { path: string; top: number; height: number; rows: number }[];
-};
 
 /**
  * How far below the pane's top a stroke stays, away from the header above it.
@@ -1232,98 +1215,19 @@ export class Phone {
         }
     }
 
-    /** What the screen holds now, as a flick starts. */
-    private flickStart(): Promise<FlickStart> {
-        return this.run((s: string) => {
-            const stream = document.querySelector<HTMLElement>(s)!;
-            const pane = stream.parentElement!;
-            const paneTop = window.visibleTop(pane);
-            const pathOf = (el: Element) => el.closest<HTMLElement>(".daily-note-block")!.dataset.sourcePath!;
-            return {
-                top: pane.scrollTop,
-                height: pane.scrollHeight,
-                shift: parseFloat(stream.style.getPropertyValue("--daily-notes-scroll-shift")) || 0,
-                blocks: [...stream.querySelectorAll<HTMLElement>(".daily-note-block")].map((block) => ({
-                    path: block.dataset.sourcePath!,
-                    height: Math.round(block.getBoundingClientRect().height),
-                    rendered: !block.classList.contains("is-unloaded"),
-                })),
-                bases: [...stream.querySelectorAll(".daily-note-base")].map((el) => {
-                    const { top, height } = el.getBoundingClientRect();
-                    return {
-                        path: pathOf(el),
-                        top: Math.round(top - paneTop),
-                        height: Math.round(height),
-                        rows: el.querySelectorAll(".bases-tr, .bases-cards-item, .bases-kanban-card").length,
-                    };
-                }),
-            };
-        }, STREAM);
-    }
-
     /**
      * One stroke, and what the stream did during its glide that can end a
      * glide on any device (`glideFaults`), once the pane is still. The tests
      * fail on those faults, not on how the glide ended, which depends on the
      * device too (D-188). It is read on every frame from when the finger lifts.
      * The ending and the longest stall are noted on the test. Every glide
-     * attaches what the screen held as it started (`flickStart`), the device's
-     * state, its frames, and a count of each change (`changesDuring`), each
+     * attaches its frames and a count of each change (`changesDuring`), each
      * named with its note and Base. A glide cut short also attaches every touch
      * and change from the stroke on. A stroke that never scrolled the stream
      * fails as such.
      */
     async glide(direction: "up" | "down", { share = 0.7, ms = 60 } = {}): Promise<Glide> {
-        await base.info().attach("flick start", {
-            body: JSON.stringify(await this.flickStart()),
-            contentType: "application/json",
-        });
-        await base
-            .info()
-            .attach("device", { body: JSON.stringify(await this.deviceState()), contentType: "application/json" });
-        return this.recordedGlide(`:has(> ${STREAM})`, direction, share, ms);
-    }
-
-    /**
-     * As `glide`, in the pane `pane` names, such as a note's reading view. The
-     * stroke lands where it does in the stream, so flick the stream first.
-     */
-    async glideIn(pane: string, direction: "up" | "down"): Promise<Glide> {
-        return this.recordedGlide(pane, direction, 0.7, 60);
-    }
-
-    /**
-     * The device as a flick starts: how hot iOS says it is (0 nominal to 3
-     * critical), its battery and whether it charges (1 unplugged, 2 charging,
-     * 3 full), and the page's frames later than 50 ms in the last 5 s. The
-     * frames are counted from the first call on.
-     */
-    private async deviceState() {
-        const { thermalState } = (await this.driver.execute("mobile: deviceInfo")) as { thermalState: number };
-        const { level, state } = (await this.driver.execute("mobile: batteryInfo")) as { level: number; state: number };
-        const late = await this.run(() => {
-            const w = window as unknown as { lateFrames?: number[] };
-            if (!w.lateFrames) {
-                const late: number[] = (w.lateFrames = []);
-                let last = performance.now();
-                const frame = (now: number) => {
-                    if (now - last > 50) late.push(now);
-                    last = now;
-                    requestAnimationFrame(frame);
-                };
-                requestAnimationFrame(frame);
-            }
-            const since = performance.now() - 5000;
-            return w.lateFrames.filter((at) => at >= since).length;
-        });
-        return { thermalState, battery: level, charging: state, lateFrames: late };
-    }
-
-    /**
-     * One stroke, and what the scroll container `pane` did during its glide:
-     * every frame, change and scroll stop.
-     */
-    private async recordedGlide(pane: string, direction: "up" | "down", share: number, ms: number): Promise<Glide> {
+        const pane = `:has(> ${STREAM})`;
         const before = await this.run(
             (p: string, s: string) => {
                 const pane = document.querySelector<HTMLElement>(p)!;
@@ -1469,7 +1373,7 @@ export class Phone {
             STREAM
         );
         await this.stroke(direction, share, ms);
-        await this.rest(pane);
+        await this.rest();
         const { heard, events, stops } = await this.run(() => {
             const glide = (
                 window as unknown as {
@@ -1509,8 +1413,7 @@ export class Phone {
                 body: JSON.stringify({ frames: heard, events }),
                 contentType: "application/json",
             });
-        const movedAfterLift = Math.max(...heard.map(({ top }) => Math.abs(top - heard[0]!.top)));
-        return { ending, faults, changes, movedAfterLift };
+        return { ending, faults, changes };
     }
 
     /**
@@ -2218,28 +2121,23 @@ export class Phone {
      * turning and the loads they start are over. The stream's shift counts: a
      * note above that grows once the scroll is still is owed until the stream
      * hands it over, without changing the scroll. Then waits until the stream
-     * has settled. Fails if it is still moving after 10 s. `pane` names
-     * another pane to wait for, such as a note's reading view.
+     * has settled. Fails if it is still moving after 10 s.
      */
-    async rest(pane = `:has(> ${STREAM})`): Promise<void> {
-        const moving = await this.runAsync(
-            async (p: string, s: string) => {
-                const pane = document.querySelector<HTMLElement>(p)!;
-                const stream = pane.querySelector<HTMLElement>(s);
-                let last = "";
-                let stillSince = performance.now();
-                for (const deadline = performance.now() + 10_000; performance.now() < deadline;) {
-                    await new Promise(requestAnimationFrame);
-                    const shift = stream?.style.getPropertyValue("--daily-notes-scroll-shift");
-                    const now = `scroll ${pane.scrollTop}, height ${pane.scrollHeight}, width ${pane.clientWidth}, shift ${shift || 0}`;
-                    if (now !== last) [last, stillSince] = [now, performance.now()];
-                    else if (performance.now() - stillSince > 500) return null;
-                }
-                return last;
-            },
-            pane,
-            STREAM
-        );
+    async rest(): Promise<void> {
+        const moving = await this.runAsync(async (s: string) => {
+            const stream = document.querySelector<HTMLElement>(s)!;
+            const pane = stream.parentElement!;
+            let last = "";
+            let stillSince = performance.now();
+            for (const deadline = performance.now() + 10_000; performance.now() < deadline;) {
+                await new Promise(requestAnimationFrame);
+                const shift = stream.style.getPropertyValue("--daily-notes-scroll-shift");
+                const now = `scroll ${pane.scrollTop}, height ${pane.scrollHeight}, width ${pane.clientWidth}, shift ${shift || 0}`;
+                if (now !== last) [last, stillSince] = [now, performance.now()];
+                else if (performance.now() - stillSince > 500) return null;
+            }
+            return last;
+        }, STREAM);
         if (moving !== null) throw new Error(`The stream is still moving after 10 s, last at ${moving}.`);
         // What the stream does once still, such as letting a Base's height go,
         // runs on its timers, some after more than half a second.
