@@ -23,43 +23,17 @@ there is a screen recording of them (D-099).
       the note could hold its tail instead. On 2026-11-02, 32 runs of two
       four-stroke flicks on an iPad in portrait never moved it 30 px, so wait
       until it shows again.
-- [ ] Find why iOS sometimes stops an iPad glide dead within 300 ms of the lift.
-      Cuts come in streaks of a few minutes, then none for hours, so a run
-      outside a streak rules nothing out. A run that sees one prints it at the
-      end (D-270).
-    - **In a streak, run `.dev/hunt.sh` at once.** It flicks the stream and
-      Obsidian's reading view of a plain note in turn
-      (`e2e-tests/ios/trial/control.spec.ts`): a cut in the plain note too means
-      the cause is outside the plugin (D-288).
-    - Lead: Apple Intelligence's notification summaries, which load a model onto
-      the Neural Engine. On 2026-12-21, 6 of 29 glides were cut in minutes when
-      it was busy, 8 of 557 when quiet. Not the only cause: two streaks had it
-      quiet. Next, turn off Settings → Notifications → Summarize Notifications,
-      and see whether streaks still come.
-    - Ruled out: the stream's shift, a new note at the top, heavy notes drawing
-      during the glide (a trial on the branch `feat/defer-embeds-in-glides`),
-      scroll writes, scrollable boxes, and any difference in the touch. Some cut
-      strokes never glided at all, with nothing drawn.
-    - Still linked: cuts are likelier after late frames, 20% after 3 or more
-      frames over 50 ms in the 5 s before the flick, against 5% after fewer.
-    - Two tests once had a stroke barely move the stream (0–31 px):
-      `stream.spec.ts`'s swipe on a link in a Base (4 times to 2026-12-03) and
-      `jump.spec.ts`'s hard flick while owing (once). Neither has failed since.
-      If one does, compare it with the recording.
-    - To measure a streak: every iOS run records the iPad's CPU and memory in
-      `test-results/ios-runs/<stamp>-activity.trace`, read with
-      `python3 .dev/activity.py <trace> <HH:MM:SS>` (D-287). In a run with no
-      cut, the iPad averaged about 150% CPU (100% is one core of eight) and used
-      4.4–5.6 GB of memory, 1.2–1.35 GB of it compressed. The iPad's system log
-      needs
-      `sudo /usr/bin/log collect --device-udid <udid> --start "<local time>"`,
-      run in Terminal.
-- [ ] On an iPad, a flick that starts on a Base's toolbar button sometimes never
-      scrolls the page: 5 times on 2026-12-13, 4 of them in a row, with nothing
-      synced or drawn during the stroke. Every other flick that day started on
-      the same button and glided. Obsidian's tap handling may catch the drag, as
-      it does for `.clickable-icon` (D-113). Or a streak, as in the glide-cut
-      item: 4 in a row, on a day with one. Check the next against the recording.
+- [ ] Keep iOS from stopping scrolls dead on an iPad: give the stream's pane no
+      background of its own, so that WebKit never swaps its layer (D-313).
+      Obsidian's `.workspace-leaf` behind it paints the same color.
+    - Test it in Obsidian by crossing 35% free memory on purpose, with an app
+      that uses memory up (`.dev/why`), with and without the background.
+    - Do so in landscape and in portrait. Then check a theme that sets a
+      background, and a sidebar.
+    - Two tests may show the same fault: `stream.spec.ts`'s swipe on a link in a
+      Base, and `jump.spec.ts`'s hard flick while owing.
+    - Once fixed, see whether `.dev/hunt.sh`, its rule in `CLAUDE.md` and D-288
+      are still needed.
 - [ ] When `GlideCarry` runs near the top while the main thread is busy, as
       during a sync, the text stops for about 330 ms: 2 of 6 iPad flicks on
       2026-12-13 with 300 ms blocks of work. A step makes up at most 33 ms, so a
@@ -76,7 +50,10 @@ there is a screen recording of them (D-099).
 
 - [ ] On an iPhone, find why a flick in the stream pauses for about 30 ms as the
       finger lifts (2026-12-23, Obsidian 1.16.2). Measured only with the bars
-      already hidden. Drawing the notes ahead is a guess, not measured.
+      already hidden. Drawing the notes ahead is a guess, not measured. An iPad
+      did not show it in 6 flicks (2026-12-26). The scroll started only about 10
+      ms before the lift, so the pause may belong to the start: flick with the
+      finger down longer to tell.
 - [ ] On an iPhone with the native interface, search can mark a match that the
       keyboard then covers, as the bar opens again with its last query. Obsidian
       1.16 takes its navbar out of the page before the search runs.
