@@ -6209,13 +6209,29 @@ title and the buttons fade together.
 **Why:** filmed on an iPhone with Obsidian 1.16.2, the text stops for about one
 frame, 20 to 50 ms after the bars start to hide or show, then catches up. That
 is at the start of a scroll and at each change of direction. A plain note does
-the same, by as much. It stays with the masks, the header's animation and iOS's
-own bars all turned off, and goes only when Obsidian does not hide the bars.
+the same, by as much. It stays with the masks, the header's animation or
+Obsidian's native bars turned off.
+
+Obsidian also hides and shows iOS's status bar. Filmed again on 2026-12-27, with
+16 changes of the bars each way, the text held still for a frame at:
+
+| What changed           | Held still |
+| ---------------------- | ---------- |
+| Everything, as normal  | 12         |
+| All but the status bar | 4          |
+| Only the status bar    | 6          |
+| Nothing                | 0          |
+
+So the status bar is part of the cause, and so are the other bars.
 
 **Rejected:**
 
 - Keeping the bars on screen in the stream — a note hides them (D-249), and a
   reader who prefers that can turn off Auto full screen.
+- Changing the bars only once the scroll stops — they would change later than a
+  note's do.
+- Leaving the status bar alone — the pause comes less often but stays, the clock
+  shows in full screen, and it means overriding Obsidian's code.
 
 ## D-308 — On a phone, the line is about midway between two notes (2026-12-23)
 
@@ -6344,3 +6360,30 @@ view into it, and iOS stops a scroll view that is moved.
   still — neither showed a gain, and neither touches the cause.
 - Carrying the glide on after a stop (D-272), or gliding on from the lift — a
   visible pause, and code on every flick, for a stop that can be prevented.
+
+## D-314 — A quick flick in the stream may miss a few frames after the lift (2026-12-27)
+
+**Decision:** left as it is.
+
+**Why:** on an iPhone with Obsidian 1.16.2, flicks were timed from the page, in
+two runs. The bars were meant to stay hidden throughout. These flicks had a late
+frame in the 200 ms after the finger lifted:
+
+| Where                                       | Finger down 60 ms | Finger down 200 ms |
+| ------------------------------------------- | ----------------- | ------------------ |
+| Plain note                                  | 0 of 12           | 4 of 12, 32–38 ms  |
+| Stream                                      | 6 of 12, 24–28 ms | 2 of 12, 22–24 ms  |
+| Stream, intersection observers held for 1 s | 0 of 12           | 2 of 12, 22–23 ms  |
+
+- In the stream's quick flicks, 5 of the 6 came about 60 ms after the lift. None
+  of the 72 flicks had one at the lift itself, where it was seen on 2026-12-23.
+- Holding the observers stops the stream drawing notes ahead, so that is very
+  likely the cause. In the second run, the callbacks timed in those late frames
+  took about 1 ms each. The rest may be layout, which was not measured.
+- iOS moves the text itself after the lift, so a late frame in the page may not
+  show. The screen was not filmed.
+
+**Rejected:**
+
+- Drawing the notes ahead later — a fast scroll could reach notes not drawn yet,
+  to save about two frames.

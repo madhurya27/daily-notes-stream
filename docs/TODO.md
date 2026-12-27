@@ -38,12 +38,6 @@ there is a screen recording of them (D-099).
       as the first ones did. Show in stream and jumps open the same way (D-289,
       D-290), so they may do the same.
 
-- [ ] On an iPhone, find why a flick in the stream pauses for about 30 ms as the
-      finger lifts (2026-12-23, Obsidian 1.16.2). Measured only with the bars
-      already hidden. Drawing the notes ahead is a guess, not measured. An iPad
-      did not show it in 6 flicks (2026-12-26). The scroll started only about 10
-      ms before the lift, so the pause may belong to the start: flick with the
-      finger down longer to tell.
 - [ ] On an iPhone with the native interface, search can mark a match that the
       keyboard then covers, as the bar opens again with its last query. Obsidian
       1.16 takes its navbar out of the page before the search runs.
