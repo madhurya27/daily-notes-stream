@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { CDPSession, Locator, Page } from "@playwright/test";
 import {
     test,
     expect,
@@ -1879,25 +1879,78 @@ test.describe("daily notes stream in real Obsidian", () => {
         await expect(search.locator('input[type="search"]')).toHaveValue("tag:#daily");
     });
 
-    // iOS stops a scroll when WebKit swaps the pane's layer, which it does only
-    // to a pane that paints something (D-313).
-    test("leaves the pane's background to the leaf behind it on mobile", async ({ obsidian, mobileLayout }) => {
-        test.skip(!mobileLayout, "a translucent window's leaf paints nothing on desktop");
-        const { page } = obsidian;
-        await openStream(page);
+    test.describe("the pane's background", () => {
+        /** Border's rule, which colors every pane. */
+        const EVERY_PANE = ".is-mobile .workspace-split.mod-root .view-content";
+        const PANE = ".workspace-leaf.mod-active .view-content";
+        const THEME_COLOR = "rgb(1, 2, 3)";
 
-        const painted = await page.locator(".workspace-leaf.mod-active").evaluate((leaf) => {
-            const color = (el: Element) => getComputedStyle(el).backgroundColor;
-            const probe = document.createElement("div");
-            probe.style.backgroundColor = "var(--background-primary)";
-            leaf.append(probe);
-            const note = color(probe);
-            probe.remove();
-            return { pane: color(leaf.querySelector(".view-content")!), leaf: color(leaf), note };
+        const expectUnderTheme = async (page: Page, selector: string, color: string) => {
+            const theme = await page.addStyleTag({ content: `${selector} { background-color: ${THEME_COLOR}; }` });
+            try {
+                await expect(page.locator(PANE)).toHaveCSS("background-color", color);
+            } finally {
+                await theme.evaluate((style: Element) => style.remove());
+            }
+        };
+
+        test("is the theme's on a phone", async ({ obsidian, mobileLayout }) => {
+            test.skip(!mobileLayout, "only the mobile layout is a phone's");
+            await openStream(obsidian.page);
+
+            await expectUnderTheme(obsidian.page, EVERY_PANE, THEME_COLOR);
         });
 
-        expect(painted.pane).toBe("rgba(0, 0, 0, 0)");
-        expect(painted.leaf, "the color of a note's pane").toBe(painted.note);
+        // iOS stops a scroll when WebKit swaps the pane's layer, which it does
+        // only to a pane that is large and paints something (D-313).
+        test.describe("on a tablet", () => {
+            let cdp: CDPSession;
+            const layOut = ({ width, height }: { width: number; height: number }) =>
+                cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+
+            test.beforeEach(async ({ obsidian, mobileLayout }) => {
+                test.skip(!mobileLayout, "only the mobile layout has a tablet width");
+                const { page } = obsidian;
+                cdp = await page.context().newCDPSession(page);
+                // An iPad Air in landscape.
+                await layOut({ width: 1180, height: 820 });
+                await openStream(page);
+                await expect(page.locator("body")).toHaveClass(/\bis-tablet\b/);
+            });
+
+            test.afterEach(async ({ mobileLayout }) => {
+                if (!mobileLayout) return;
+                await layOut(LAYOUT_VIEWPORT.mobile);
+                await cdp.detach();
+            });
+
+            test("is left to the leaf behind it", async ({ obsidian }) => {
+                const painted = await obsidian.page.locator(".workspace-leaf.mod-active").evaluate((leaf) => {
+                    const color = (el: Element) => getComputedStyle(el).backgroundColor;
+                    const probe = document.createElement("div");
+                    probe.style.backgroundColor = "var(--background-primary)";
+                    leaf.append(probe);
+                    const note = color(probe);
+                    probe.remove();
+                    return { pane: color(leaf.querySelector(".view-content")!), leaf: color(leaf), note };
+                });
+
+                expect(painted.pane).toBe("rgba(0, 0, 0, 0)");
+                expect(painted.leaf, "the color of a note's pane").toBe(painted.note);
+            });
+
+            // Border and Prism give the pane the color of the leaf behind it.
+            test("is left to the leaf under a theme that colors every pane", async ({ obsidian }) => {
+                await expectUnderTheme(obsidian.page, EVERY_PANE, "rgba(0, 0, 0, 0)");
+            });
+
+            // Faded's pane has a color of its own.
+            test("is the theme's under a longer selector", async ({ obsidian }) => {
+                const faded = ".mod-root .workspace-tab-container .workspace-leaf.mod-active .view-content";
+
+                await expectUnderTheme(obsidian.page, faded, THEME_COLOR);
+            });
+        });
     });
 
     test("draws a tag property as the pill Obsidian's own panel draws", async ({ obsidian }) => {

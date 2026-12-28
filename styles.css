@@ -10,9 +10,10 @@
     scrollbar-gutter: stable;
 }
 
-/* The leaf behind the pane paints the same color. If the pane painted it too,
-   iOS would stop a scroll whenever free memory crosses 35% (D-313). */
-.is-mobile .workspace-leaf-content[data-type="daily-notes-stream-view"] > .view-content {
+/* The leaf behind the pane paints the same color. If a tablet's pane painted it
+   too, iOS would stop a scroll whenever free memory crosses 35%. `.is-mobile`
+   is there to win over themes that color every pane (D-313). */
+.is-mobile.is-tablet .workspace-leaf-content[data-type="daily-notes-stream-view"] > .view-content {
     background-color: transparent;
 }
 

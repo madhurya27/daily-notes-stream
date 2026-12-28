@@ -6323,9 +6323,9 @@ have not installed the plugin yet.
 - The README shown inside Obsidian — its pictures do not come with the plugin.
 - An item in More options — the items there are the header's buttons (D-311).
 
-## D-313 — On mobile, the pane paints no background, so iOS does not stop its scrolls (2026-12-27)
+## D-313 — On a tablet, the pane paints no background, so iOS does not stop its scrolls (2026-12-27)
 
-**Decision:** on mobile, the stream's `.view-content` has a transparent
+**Decision:** on a tablet, the stream's `.view-content` has a transparent
 background. Obsidian's `.workspace-leaf` behind it paints the same color.
 
 **Why:** on an iPad, scrolls stopped dead, in streaks. On iOS, WebKit gives an
@@ -6350,9 +6350,19 @@ view into it, and iOS stops a scroll view that is moved.
   The flicks above were over plain text. Before the cause was known, stops had
   come more often in busy minutes. The measurements are in this entry's first
   version, in the commit "docs: record why iOS stops scrolls on an iPad".
-- **Limits:** a theme that gives the pane a color of its own loses it on mobile,
-  and one that does so with `!important` brings the stops back. An iPhone's pane
-  should be under 1024 px both ways, so this would not explain a stop there.
+- **The selector has one class more than it needs to match**, so it wins over
+  themes that color every pane, such as Prism, Border and Ultra Lobster. Their
+  leaf has the pane's color, so nothing looks different.
+- **Themes:** the 100 most downloaded were checked in Obsidian's mobile layout
+  on a Mac. On a tablet, Things 3, Firefly (dark), Retroma and Cardstock give
+  the pane a color its leaf does not have, and lose it. Faded and Cyber Glow
+  keep theirs with a longer selector, so the stops can still happen there, as
+  under any theme that uses `!important`.
+- **Phones keep the theme's color.** An iPhone's pane should be under 1024 px
+  both ways, so this would not explain a stop there.
+- **Limit:** Obsidian uses its phone layout in a window under 600 px wide, so
+  the stops can still happen beside another app on an iPad held upright. A
+  foldable iPhone counts as a phone, open or not.
 
 **Rejected:**
 
@@ -6360,6 +6370,13 @@ view into it, and iOS stops a scroll view that is moved.
   still — neither showed a gain, and neither touches the cause.
 - Carrying the glide on after a stop (D-272), or gliding on from the lift — a
   visible pause, and code on every flick, for a stop that can be prevented.
+- A longer selector, or `!important` — Faded and Cyber Glow would lose their
+  pane's color too.
+- Every mobile device — phones would lose some themes' colors for nothing.
+- The window's size in a media query — an iPad's keyboard shrinks the window,
+  and `device-width` is deprecated.
+- The screen's size, read in code — covers the narrow window too, but is more
+  code than so few readers need.
 
 ## D-314 — A quick flick in the stream may miss a few frames after the lift (2026-12-27)
 
