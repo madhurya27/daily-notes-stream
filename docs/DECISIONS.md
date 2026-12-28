@@ -5187,15 +5187,19 @@ behind the code on the same branch.
 - A `--no-ff` merge of `dev` into `main` — a fast-forward keeps the first-parent
   log (D-115) and the tag (D-214) as they are.
 
-## D-261 — Release notes describe each fix as the problem, in the past tense (2026-12-08)
+## D-261 — Release notes say what works now (2026-12-28)
 
-**Decision:** under `### Fixes`, each line says what was wrong, in the past
-tense: "The text below a Base jumped when the Base grew."
+**Decision:** under `### Fixes`, each line says what works now, and names the
+old problem only where that isn't clear.
 
-**Why:** the heading already says each line is a fix.
+**Why:** the heading already says each line is a fix. A line can also say that a
+problem is less likely, not gone.
 
-**Rejected:** starting each fix with "Fixed an issue where…" — it repeats the
-heading on every line.
+**Rejected:**
+
+- "Fixed an issue where…" — it repeats the heading on every line.
+- The old problem in the past tense, as up to 1.7.0 — read alone, it sounds like
+  it still happens.
 
 ## D-262 — Search drops work the reader has moved past (2026-12-09)
 

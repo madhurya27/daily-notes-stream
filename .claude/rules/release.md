@@ -18,8 +18,8 @@ paths:
 2. On that branch, take again the README screenshots the release changes
    (D-260). If a directory image changed, run `capture:screenshots:ios` and
    `capture:listing`, and ask me to upload them.
-3. Squash-merge into `dev`; on `main`, `git merge --ff-only dev`.
-4. Push `main`; a failed CI run stops the release.
+3. Squash-merge into `dev`, and push it. A failed CI run stops the release.
+4. On `main`, `git merge --ff-only dev`, and push it. Wait for its CI run too.
 5. `git tag -a <version> -m <version>` on `main`, and push the tag (D-214). The
    workflow drafts the release.
 6. Write the notes from `git log --first-parent <last tag>..`, following
@@ -39,7 +39,7 @@ paths:
 - In plain words, say what a reader will notice. They follow the rules for
   users' text in **Documentation** in `CLAUDE.md`.
 - List them under `### Changes`, then `### Fixes`, leaving out a heading with
-  nothing under it. Describe each fix as the problem, in the past tense (D-261).
+  nothing under it. For each fix, say what works now (D-261).
 - Leave out what a user can't see, such as a change only to how the code is
   written.
 
